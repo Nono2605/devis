@@ -5,9 +5,11 @@ import { Button } from '../components/ui'
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="pt-safe pb-safe flex min-h-dvh flex-col items-center justify-center bg-vert px-6 text-creme-2">
-      <img src="/mascotte.svg" alt="" className="mb-4 h-24 w-24 rounded-3xl shadow-lg" />
-      <h1 className="mb-1 text-center font-titre text-2xl">Ginier & Co</h1>
-      <p className="mb-8 text-center text-creme/70">Devis et suivi clients</p>
+      <img src="/mascotte-creme.svg" alt="" className="mb-3 w-full max-w-72" />
+      <h1 className="mb-1">
+        <img src="/logo-creme.svg" alt="Ginier & Co" className="h-16 w-auto" />
+      </h1>
+      <p className="mb-6 text-center text-creme/70">Devis et suivi clients</p>
       <div className="w-full max-w-sm rounded-3xl bg-creme-2 p-5 text-encre shadow-xl">{children}</div>
     </div>
   )
@@ -82,7 +84,7 @@ export function MessagePage({ title, message }: { title: string; message: string
 export function LoadingPage() {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-vert">
-      <img src="/mascotte.svg" alt="Chargement" className="h-20 w-20 animate-pulse rounded-3xl" />
+      <img src="/mascotte-creme.svg" alt="Chargement" className="w-48 animate-pulse" />
     </div>
   )
 }

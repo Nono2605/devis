@@ -113,21 +113,29 @@ src/
   pages/      écrans : connexion, devis, éditeur, clients, fiche client, paramètres
   components/ composants d'interface
   pdf/        document PDF du devis
-scripts/icons.mjs   régénère les icônes PNG à partir de public/mascotte.svg
+scripts/icons.mjs   régénère les icônes PNG et le logo PDF à partir de public/icone.svg et logo.svg
 ```
 
-### Mascotte et icônes
+### Logo, mascotte et icônes
 
-`public/mascotte.svg` est une **mascotte provisoire** (carton souriant). Pour mettre la vraie :
-remplacez `public/mascotte.svg`, puis régénérez les PNG (icônes PWA, icône iPhone, logo par défaut du PDF) :
+Images officielles reprises de ginier-co.ch (`/assets/logo.svg` et `/assets/mascotte.svg`), vert `#01432E` :
+
+| Fichier | Utilisation |
+| --- | --- |
+| `public/logo.svg` | logo par défaut du PDF (via `src/assets/logo.png`), aperçu dans Paramètres |
+| `public/logo-creme.svg` | en-tête de l'app et écran de connexion (sur fond vert) |
+| `public/mascotte-creme.svg` | écran de connexion et de chargement |
+| `public/mascotte.svg` | original, non modifié |
+| `public/icone.svg` | personnage seul (sans bulle, fleur ni étoiles) : onglet du navigateur et base des icônes |
+
+Les versions `-creme` sont les mêmes fichiers avec la couleur `#FBF8F3`. Après une modification de
+`icone.svg` ou `logo.svg`, régénérez les PNG (icônes PWA, icône iPhone, logo du PDF) :
 
 ```bash
 node scripts/icons.mjs
 ```
 
-Le script a besoin de Playwright et de Chromium. Vous pouvez aussi remplacer directement
-`public/pwa-192.png`, `public/pwa-512.png`, `public/apple-touch-icon.png` et `src/assets/mascotte.png`.
-Un logo spécifique au PDF peut aussi être choisi dans Paramètres.
+Le script a besoin de Playwright et de Chromium. Un autre logo pour le PDF peut être choisi dans Paramètres.
 
 ## Déploiement
 

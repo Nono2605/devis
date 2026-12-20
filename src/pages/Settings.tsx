@@ -149,7 +149,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
             <Field label="Site web" value={s.company.website} onChange={(e) => company('website', e.target.value)} />
           </div>
           <div className="mt-4 flex items-center gap-3">
-            <img src={s.logo || '/mascotte.svg'} alt="Logo" className="h-16 w-16 rounded-xl bg-creme object-contain" />
+            <img src={s.logo || '/logo.svg'} alt="Logo" className="h-16 w-32 rounded-xl bg-creme object-contain p-1" />
             <label className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-vert/25 bg-white px-4 font-semibold text-vert">
               Changer le logo du PDF
               <input type="file" accept="image/*" className="hidden" onChange={(e) => onLogo(e.target.files?.[0])} />

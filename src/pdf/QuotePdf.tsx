@@ -3,7 +3,7 @@ import archivo400 from '@fontsource/archivo/files/archivo-latin-400-normal.woff?
 import archivo600 from '@fontsource/archivo/files/archivo-latin-600-normal.woff?url'
 import archivo700 from '@fontsource/archivo/files/archivo-latin-700-normal.woff?url'
 import rammetto from '@fontsource/rammetto-one/files/rammetto-one-latin-400-normal.woff?url'
-import mascotte from '../assets/mascotte.png'
+import defaultLogo from '../assets/logo.png'
 import { formatCHF, formatDate, formatNumber } from '../lib/format'
 import { computeTotals, lineTotal } from '../lib/totals'
 import type { Client, Place, Quote, Settings } from '../types'
@@ -26,8 +26,8 @@ const ENCRE = '#12271e'
 const s = StyleSheet.create({
   page: { fontFamily: 'Archivo', fontSize: 10, color: ENCRE, padding: 36, paddingBottom: 60 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logo: { width: 56, height: 56, objectFit: 'contain' },
+  brand: { flexDirection: 'column', alignItems: 'flex-start', gap: 6 },
+  logo: { width: 130, height: 52, objectFit: 'contain', objectPosition: 'left' },
   company: { fontFamily: 'Rammetto One', fontSize: 14, color: VERT },
   small: { fontSize: 8.5, color: '#4a5a52', lineHeight: 1.4 },
   titleBox: { alignItems: 'flex-end' },
@@ -66,7 +66,7 @@ export function QuotePdf({ quote, client, settings }: { quote: Quote; client: Cl
       <Page size="A4" style={s.page}>
         <View style={s.header}>
           <View style={s.brand}>
-            <Image style={s.logo} src={settings.logo || mascotte} />
+            <Image style={s.logo} src={settings.logo || defaultLogo} />
             <View>
               <Text style={s.company}>{c.name}</Text>
               {c.address ? <Text style={s.small}>{c.address}</Text> : null}

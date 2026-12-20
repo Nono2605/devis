@@ -147,7 +147,7 @@ export interface Settings {
     website: string
     ide: string
   }
-  /** Logo en data URL ; vide = mascotte par défaut */
+  /** Logo en data URL ; vide = logo Ginier & Co par défaut */
   logo: string
   vat: { enabled: boolean; rate: number }
   validityDays: number
