@@ -178,3 +178,15 @@ set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select public.sync_quote_counter();
 select tests.ok(public.next_number('quote') like 'D-____-042', 'après import : le compteur reprend après le plus grand numéro');
 rollback;
+
+------------------------------------------------------------------ phase 2 : options de relance
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"envoye","no_reminder":true,"auto_reminder":true}');
+select tests.ok((select no_reminder and auto_reminder from public.quotes where id = '22222222-2222-2222-2222-222222222222'),
+  'save_quote : options de relance enregistrées');
+select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"envoye"}');
+select tests.ok((select no_reminder and auto_reminder from public.quotes where id = '22222222-2222-2222-2222-222222222222'),
+  'save_quote : options conservées si absentes du message');
+rollback;
