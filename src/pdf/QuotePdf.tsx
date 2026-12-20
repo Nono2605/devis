@@ -148,12 +148,6 @@ export function QuotePdf({ quote, settings }: { quote: Quote; settings: Settings
               </View>
             </>
           ) : null}
-          {t.rounding !== 0 ? (
-            <View style={s.totalLine}>
-              <Text>Arrondi</Text>
-              <Text>{formatCHF(t.rounding)}</Text>
-            </View>
-          ) : null}
           <View style={s.grand}>
             <Text>Total{t.vatRate ? ' TTC' : ''}</Text>
             <Text>{formatCHF(t.total)}</Text>

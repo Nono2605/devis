@@ -1,5 +1,5 @@
 import { useEffect, useState, type InputHTMLAttributes } from 'react'
-import { formatNumber, parseAmount } from '../lib/format'
+import { formatNumber, parseAmount, round05 } from '../lib/format'
 
 /** Champ numérique tolérant la virgule et l'apostrophe ; garde la saisie brute tant qu'il a le focus. */
 export function NumberInput({
@@ -31,7 +31,14 @@ export function NumberInput({
         setText(value === 0 ? '' : String(value))
         e.target.select()
       }}
-      onBlur={() => setFocused(false)}
+      onBlur={() => {
+        setFocused(false)
+        // montants en CHF : toujours au 0.05 (pas de 1 ou 2 centimes)
+        if (money) {
+          const rounded = round05(value)
+          if (rounded !== value) onChange(rounded)
+        }
+      }}
       onChange={(e) => {
         setText(e.target.value)
         onChange(parseAmount(e.target.value))

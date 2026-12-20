@@ -337,7 +337,6 @@ function Editor({ initial }: { initial: Quote }) {
                       <Row label={`TVA ${totals.vatRate} %`} value={formatCHF(totals.totalVAT)} />
                     </>
                   )}
-                  {totals.rounding !== 0 && <Row label="Arrondi" value={formatCHF(totals.rounding)} />}
                   <div className="flex justify-between pt-1 text-lg font-bold text-vert">
                     <dt>Total{totals.vatRate ? ' TTC' : ''}</dt>
                     <dd>{formatCHF(totals.total)}</dd>
