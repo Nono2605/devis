@@ -5,6 +5,7 @@ import { Button, Card, Field, TextArea, Toggle } from '../components/ui'
 import { useSession } from '../App'
 import { data, dataMode } from '../data'
 import { signOut } from '../data/auth'
+import { DEFAULT_CONDITIONS } from '../data/defaults'
 import { useSettings } from '../data/hooks'
 import { parseImportFile, runImport } from '../data/import'
 import { readLegacyLocalQuotes } from '../data/local'
@@ -279,11 +280,24 @@ function SettingsForm({ initial }: { initial: Settings }) {
 
         <Card title="Conditions (bas du PDF)">
           <TextArea
-            rows={6}
+            rows={10}
             value={s.conditions}
             placeholder="Conditions générales, assurance, modalités de paiement… (à rédiger)"
             onChange={(e) => update({ ...s, conditions: e.target.value })}
           />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              disabled={s.conditions === DEFAULT_CONDITIONS}
+              onClick={() => {
+                if (s.conditions.trim() && !confirm('Remplacer le texte actuel par les conditions types ?')) return
+                update({ ...s, conditions: DEFAULT_CONDITIONS })
+              }}
+            >
+              Conditions types
+            </Button>
+            <span className="text-sm text-encre/60">Modèle à adapter et à faire relire.</span>
+          </div>
         </Card>
 
         </fieldset>

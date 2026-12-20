@@ -2,7 +2,26 @@ import { addDays, toISODate } from '../lib/format'
 import { uid } from '../lib/id'
 import type { Client, Quote, QuoteLine, Settings } from '../types'
 
-/** Coordonnées, tarifs et conditions sont à compléter dans Paramètres. */
+/**
+ * Conditions types d'un déménagement (modèle modifiable dans Paramètres).
+ * Aucun montant ni délai chiffré : le tarif horaire est celui des lignes du devis.
+ * À faire relire avant usage.
+ */
+export const DEFAULT_CONDITIONS = [
+  '• Ce devis est établi d’après les informations fournies (volume, accès, étages, ascenseur, distance de portage). Toute différence constatée le jour du déménagement peut entraîner un ajustement du prix.',
+  '• Heures supplémentaires : le temps de travail qui dépasse celui prévu en raison d’éléments non annoncés (volume ou objets supplémentaires, accès difficile, attente, cartons non prêts) est facturé au tarif horaire indiqué dans ce devis.',
+  '• Accès et stationnement : le client veille à ce que le camion puisse stationner près des lieux de chargement et de déchargement. Les autorisations de stationnement et les frais qui en découlent sont à sa charge, sauf mention contraire.',
+  '• Emballage : sauf si l’emballage est compris dans ce devis, les cartons doivent être préparés, fermés et prêts au début du déménagement.',
+  '• Objets de valeur : bijoux, argent, documents importants et objets personnels de valeur sont transportés par le client.',
+  '• Objets lourds ou spéciaux (piano, coffre-fort, aquarium, œuvres d’art…) : ils ne sont compris que s’ils figurent dans ce devis.',
+  '• Démontage et remontage des meubles : uniquement s’ils sont mentionnés dans ce devis.',
+  '• Dommages : tout dommage doit être signalé à l’équipe à la fin du déménagement, puis confirmé par écrit dans les plus brefs délais.',
+  '• Report ou annulation : merci de nous prévenir le plus tôt possible. Des frais peuvent être facturés en cas d’annulation tardive.',
+  '• Le devis est valable jusqu’à la date indiquée. Le paiement s’effectue selon les modalités de la facture.',
+  '• Droit suisse applicable.',
+].join('\n')
+
+/** Coordonnées et tarifs sont à compléter dans Paramètres. */
 export const DEFAULT_SETTINGS: Settings = {
   company: {
     name: 'Ginier & Co Sàrl',
@@ -16,7 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   vat: { enabled: false, rate: 8.1 },
   validityDays: 30,
   reminderDays: 5,
-  conditions: '',
+  conditions: DEFAULT_CONDITIONS,
   catalog: [],
   autoReminder: { enabled: false },
   messages: {
