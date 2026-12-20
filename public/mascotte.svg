@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Mascotte provisoire : à remplacer par la vraie mascotte Ginier & Co -->
+  <rect width="512" height="512" rx="112" fill="#01432E"/>
+  <g transform="translate(96 112)">
+    <path d="M0 80 L160 20 L320 80 L320 260 L160 320 L0 260 Z" fill="#F5EBDB"/>
+    <path d="M0 80 L160 140 L320 80" fill="none" stroke="#0b5a3e" stroke-width="14" stroke-linejoin="round"/>
+    <path d="M160 140 L160 320" stroke="#0b5a3e" stroke-width="14"/>
+    <path d="M80 50 L240 110" stroke="#c9b48f" stroke-width="22" stroke-linecap="round"/>
+    <circle cx="70" cy="190" r="16" fill="#12271e"/>
+    <circle cx="112" cy="206" r="16" fill="#12271e"/>
+    <path d="M66 236 Q90 262 118 248" fill="none" stroke="#12271e" stroke-width="10" stroke-linecap="round"/>
+  </g>
+</svg>

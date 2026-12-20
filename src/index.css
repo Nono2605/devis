@@ -1,0 +1,40 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-vert: #01432e;
+  --color-vert-2: #0b5a3e;
+  --color-creme: #f5ebdb;
+  --color-creme-2: #fbf8f3;
+  --color-encre: #12271e;
+  --font-titre: 'Rammetto One', system-ui, sans-serif;
+  --font-sans: 'Archivo', system-ui, -apple-system, sans-serif;
+}
+
+html,
+body {
+  background: var(--color-creme-2);
+  color: var(--color-encre);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+/* iOS zoome sur les champs < 16 px */
+input,
+select,
+textarea {
+  font-size: 16px;
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.bottom-safe {
+  bottom: calc(env(safe-area-inset-bottom) + 76px);
+}
