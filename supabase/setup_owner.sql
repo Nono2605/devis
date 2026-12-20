@@ -2,7 +2,7 @@
 -- (Authentication → Users → Add user → e-mail + mot de passe, « Auto Confirm User » coché).
 -- Remplacer l'e-mail et le nom ci-dessous.
 insert into public.members (user_id, role, name)
-select id, 'owner', 'Calvin'
+select id, 'owner', 'Votre nom'
 from auth.users
 where email = 'patron@exemple.ch'
 on conflict (user_id) do update set role = 'owner', name = excluded.name;
