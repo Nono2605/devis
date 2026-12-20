@@ -1,36 +1,68 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ClientPicker } from '../components/ClientPicker'
 import { Header } from '../components/Header'
 import { LinesEditor } from '../components/LinesEditor'
 import { NumberInput } from '../components/NumberInput'
+import { ErrorBox } from '../components/QuoteCard'
 import { SendSheet, type SendMode } from '../components/SendSheet'
 import { Button, Card, Field, StatusBadge, TextArea, Toggle } from '../components/ui'
-import { useQuoteOnce, useSettings } from '../data/hooks'
-import { canDeleteQuote, deleteQuote, duplicateQuote, makeEvent, saveQuote } from '../data/store'
+import { data } from '../data'
+import { emptyLine } from '../data/defaults'
+import { useMemberNames, useSettings } from '../data/hooks'
 import { formatCHF, formatDate, formatDateTime } from '../lib/format'
-import { needsReminder, reminderCount } from '../lib/reminders'
+import { countReminders, lastContactFromEvents, needsReminder } from '../lib/reminders'
 import { computeTotals } from '../lib/totals'
 import { downloadBlob, generateQuotePdf, pdfFileName } from '../pdf/generate'
 import { navigate } from '../router'
-import { CHANNEL_LABELS, type Channel, type EventType, type Place, type Quote } from '../types'
+import { CHANNEL_LABELS, type Channel, type Client, type NewQuoteEvent, type Place, type Quote, type QuoteEvent } from '../types'
+import { EVENT_LABELS } from './eventLabels'
 
 type SaveState = 'saved' | 'pending' | 'saving' | 'error'
 
-const EVENT_LABELS: Record<EventType, string> = {
-  created: 'Devis créé',
-  edited: 'Devis modifié',
-  sent: 'Envoyé',
-  reminder: 'Relance',
-  accepted: 'Accepté',
-  refused: 'Refusé',
-  cancelled: 'Annulé',
-  reopened: 'Rouvert',
-  note: 'Note',
+interface Loaded {
+  quote: Quote
+  client: Client | null
+  events: QuoteEvent[]
 }
 
+const errorMessage = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback)
+
 export default function QuoteEditor({ id }: { id: string }) {
-  const loaded = useQuoteOnce(id)
-  if (loaded === undefined) return <Header title="Chargement…" left={<BackButton />} />
-  if (loaded === null)
+  const [state, setState] = useState<Loaded | null | undefined>(undefined)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    ;(async () => {
+      try {
+        const quote = await data.getQuote(id)
+        if (!quote) return active && setState(null)
+        const [client, events] = await Promise.all([
+          quote.clientId ? data.getClient(quote.clientId) : Promise.resolve(null),
+          data.listEvents(quote.id),
+        ])
+        // un devis tout neuf n'a pas encore de ligne en base : on en propose une vide
+        if (active) setState({ quote: quote.lines.length ? quote : { ...quote, lines: [emptyLine()] }, client, events })
+      } catch (e) {
+        if (active) setError(errorMessage(e, 'Chargement impossible'))
+      }
+    })()
+    return () => {
+      active = false
+    }
+  }, [id])
+
+  if (error)
+    return (
+      <>
+        <Header title="Devis" left={<BackButton />} />
+        <main className="mx-auto max-w-3xl p-3">
+          <ErrorBox message={error} onRetry={() => window.location.reload()} />
+        </main>
+      </>
+    )
+  if (state === undefined) return <Header title="Chargement…" left={<BackButton />} />
+  if (state === null)
     return (
       <>
         <Header title="Devis introuvable" left={<BackButton />} />
@@ -40,7 +72,7 @@ export default function QuoteEditor({ id }: { id: string }) {
         </main>
       </>
     )
-  return <Editor initial={loaded} />
+  return <Editor initial={state} />
 }
 
 function BackButton() {
@@ -51,52 +83,76 @@ function BackButton() {
   )
 }
 
-function Editor({ initial }: { initial: Quote }) {
+function Editor({ initial }: { initial: Loaded }) {
   const { settings } = useSettings()
-  const [quote, setQuote] = useState<Quote>(initial)
+  const [quote, setQuote] = useState<Quote>(initial.quote)
+  const [client, setClient] = useState<Client | null>(initial.client)
+  const [events, setEvents] = useState<QuoteEvent[]>(initial.events)
   const [saveState, setSaveState] = useState<SaveState>('saved')
+  const [actionError, setActionError] = useState('')
   const [tab, setTab] = useState<'devis' | 'historique'>('devis')
   const [sendMode, setSendMode] = useState<SendMode | null>(null)
   const [pdfBusy, setPdfBusy] = useState(false)
 
   const latest = useRef(quote)
   const timer = useRef<number | undefined>(undefined)
+  const queue = useRef<Promise<void>>(Promise.resolve())
   const editedLogged = useRef(false)
+  const clientLatest = useRef(client)
+  const clientTimer = useRef<number | undefined>(undefined)
 
-  const persist = useCallback(async () => {
+  /** Enregistre l'état courant ; les sauvegardes passent l'une après l'autre. */
+  const persist = useCallback((): Promise<void> => {
     window.clearTimeout(timer.current)
+    timer.current = undefined
     setSaveState('saving')
+    const run = queue.current.then(async () => {
+      try {
+        await data.saveQuote(latest.current)
+        if (timer.current === undefined) setSaveState('saved')
+      } catch {
+        setSaveState('error')
+        throw new Error('save')
+      }
+    })
+    queue.current = run.catch(() => undefined)
+    return run
+  }, [])
+
+  const logEvent = useCallback(async (event: NewQuoteEvent) => {
     try {
-      await saveQuote(latest.current)
-      setSaveState('saved')
-    } catch {
-      setSaveState('error')
+      const saved = await data.addEvent(latest.current.id, event)
+      setEvents((es) => [...es, saved])
+    } catch (e) {
+      setActionError(`Action non enregistrée dans l’historique : ${errorMessage(e, 'erreur')}`)
     }
   }, [])
 
   /** Applique une modification et programme l'enregistrement (anti-rebond). */
   const change = useCallback(
     (updater: (q: Quote) => Quote, immediate = false) => {
-      let next = updater(latest.current)
-      if (!immediate && next.status !== 'brouillon' && !editedLogged.current) {
-        editedLogged.current = true
-        next = { ...next, events: [...next.events, makeEvent({ type: 'edited' })] }
-      }
+      const next = updater(latest.current)
       latest.current = next
       setQuote(next)
+      if (!immediate && next.status !== 'brouillon' && !editedLogged.current) {
+        editedLogged.current = true
+        void logEvent({ type: 'edited' })
+      }
       setSaveState('pending')
       window.clearTimeout(timer.current)
-      timer.current = window.setTimeout(persist, immediate ? 0 : 700)
+      timer.current = window.setTimeout(() => void persist().catch(() => undefined), immediate ? 0 : 700)
     },
-    [persist],
+    [persist, logEvent],
   )
 
   // Enregistre ce qui reste en attente en quittant l'écran
   useEffect(() => {
     const flush = () => {
-      if (timer.current !== undefined) {
-        window.clearTimeout(timer.current)
-        void saveQuote(latest.current)
+      if (timer.current !== undefined) void persist().catch(() => undefined)
+      if (clientTimer.current !== undefined && clientLatest.current) {
+        window.clearTimeout(clientTimer.current)
+        clientTimer.current = undefined
+        void data.updateClient(clientLatest.current)
       }
     }
     window.addEventListener('pagehide', flush)
@@ -104,12 +160,32 @@ function Editor({ initial }: { initial: Quote }) {
       window.removeEventListener('pagehide', flush)
       flush()
     }
-  }, [])
+  }, [persist])
 
   const totals = computeTotals(quote.lines, quote.discount, quote.vatRate)
   const set = <K extends keyof Quote>(key: K, value: Quote[K]) => change((q) => ({ ...q, [key]: value }))
   const setPlace = (key: 'origin' | 'destination', patch: Partial<Place>) =>
     change((q) => ({ ...q, [key]: { ...q[key], ...patch } }))
+
+  function selectClient(c: Client | null) {
+    setClient(c)
+    clientLatest.current = c
+    change((q) => ({ ...q, clientId: c?.id ?? null }), true)
+  }
+
+  function editClient(c: Client) {
+    setClient(c)
+    clientLatest.current = c
+    window.clearTimeout(clientTimer.current)
+    clientTimer.current = window.setTimeout(async () => {
+      clientTimer.current = undefined
+      try {
+        await data.updateClient(c)
+      } catch (e) {
+        setActionError(`Client non enregistré : ${errorMessage(e, 'erreur')}`)
+      }
+    }, 700)
+  }
 
   function onSent(channel: Channel, message: string) {
     const mode = sendMode
@@ -118,90 +194,118 @@ function Editor({ initial }: { initial: Quote }) {
     change(
       (q) =>
         mode === 'reminder'
-          ? { ...q, status: 'relance', events: [...q.events, makeEvent({ type: 'reminder', channel, message })] }
+          ? { ...q, status: 'relance' }
           : {
               ...q,
               status: q.status === 'brouillon' || q.status === 'envoye' ? 'envoye' : q.status,
               sentAt: q.sentAt ?? now,
-              events: [...q.events, makeEvent({ type: 'sent', channel, message })],
             },
       true,
     )
+    void logEvent({ type: mode === 'reminder' ? 'reminder' : 'sent', channel, message })
   }
 
   function setStatus(type: 'accepted' | 'refused' | 'cancelled' | 'reopened') {
     const now = new Date().toISOString()
     change((q) => {
-      const events = [...q.events, makeEvent({ type })]
       switch (type) {
         case 'accepted':
-          return { ...q, status: 'accepte', acceptedAt: now, events }
+          return { ...q, status: 'accepte', acceptedAt: now }
         case 'refused':
-          return { ...q, status: 'refuse', refusedAt: now, events }
+          return { ...q, status: 'refuse', refusedAt: now }
         case 'cancelled':
-          return { ...q, status: 'annule', cancelledAt: now, events }
+          return { ...q, status: 'annule', cancelledAt: now }
         case 'reopened':
           return {
             ...q,
             status: q.sentAt ? 'envoye' : 'brouillon',
-            acceptedAt: undefined,
-            refusedAt: undefined,
-            cancelledAt: undefined,
-            events,
+            acceptedAt: null,
+            refusedAt: null,
+            cancelledAt: null,
           }
       }
     }, true)
+    void logEvent({ type })
   }
 
   async function onPdf() {
     setPdfBusy(true)
     try {
-      const blob = await generateQuotePdf(latest.current, settings)
-      downloadBlob(blob, pdfFileName(latest.current))
+      const blob = await generateQuotePdf(latest.current, client, settings)
+      downloadBlob(blob, pdfFileName(latest.current, client))
     } catch {
-      alert('Impossible de générer le PDF.')
+      setActionError('Impossible de générer le PDF.')
     } finally {
       setPdfBusy(false)
     }
   }
 
   async function onDuplicate() {
-    await persist()
-    const copy = await duplicateQuote(quote.id)
-    if (copy) navigate(`/devis/${copy.id}`)
+    try {
+      await persist()
+      const source = latest.current
+      const copy = await data.createQuote({ clientId: source.clientId })
+      await data.saveQuote({
+        ...source,
+        id: copy.id,
+        number: copy.number,
+        status: 'brouillon',
+        vatRate: copy.vatRate,
+        validUntil: copy.validUntil,
+        sentAt: null,
+        acceptedAt: null,
+        refusedAt: null,
+        cancelledAt: null,
+        source: 'manual',
+        lines: source.lines.map((l) => ({ ...l, id: crypto.randomUUID() })),
+      })
+      navigate(`/devis/${copy.id}`)
+    } catch (e) {
+      setActionError(errorMessage(e, 'Duplication impossible'))
+    }
   }
 
   async function onDelete() {
     if (!confirm(`Supprimer définitivement le brouillon ${quote.number} ?`)) return
     window.clearTimeout(timer.current)
     timer.current = undefined
-    await deleteQuote(quote.id)
-    navigate('/')
+    try {
+      await queue.current
+      await data.deleteQuote(quote.id)
+      navigate('/')
+    } catch (e) {
+      setActionError(errorMessage(e, 'Suppression impossible'))
+    }
   }
 
   function onCancel() {
     if (confirm(`Annuler le devis ${quote.number} ? Il restera dans l’historique.`)) setStatus('cancelled')
   }
 
-  const toRemind = needsReminder(quote, settings.reminderDays)
-  const reminders = reminderCount(quote)
+  const info = { status: quote.status, sentAt: quote.sentAt, lastContactAt: lastContactFromEvents(events) }
+  const toRemind = needsReminder(info, settings.reminderDays)
+  const reminders = countReminders(events)
   const open = quote.status === 'envoye' || quote.status === 'relance'
   const closed = quote.status === 'accepte' || quote.status === 'refuse' || quote.status === 'annule'
+  const deletable = quote.status === 'brouillon' && !quote.sentAt
 
   return (
     <>
       <Header title={quote.number} left={<BackButton />} right={<SaveIndicator state={saveState} />} />
 
-      {saveState === 'error' && (
-        <div className="mx-auto mt-3 flex max-w-3xl items-center justify-between gap-2 rounded-2xl bg-red-100 p-3 text-sm text-red-900 sm:mx-auto">
-          <span>L’enregistrement a échoué. Vos modifications sont conservées à l’écran.</span>
-          <Button variant="danger" onClick={persist}>
-            Réessayer
-          </Button>
-        </div>
-      )}
-
       <main className="mx-auto max-w-3xl space-y-3 p-3">
+        {saveState === 'error' && (
+          <ErrorBox
+            message="L’enregistrement a échoué (connexion ?). Vos modifications sont conservées à l’écran."
+            onRetry={() => void persist().catch(() => undefined)}
+          />
+        )}
+        {actionError && (
+          <div onClick={() => setActionError('')}>
+            <ErrorBox message={actionError} />
+          </div>
+        )}
+
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <StatusBadge status={quote.status} />
@@ -268,35 +372,11 @@ function Editor({ initial }: { initial: Quote }) {
         </div>
 
         {tab === 'historique' ? (
-          <History quote={quote} />
+          <History quote={quote} events={events} />
         ) : (
           <>
             <Card title="Client">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field
-                  label="Nom"
-                  value={quote.client.name}
-                  onChange={(e) => set('client', { ...quote.client, name: e.target.value })}
-                  autoComplete="off"
-                />
-                <Field
-                  label="Téléphone"
-                  type="tel"
-                  value={quote.client.phone}
-                  onChange={(e) => set('client', { ...quote.client, phone: e.target.value })}
-                />
-                <Field
-                  label="E-mail"
-                  type="email"
-                  value={quote.client.email}
-                  onChange={(e) => set('client', { ...quote.client, email: e.target.value })}
-                />
-                <Field
-                  label="Adresse de facturation"
-                  value={quote.client.address}
-                  onChange={(e) => set('client', { ...quote.client, address: e.target.value })}
-                />
-              </div>
+              <ClientPicker client={client} onSelect={selectClient} onEdit={editClient} />
             </Card>
 
             <Card title="Déménagement">
@@ -361,7 +441,7 @@ function Editor({ initial }: { initial: Quote }) {
             </Card>
 
             <div className="flex flex-wrap gap-2 pt-2">
-              {canDeleteQuote(quote) ? (
+              {deletable ? (
                 <Button variant="danger" onClick={onDelete}>
                   Supprimer le brouillon
                 </Button>
@@ -386,6 +466,7 @@ function Editor({ initial }: { initial: Quote }) {
         open={sendMode !== null}
         mode={sendMode ?? 'send'}
         quote={quote}
+        client={client}
         settings={settings}
         onClose={() => setSendMode(null)}
         onSent={onSent}
@@ -429,18 +510,23 @@ function SaveIndicator({ state }: { state: SaveState }) {
   return <span className="shrink-0 text-xs text-creme/80">{map[state]}</span>
 }
 
-function History({ quote }: { quote: Quote }) {
-  const events = [...quote.events].reverse()
+function History({ quote, events }: { quote: Quote; events: QuoteEvent[] }) {
+  const names = useMemberNames()
+  const list = [...events].reverse()
   return (
     <Card title="Historique">
+      {list.length === 0 && <p className="text-sm text-encre/60">Aucune action enregistrée.</p>}
       <ol className="space-y-3">
-        {events.map((e) => (
+        {list.map((e) => (
           <li key={e.id} className="border-l-2 border-vert/30 pl-3">
             <div className="text-sm font-semibold">
               {EVENT_LABELS[e.type]}
               {e.channel ? ` · ${CHANNEL_LABELS[e.channel]}` : ''}
             </div>
-            <div className="text-xs text-encre/60">{formatDateTime(e.at)}</div>
+            <div className="text-xs text-encre/60">
+              {formatDateTime(e.at)}
+              {e.userId && names.get(e.userId) ? ` · ${names.get(e.userId)}` : ''}
+            </div>
             {e.message && (
               <details className="mt-1 text-sm">
                 <summary className="cursor-pointer text-vert">Message envoyé</summary>
@@ -452,6 +538,7 @@ function History({ quote }: { quote: Quote }) {
       </ol>
       <p className="mt-4 text-xs text-encre/50">
         Créé le {formatDate(quote.createdAt)} · modifié le {formatDateTime(quote.updatedAt)}
+        {quote.source !== 'manual' ? ` · origine : ${quote.source === 'site' ? 'site internet' : 'WhatsApp'}` : ''}
       </p>
     </Card>
   )

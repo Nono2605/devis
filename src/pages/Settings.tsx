@@ -2,8 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Header } from '../components/Header'
 import { NumberInput } from '../components/NumberInput'
 import { Button, Card, Field, TextArea, Toggle } from '../components/ui'
+import { useSession } from '../App'
+import { data, dataMode } from '../data'
+import { signOut } from '../data/auth'
 import { useSettings } from '../data/hooks'
-import { exportAll, importAll, saveSettings } from '../data/store'
+import { parseImportFile, runImport } from '../data/import'
+import { readLegacyLocalQuotes } from '../data/local'
 import { toISODate } from '../lib/format'
 import { uid } from '../lib/id'
 import { MESSAGE_VARIABLES } from '../lib/messages'
@@ -17,8 +21,12 @@ export default function SettingsPage() {
 }
 
 function SettingsForm({ initial }: { initial: Settings }) {
+  const session = useSession()
+  const isOwner = session.member.role === 'owner'
   const [s, setS] = useState<Settings>(initial)
   const [status, setStatus] = useState('')
+  const [busy, setBusy] = useState('')
+  const legacy = dataMode === 'demo' ? readLegacyLocalQuotes() : null
   const timer = useRef<number | undefined>(undefined)
   const latest = useRef(s)
 
@@ -26,7 +34,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
     () => () => {
       if (timer.current !== undefined) {
         window.clearTimeout(timer.current)
-        void saveSettings(latest.current)
+        void data.saveSettings(latest.current)
       }
     },
     [],
@@ -39,10 +47,11 @@ function SettingsForm({ initial }: { initial: Settings }) {
     timer.current = window.setTimeout(async () => {
       timer.current = undefined
       try {
-        await saveSettings(next)
+        await data.saveSettings(next)
         setStatus('✓ Enregistré')
-      } catch {
+      } catch (e) {
         setStatus('⚠️ Non enregistré')
+        alert(e instanceof Error ? e.message : 'Enregistrement impossible')
       }
     }, 500)
   }
@@ -62,19 +71,40 @@ function SettingsForm({ initial }: { initial: Settings }) {
   }
 
   async function onExport() {
-    const data = await exportAll()
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-    downloadBlob(blob, `devis-ginier-export-${toISODate(new Date())}.json`)
+    try {
+      const file = await data.exportAll()
+      const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' })
+      downloadBlob(blob, `devis-ginier-export-${toISODate(new Date())}.json`)
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Export impossible')
+    }
+  }
+
+  async function importData(raw: unknown) {
+    const parsed = parseImportFile(raw)
+    const msg =
+      `Importer ${parsed.quotes.length} devis et ${parsed.clients.length} client(s) ?\n\n` +
+      'Les devis déjà présents (même numéro) sont ignorés ; les clients connus (même téléphone ou e-mail) sont réutilisés.'
+    if (!confirm(msg)) return
+    const withSettings =
+      !!parsed.settings && isOwner && confirm('Remplacer aussi les paramètres actuels par ceux du fichier ?')
+    setBusy('Import en cours…')
+    try {
+      const r = await runImport(data, parsed, withSettings)
+      alert(
+        `Import terminé : ${r.quotes} devis importé(s), ${r.skipped} ignoré(s), ` +
+          `${r.clients} client(s) créé(s), ${r.clientsReused} réutilisé(s).`,
+      )
+      window.location.reload()
+    } finally {
+      setBusy('')
+    }
   }
 
   async function onImport(file: File | undefined) {
     if (!file) return
     try {
-      const data: unknown = JSON.parse(await file.text())
-      if (!confirm('Importer ce fichier ? Les devis portant le même identifiant seront remplacés.')) return
-      const res = await importAll(data)
-      alert(`${res.quotes} devis importé(s). Rechargement…`)
-      window.location.reload()
+      await importData(JSON.parse(await file.text()))
     } catch (e) {
       alert(e instanceof Error ? e.message : 'Fichier invalide.')
     }
@@ -84,6 +114,31 @@ function SettingsForm({ initial }: { initial: Settings }) {
     <>
       <Header title="Paramètres" right={<span className="text-xs text-creme/80">{status}</span>} />
       <main className="mx-auto max-w-3xl space-y-3 p-3">
+        <Card title="Compte">
+          <p className="text-sm">
+            {dataMode === 'demo' ? (
+              'Mode démo (pas de compte).'
+            ) : (
+              <>
+                Connecté : <strong>{session.member.name}</strong> ({session.email}) ·{' '}
+                {isOwner ? 'patron' : 'employé'}
+              </>
+            )}
+          </p>
+          {dataMode === 'supabase' && (
+            <Button variant="secondary" className="mt-3" onClick={() => signOut()}>
+              Se déconnecter
+            </Button>
+          )}
+        </Card>
+
+        {!isOwner && (
+          <p className="rounded-2xl bg-amber-100 p-3 text-sm text-amber-900">
+            Seul le patron peut modifier les paramètres. Ils sont affichés en lecture seule.
+          </p>
+        )}
+
+        <fieldset disabled={!isOwner} className="space-y-3 disabled:opacity-70">
         <Card title="Entreprise">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Nom" value={s.company.name} onChange={(e) => company('name', e.target.value)} />
@@ -217,10 +272,24 @@ function SettingsForm({ initial }: { initial: Settings }) {
           />
         </Card>
 
-        <Card title="Sauvegarde">
+        </fieldset>
+
+        <Card title="Sauvegarde et import">
           <p className="mb-3 text-sm text-encre/70">
-            Les données sont pour l’instant stockées sur cet appareil uniquement. Exportez-les régulièrement.
+            {dataMode === 'supabase'
+              ? 'Les données sont enregistrées dans Supabase. Un export régulier reste conseillé (offre gratuite sans sauvegarde automatique).'
+              : 'Mode démo : les données sont stockées sur cet appareil uniquement.'}
+            {' '}L’import accepte les fichiers exportés par l’ancienne version de l’app.
           </p>
+          {legacy && legacy.length > 0 && (
+            <Button
+              className="mb-2 w-full"
+              onClick={() => importData({ app: 'devis-ginier', version: 1, quotes: legacy }).catch((e: unknown) => alert(e instanceof Error ? e.message : 'Import impossible'))}
+            >
+              Reprendre les {legacy.length} devis de l’ancienne version (cet appareil)
+            </Button>
+          )}
+          {busy && <p className="mb-2 text-sm font-semibold text-vert">{busy}</p>}
           <div className="flex flex-wrap gap-2">
             <Button onClick={onExport}>⬇️ Exporter (JSON)</Button>
             <label className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-vert/25 bg-white px-4 font-semibold text-vert">
@@ -230,7 +299,9 @@ function SettingsForm({ initial }: { initial: Settings }) {
           </div>
         </Card>
 
-        <p className="pb-4 text-center text-xs text-encre/40">Devis Ginier & Co · v{__APP_VERSION__}</p>
+        <p className="pb-4 text-center text-xs text-encre/40">
+          Devis Ginier & Co · v{__APP_VERSION__} · {dataMode === 'supabase' ? 'Supabase' : 'démo'}
+        </p>
       </main>
     </>
   )

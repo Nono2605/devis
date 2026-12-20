@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Header } from '../components/Header'
-import { Button, StatusBadge } from '../components/ui'
+import { ErrorBox, QuoteCard } from '../components/QuoteCard'
+import { Button } from '../components/ui'
+import { data } from '../data'
 import { useQuotes, useSettings } from '../data/hooks'
-import { createQuote } from '../data/store'
-import { formatCHF, formatDate } from '../lib/format'
-import { needsReminder, reminderCount } from '../lib/reminders'
-import { computeTotals } from '../lib/totals'
+import { needsReminder } from '../lib/reminders'
 import { navigate } from '../router'
 import { STATUS_LABELS, type QuoteStatus } from '../types'
 
@@ -18,35 +17,55 @@ const FILTERS: { key: Filter; label: string }[] = [
 ]
 
 export default function QuoteList() {
-  const { quotes, loading } = useQuotes()
+  const { data: quotes, loading, error, reload } = useQuotes()
   const { settings } = useSettings()
   const [filter, setFilter] = useState<Filter>('tous')
   const [search, setSearch] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState('')
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
+    const digits = q.replace(/\D/g, '')
     return quotes.filter((quote) => {
       if (filter === 'a_relancer' && !needsReminder(quote, settings.reminderDays)) return false
       if (filter !== 'tous' && filter !== 'a_relancer' && quote.status !== filter) return false
       if (!q) return true
-      return [quote.number, quote.client.name, quote.client.phone, quote.client.email, quote.origin.address, quote.destination.address]
+      const text = [quote.number, quote.clientName, quote.clientEmail, quote.originAddress, quote.destAddress]
         .join(' ')
         .toLowerCase()
-        .includes(q)
+      return text.includes(q) || (digits.length >= 3 && quote.clientPhone.replace(/\D/g, '').includes(digits))
     })
   }, [quotes, filter, search, settings.reminderDays])
 
   const toRemind = quotes.filter((q) => needsReminder(q, settings.reminderDays)).length
 
   async function onNew() {
-    const quote = await createQuote()
-    navigate(`/devis/${quote.id}`)
+    setCreating(true)
+    setCreateError('')
+    try {
+      const quote = await data.createQuote()
+      navigate(`/devis/${quote.id}`)
+    } catch (e) {
+      setCreateError(e instanceof Error ? e.message : 'Création impossible')
+    } finally {
+      setCreating(false)
+    }
   }
 
   return (
     <>
-      <Header title="Devis" right={<Button onClick={onNew} className="bg-creme text-vert hover:bg-white">+ Nouveau</Button>} />
+      <Header
+        title="Devis"
+        right={
+          <Button onClick={onNew} disabled={creating} className="bg-creme text-vert hover:bg-white">
+            + Nouveau
+          </Button>
+        }
+      />
       <main className="mx-auto max-w-3xl space-y-3 p-3">
+        {error && <ErrorBox message={error} onRetry={reload} />}
+        {createError && <ErrorBox message={createError} />}
         {toRemind > 0 && filter !== 'a_relancer' && (
           <button
             type="button"
@@ -81,12 +100,16 @@ export default function QuoteList() {
           ))}
         </div>
 
-        {loading ? null : filtered.length === 0 ? (
+        {loading && quotes.length === 0 ? (
+          <p className="p-6 text-center text-encre/50">Chargement…</p>
+        ) : filtered.length === 0 ? (
           <div className="rounded-2xl bg-white p-8 text-center text-encre/60">
             {quotes.length === 0 ? (
               <>
                 <p className="mb-4">Aucun devis pour l’instant.</p>
-                <Button onClick={onNew}>Créer le premier devis</Button>
+                <Button onClick={onNew} disabled={creating}>
+                  Créer le premier devis
+                </Button>
               </>
             ) : (
               <p>Aucun devis ne correspond.</p>
@@ -94,33 +117,11 @@ export default function QuoteList() {
           </div>
         ) : (
           <ul className="space-y-2">
-            {filtered.map((quote) => {
-              const total = computeTotals(quote.lines, quote.discount, quote.vatRate).total
-              const reminders = reminderCount(quote)
-              return (
-                <li key={quote.id}>
-                  <a
-                    href={`#/devis/${quote.id}`}
-                    className="block rounded-2xl bg-white p-4 shadow-sm ring-1 ring-vert/10 active:bg-creme"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="truncate font-semibold">{quote.client.name || 'Client sans nom'}</div>
-                        <div className="text-sm text-encre/60">
-                          {quote.number}
-                          {quote.moveDate ? ` · ${formatDate(quote.moveDate)}` : ''}
-                          {reminders ? ` · ${reminders} relance${reminders > 1 ? 's' : ''}` : ''}
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <div className="font-semibold text-vert">{formatCHF(total)}</div>
-                        <StatusBadge status={quote.status} />
-                      </div>
-                    </div>
-                  </a>
-                </li>
-              )
-            })}
+            {filtered.map((quote) => (
+              <li key={quote.id}>
+                <QuoteCard quote={quote} />
+              </li>
+            ))}
           </ul>
         )}
       </main>

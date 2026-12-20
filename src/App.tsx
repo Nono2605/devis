@@ -1,14 +1,62 @@
-import { useMemo } from 'react'
+import { createContext, useContext, useMemo } from 'react'
+import { dataMode } from './data'
+import { useAuth } from './data/auth'
 import { useQuotes, useSettings } from './data/hooks'
 import { needsReminder } from './lib/reminders'
+import ClientDetail from './pages/ClientDetail'
+import ClientsList from './pages/ClientsList'
+import { LoadingPage, LoginPage, MessagePage } from './pages/Login'
 import QuoteEditor from './pages/QuoteEditor'
 import QuoteList from './pages/QuoteList'
 import SettingsPage from './pages/Settings'
 import { useRoute } from './router'
+import type { Member } from './types'
+
+export interface Session {
+  member: Member
+  email: string
+  userId: string | null
+}
+
+const SessionContext = createContext<Session | null>(null)
+
+export function useSession(): Session {
+  const s = useContext(SessionContext)
+  if (!s) throw new Error('Session absente')
+  return s
+}
 
 export default function App() {
+  const auth = useAuth()
+
+  if (dataMode === 'unconfigured')
+    return (
+      <MessagePage
+        title="Configuration manquante"
+        message="Les variables VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY ne sont pas définies pour ce déploiement."
+      />
+    )
+  if (auth.status === 'loading') return <LoadingPage />
+  if (auth.status === 'signedOut') return <LoginPage />
+  if (auth.status === 'error') return <MessagePage title="Connexion impossible" message={auth.message} />
+  if (auth.status === 'notMember')
+    return (
+      <MessagePage
+        title="Accès non autorisé"
+        message={`Le compte ${auth.email} n’est pas encore membre de l’équipe. Demandez au patron de vous ajouter.`}
+      />
+    )
+
+  return (
+    <SessionContext.Provider value={{ member: auth.member, email: auth.email, userId: auth.userId }}>
+      <Main />
+    </SessionContext.Provider>
+  )
+}
+
+function Main() {
   const route = useRoute()
-  const { quotes } = useQuotes()
+  const { data: quotes } = useQuotes()
   const { settings } = useSettings()
   const toRemind = useMemo(
     () => quotes.filter((q) => needsReminder(q, settings.reminderDays)).length,
@@ -17,13 +65,21 @@ export default function App() {
 
   return (
     <div className="min-h-dvh pb-24">
+      {dataMode === 'demo' && (
+        <div className="pt-safe bg-amber-300 px-3 py-1 text-center text-xs font-semibold text-amber-950">
+          Mode démo : données sur cet appareil uniquement (Supabase non configuré)
+        </div>
+      )}
       {route.name === 'list' && <QuoteList />}
       {route.name === 'quote' && <QuoteEditor key={route.id} id={route.id} />}
+      {route.name === 'clients' && <ClientsList />}
+      {route.name === 'client' && <ClientDetail key={route.id} id={route.id} />}
       {route.name === 'settings' && <SettingsPage />}
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-vert/10 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-3xl">
-          <NavItem href="#/" active={route.name !== 'settings'} label="Devis" icon="📋" badge={toRemind} />
+          <NavItem href="#/" active={route.name === 'list' || route.name === 'quote'} label="Devis" icon="📋" badge={toRemind} />
+          <NavItem href="#/clients" active={route.name === 'clients' || route.name === 'client'} label="Clients" icon="👥" />
           <NavItem href="#/parametres" active={route.name === 'settings'} label="Paramètres" icon="⚙️" />
         </div>
       </nav>

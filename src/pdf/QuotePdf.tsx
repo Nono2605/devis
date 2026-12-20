@@ -6,7 +6,7 @@ import rammetto from '@fontsource/rammetto-one/files/rammetto-one-latin-400-norm
 import mascotte from '../assets/mascotte.png'
 import { formatCHF, formatDate, formatNumber } from '../lib/format'
 import { computeTotals, lineTotal } from '../lib/totals'
-import type { Place, Quote, Settings } from '../types'
+import type { Client, Place, Quote, Settings } from '../types'
 
 Font.register({
   family: 'Archivo',
@@ -56,7 +56,7 @@ function placeText(p: Place): string {
   return parts.join('\n')
 }
 
-export function QuotePdf({ quote, settings }: { quote: Quote; settings: Settings }) {
+export function QuotePdf({ quote, client, settings }: { quote: Quote; client: Client | null; settings: Settings }) {
   const t = computeTotals(quote.lines, quote.discount, quote.vatRate)
   const c = settings.company
   const lines = quote.lines.filter((l) => l.description.trim() || l.unitPrice)
@@ -85,10 +85,10 @@ export function QuotePdf({ quote, settings }: { quote: Quote; settings: Settings
         <View style={s.row}>
           <View style={s.box}>
             <Text style={s.boxTitle}>Client</Text>
-            <Text style={{ fontWeight: 600 }}>{quote.client.name || '—'}</Text>
-            {quote.client.address ? <Text>{quote.client.address}</Text> : null}
-            {quote.client.phone ? <Text>{quote.client.phone}</Text> : null}
-            {quote.client.email ? <Text>{quote.client.email}</Text> : null}
+            <Text style={{ fontWeight: 600 }}>{client?.name || '—'}</Text>
+            {client?.address ? <Text>{client?.address}</Text> : null}
+            {client?.phone ? <Text>{client?.phone}</Text> : null}
+            {client?.email ? <Text>{client?.email}</Text> : null}
           </View>
           <View style={s.box}>
             <Text style={s.boxTitle}>Déménagement</Text>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { fillTemplate, quoteVariables } from '../lib/messages'
 import { mailtoUrl, normalizePhoneForWhatsApp, whatsappUrl } from '../lib/phone'
 import { downloadBlob, generateQuotePdf, pdfFileName } from '../pdf/generate'
-import type { Channel, Quote, Settings } from '../types'
+import type { Channel, Client, Quote, Settings } from '../types'
 import { Button, Sheet, TextArea } from './ui'
 
 export type SendMode = 'send' | 'reminder'
@@ -11,6 +11,7 @@ export function SendSheet({
   open,
   mode,
   quote,
+  client,
   settings,
   onClose,
   onSent,
@@ -18,6 +19,7 @@ export function SendSheet({
   open: boolean
   mode: SendMode
   quote: Quote
+  client: Client | null
   settings: Settings
   onClose: () => void
   onSent: (channel: Channel, message: string) => void
@@ -29,12 +31,12 @@ export function SendSheet({
   useEffect(() => {
     if (!open) return
     const template = mode === 'send' ? settings.messages.send : settings.messages.reminder
-    setMessage(fillTemplate(template, quoteVariables(quote, settings)))
+    setMessage(fillTemplate(template, quoteVariables(quote, client, settings)))
     setPdf(null)
     setPdfError('')
     // Le PDF est préparé à l'ouverture : sur iOS, le partage doit partir directement du clic.
     let active = true
-    generateQuotePdf(quote, settings)
+    generateQuotePdf(quote, client, settings)
       .then((b) => active && setPdf(b))
       .catch(() => active && setPdfError('Impossible de générer le PDF.'))
     return () => {
@@ -42,10 +44,12 @@ export function SendSheet({
     }
   }, [open, mode])
 
-  const fileName = pdfFileName(quote)
+  const fileName = pdfFileName(quote, client)
+  const phone = client?.phone ?? ''
+  const email = client?.email ?? ''
   const file = pdf ? new File([pdf], fileName, { type: 'application/pdf' }) : null
   const canShareFile = !!file && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })
-  const hasPhone = !!normalizePhoneForWhatsApp(quote.client.phone)
+  const hasPhone = !!normalizePhoneForWhatsApp(phone)
   const subject = `Devis ${quote.number} — ${settings.company.name}`
 
   async function share() {
@@ -68,20 +72,20 @@ export function SendSheet({
           <Button onClick={share}>📤 Partager le PDF (WhatsApp, Mail…)</Button>
         )}
         <a
-          href={whatsappUrl(quote.client.phone, message)}
+          href={whatsappUrl(phone, message)}
           target="_blank"
           rel="noreferrer"
           onClick={() => onSent('whatsapp', message)}
           className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[#25D366] px-4 font-semibold text-white"
         >
-          WhatsApp {hasPhone ? `(${quote.client.phone})` : '(choisir le contact)'}
+          WhatsApp {hasPhone ? `(${phone})` : '(choisir le contact)'}
         </a>
         <a
-          href={mailtoUrl(quote.client.email, subject, message)}
+          href={mailtoUrl(email, subject, message)}
           onClick={() => onSent('email', message)}
           className="inline-flex min-h-11 items-center justify-center rounded-xl border border-vert/25 bg-white px-4 font-semibold text-vert"
         >
-          ✉️ E-mail {quote.client.email ? `(${quote.client.email})` : ''}
+          ✉️ E-mail {email ? `(${email})` : ''}
         </a>
         <Button variant="ghost" disabled={!pdf} onClick={() => pdf && downloadBlob(pdf, fileName)}>
           {pdf ? '⬇️ Télécharger le PDF' : 'Préparation du PDF…'}
