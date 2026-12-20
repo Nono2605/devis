@@ -5,3 +5,8 @@ dev-dist
 .env.local
 *.log
 .DS_Store
+# Supabase local
+supabase/.temp
+supabase/.branches
+supabase/functions/.env
+.env.development.local

@@ -49,12 +49,58 @@ Vérification de la RLS sur le **vrai** projet (clé anon, sans session : rien n
 npm run check:rls
 ```
 
+### Base Supabase locale (sur votre PC)
+
+Une vraie stack Supabase (PostgreSQL, Auth, API, Studio) tourne sur le PC, dans Docker.
+Elle est séparée de la base de production : on peut tout casser et tout recréer.
+
+Prérequis : [Docker Desktop](https://www.docker.com/products/docker-desktop/) installé et lancé
+(Windows : avec WSL 2). La CLI Supabase est déjà dans les dépendances (`npm install`).
+
+```bash
+npm run db:start   # 1re fois : télécharge les images (quelques minutes), applique les migrations et seed.sql
+npm run dev        # l'app utilise la base locale (http://localhost:5173)
+```
+
+`npm run db:start` écrit `.env.development.local` (URL et clé anon **locales**, non versionnées).
+Tant que ce fichier existe, `npm run dev` se connecte à la base locale ; supprimez-le pour revenir
+au mode démo. Il n'a aucun effet sur `npm run build` ni sur Vercel.
+
+Comptes de test (créés par `supabase/seed.sql`) :
+
+| E-mail | Mot de passe | Rôle |
+| --- | --- | --- |
+| patron@ginier.local | ginier-dev | patron (owner) |
+| employe@ginier.local | ginier-dev | employé (staff) |
+
+Le seed ajoute aussi 3 clients et 5 devis fictifs (brouillon, envoyé, relancé, accepté, refusé).
+
+| Commande | Effet |
+| --- | --- |
+| `npm run db:status` | adresses et clés locales |
+| `npm run db:reset` | **efface la base locale**, rejoue les migrations puis le seed |
+| `npm run db:stop` | arrête les conteneurs (les données sont conservées) |
+| `npm run db:env` | réécrit `.env.development.local` |
+
+Studio (gérer les tables à la souris) : http://127.0.0.1:54323. Les e-mails envoyés par Auth
+(mot de passe oublié…) arrivent dans Mailpit : http://127.0.0.1:54324.
+
+Nouvelle migration : `npx supabase migration new nom_du_changement`, écrire le SQL (relançable),
+puis `npm run db:reset` pour la tester. Le même fichier sera ensuite lancé sur la production.
+
+Edge Function de relance en local : créer `supabase/functions/.env` (non versionné) avec
+`CRON_SECRET=…` et, pour un vrai envoi, `RESEND_API_KEY=…` et `REMINDER_FROM=…`, puis
+`npx supabase functions serve reminders` et appeler
+`curl -X POST "http://127.0.0.1:54321/functions/v1/reminders?dry=1" -H "x-cron-secret: …"`.
+
 ### Structure
 
 ```
 supabase/
   migrations/     schéma, RLS, fonctions SQL (relançables sans erreur)
   functions/      Edge Functions (Deno) : reminders + règles partagées (_shared)
+  config.jsonc    configuration de la stack locale (npm run db:start)
+  seed.sql        comptes et données de test, base locale uniquement
   setup_owner.sql ajout du patron dans members (à lancer une fois)
   cron_reminders.sql tâche quotidienne de relance auto (facultatif)
   tests/          simulation Supabase + tests RLS pour PostgreSQL local
