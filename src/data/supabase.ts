@@ -3,12 +3,19 @@
  * est converti ici vers les types de l'app ; rien d'autre ne parle à Supabase.
  */
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
+import { normalizeSnapshot } from '../lib/invoices'
 import { computeTotals } from '../lib/totals'
 import type {
   Channel,
   Client,
   EventType,
+  Invoice,
+  InvoiceEvent,
+  InvoiceEventType,
+  InvoiceKind,
+  InvoiceStatus,
   Member,
+  NewInvoiceEvent,
   NewQuoteEvent,
   Quote,
   QuoteEvent,
@@ -239,6 +246,66 @@ function quotePayload(q: Quote) {
   }
 }
 
+interface InvoiceRow {
+  id: string
+  kind: InvoiceKind
+  number: string | null
+  quote_id: string | null
+  client_id: string | null
+  status: InvoiceStatus
+  issue_date: string | null
+  due_date: string | null
+  paid_at: string | null
+  snapshot: unknown
+  total: number | string
+  qr_reference: string | null
+  credit_note_for: string | null
+  created_at: string
+  updated_at: string
+}
+
+interface InvoiceEventRow {
+  id: number
+  invoice_id: string
+  type: InvoiceEventType
+  channel: Channel | null
+  message: string | null
+  created_at: string
+  created_by: string | null
+}
+
+function toInvoice(r: InvoiceRow): Invoice {
+  return {
+    id: r.id,
+    kind: r.kind,
+    number: r.number,
+    quoteId: r.quote_id,
+    clientId: r.client_id,
+    status: r.status,
+    issueDate: r.issue_date,
+    dueDate: r.due_date,
+    paidAt: r.paid_at,
+    snapshot: normalizeSnapshot(r.snapshot),
+    total: Number(r.total) || 0,
+    qrReference: r.qr_reference,
+    creditNoteFor: r.credit_note_for,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }
+}
+
+function toInvoiceEvent(r: InvoiceEventRow): InvoiceEvent {
+  return {
+    id: String(r.id),
+    invoiceId: r.invoice_id,
+    type: r.type,
+    at: r.created_at,
+    channel: r.channel,
+    message: r.message,
+    userId: r.created_by,
+  }
+}
+
 // --- Erreurs ------------------------------------------------------------------
 
 export class DataError extends Error {}
@@ -248,6 +315,13 @@ function fail(error: PostgrestError | Error, context: string): never {
   if (code === '42501' || code === 'PGRST301') throw new DataError(`${context} : accès refusé.`)
   if (error.message?.includes('Failed to fetch')) throw new DataError(`${context} : pas de connexion internet.`)
   throw new DataError(`${context} : ${error.message}`)
+}
+
+/** Erreurs des factures : les règles en base renvoient un message en français, on l'affiche tel quel. */
+function failInvoice(error: PostgrestError, context: string): never {
+  if (error.code === '42501' && !/row-level security|permission denied/i.test(error.message))
+    throw new DataError(error.message)
+  fail(error, context)
 }
 
 function must<T>(res: { data: T | null; error: PostgrestError | null }, context: string): T {
@@ -460,17 +534,118 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
       return true
     },
 
+    async listInvoices() {
+      const rows = must(
+        await sb.from('invoices').select('*').order('created_at', { ascending: false }).limit(5000),
+        'Chargement des factures',
+      ) as InvoiceRow[]
+      return rows.map(toInvoice)
+    },
+
+    async listClientInvoices(clientId) {
+      const rows = must(
+        await sb.from('invoices').select('*').eq('client_id', clientId).order('created_at', { ascending: false }),
+        'Chargement des factures du client',
+      ) as InvoiceRow[]
+      return rows.map(toInvoice)
+    },
+
+    async listQuoteInvoices(quoteId) {
+      const rows = must(
+        await sb.from('invoices').select('*').eq('quote_id', quoteId).order('created_at'),
+        'Chargement des factures du devis',
+      ) as InvoiceRow[]
+      return rows.map(toInvoice)
+    },
+
+    async getInvoice(id) {
+      const res = await sb.from('invoices').select('*').eq('id', id).maybeSingle()
+      if (res.error) fail(res.error, 'Chargement de la facture')
+      return res.data ? toInvoice(res.data as InvoiceRow) : null
+    },
+
+    async createInvoice(init) {
+      const res = await sb
+        .from('invoices')
+        .insert({
+          kind: init.kind,
+          quote_id: init.quoteId,
+          client_id: init.clientId,
+          credit_note_for: init.creditNoteFor,
+          snapshot: init.snapshot,
+          total: init.snapshot.totals.total,
+        })
+        .select()
+        .single()
+      if (res.error) failInvoice(res.error, 'Création de la facture')
+      const inv = toInvoice(res.data as InvoiceRow)
+      await store.addInvoiceEvent(inv.id, { type: 'created' })
+      return inv
+    },
+
+    async saveInvoiceDraft(inv) {
+      const res = await sb
+        .from('invoices')
+        .update({ client_id: inv.clientId, snapshot: inv.snapshot, total: inv.snapshot.totals.total })
+        .eq('id', inv.id)
+        .select('id')
+      if (res.error) failInvoice(res.error, 'Enregistrement de la facture')
+      if (!res.data?.length) throw new DataError('Facture introuvable.')
+    },
+
+    async deleteInvoiceDraft(id) {
+      const res = await sb.from('invoices').delete().eq('id', id).select('id')
+      if (res.error) failInvoice(res.error, 'Suppression de la facture')
+      if (!res.data?.length) throw new DataError('Seul un brouillon peut être supprimé.')
+    },
+
+    async issueInvoice(id, snapshot, issueDate, dueDate) {
+      const res = await sb
+        .rpc('issue_invoice', { p_id: id, p_snapshot: snapshot, p_issue_date: issueDate, p_due_date: dueDate })
+        .single()
+      if (res.error) failInvoice(res.error, 'Émission de la facture')
+      return toInvoice(res.data as InvoiceRow)
+    },
+
+    async setInvoicePaid(id, paidAt) {
+      const res = await sb.rpc('set_invoice_paid', { p_id: id, p_paid_at: paidAt }).single()
+      if (res.error) failInvoice(res.error, 'Mise à jour du paiement')
+      return toInvoice(res.data as InvoiceRow)
+    },
+
+    async listInvoiceEvents(invoiceId) {
+      const rows = must(
+        await sb.from('invoice_events').select('*').eq('invoice_id', invoiceId).order('created_at').order('id'),
+        'Chargement de l’historique',
+      ) as InvoiceEventRow[]
+      return rows.map(toInvoiceEvent)
+    },
+
+    async addInvoiceEvent(invoiceId, event: NewInvoiceEvent) {
+      const row = must(
+        await sb
+          .from('invoice_events')
+          .insert({ invoice_id: invoiceId, type: event.type, channel: event.channel ?? null, message: event.message ?? null })
+          .select()
+          .single(),
+        'Enregistrement dans l’historique',
+      ) as InvoiceEventRow
+      return toInvoiceEvent(row)
+    },
+
     async syncCounters() {
       const res = await sb.rpc('sync_quote_counter')
       if (res.error) fail(res.error, 'Mise à jour de la numérotation')
     },
 
     async exportAll(): Promise<ExportFileV2> {
-      const [settings, clients, quotes, events] = await Promise.all([
+      const [settings, clients, quotes, events, invoices, invoiceEvents] = await Promise.all([
         store.getSettings(),
         store.listClients(),
         sb.from('quotes').select('*, quote_lines(*)').order('created_at').limit(10000),
         sb.from('quote_events').select('*').order('created_at').limit(50000),
+        sb.from('invoices').select('*').order('created_at').limit(10000),
+        sb.from('invoice_events').select('*').order('created_at').limit(50000),
       ])
       return {
         app: 'devis-ginier',
@@ -480,6 +655,8 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
         clients,
         quotes: (must(quotes, 'Export des devis') as QuoteRow[]).map(toQuote),
         events: (must(events, 'Export de l’historique') as EventRow[]).map(toEvent),
+        invoices: (must(invoices, 'Export des factures') as InvoiceRow[]).map(toInvoice),
+        invoiceEvents: (must(invoiceEvents, 'Export de l’historique des factures') as InvoiceEventRow[]).map(toInvoiceEvent),
       }
     },
   }

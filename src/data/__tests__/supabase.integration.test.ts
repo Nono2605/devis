@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS } from '../defaults'
 import { parseImportFile, runImport } from '../import'
 import { createSupabaseStore } from '../supabase'
+import { invoiceScenario } from './invoiceScenario'
 
 const URL = process.env.SUPABASE_IT_URL
 const SECRET = process.env.SUPABASE_IT_JWT_SECRET ?? ''
@@ -37,7 +38,7 @@ const userToken = (sub: string) => jwt({ role: 'authenticated', sub })
 describe.skipIf(!URL)('Supabase (intégration)', () => {
   it('sans session : aucune donnée lisible', async () => {
     const sb = client(anonToken())
-    for (const table of ['quotes', 'clients', 'quote_events', 'quote_lines', 'members', 'settings']) {
+    for (const table of ['quotes', 'clients', 'quote_events', 'quote_lines', 'members', 'settings', 'invoices', 'invoice_events']) {
       const { data, error } = await sb.from(table).select('*')
       expect(error !== null || (data ?? []).length === 0, table).toBe(true)
     }
@@ -124,6 +125,10 @@ describe.skipIf(!URL)('Supabase (intégration)', () => {
     expect((await store.getSettings()).company.name).toBe(DEFAULT_SETTINGS.company.name)
     await expect(store.saveSettings(DEFAULT_SETTINGS)).rejects.toThrow(/patron/)
     expect((await store.listMembers()).length).toBe(2)
+  })
+
+  it('factures : brouillon, émission, immuabilité en base, paiement, avoir', async () => {
+    await invoiceScenario(createSupabaseStore(client(userToken(STAFF))), DEFAULT_SETTINGS)
   })
 
   it('le patron modifie les paramètres', async () => {

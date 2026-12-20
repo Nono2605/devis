@@ -1,4 +1,17 @@
-import type { Client, Member, NewQuoteEvent, Quote, QuoteEvent, QuoteSummary, Settings } from '../types'
+import type {
+  Client,
+  Invoice,
+  InvoiceEvent,
+  InvoiceKind,
+  InvoiceSnapshot,
+  Member,
+  NewInvoiceEvent,
+  NewQuoteEvent,
+  Quote,
+  QuoteEvent,
+  QuoteSummary,
+  Settings,
+} from '../types'
 
 export interface ClientEvent extends QuoteEvent {
   quoteNumber: string
@@ -13,6 +26,18 @@ export interface ExportFileV2 {
   clients: Client[]
   quotes: Quote[]
   events: QuoteEvent[]
+  /** Factures et avoirs (phase 3, absents des exports plus anciens) */
+  invoices?: Invoice[]
+  invoiceEvents?: InvoiceEvent[]
+}
+
+export interface InvoiceInit {
+  kind: InvoiceKind
+  quoteId: string | null
+  clientId: string | null
+  /** Avoir : facture annulée */
+  creditNoteFor: string | null
+  snapshot: InvoiceSnapshot
 }
 
 /**
@@ -42,6 +67,22 @@ export interface DataStore {
   listMembers(): Promise<Member[]>
   getSettings(): Promise<Settings>
   saveSettings(settings: Settings): Promise<void>
+
+  listInvoices(): Promise<Invoice[]>
+  listClientInvoices(clientId: string): Promise<Invoice[]>
+  listQuoteInvoices(quoteId: string): Promise<Invoice[]>
+  getInvoice(id: string): Promise<Invoice | null>
+  /** Crée un brouillon (sans numéro) + événement « created ». */
+  createInvoice(init: InvoiceInit): Promise<Invoice>
+  /** Enregistre un brouillon (refusé, aussi en base, une fois émise). */
+  saveInvoiceDraft(invoice: Invoice): Promise<void>
+  deleteInvoiceDraft(id: string): Promise<void>
+  /** Numéro, snapshot figé, référence de paiement ; un avoir annule la facture visée. */
+  issueInvoice(id: string, snapshot: InvoiceSnapshot, issueDate: string, dueDate: string | null): Promise<Invoice>
+  /** Date de paiement, ou null pour revenir à « non payée ». */
+  setInvoicePaid(id: string, paidAt: string | null): Promise<Invoice>
+  listInvoiceEvents(invoiceId: string): Promise<InvoiceEvent[]>
+  addInvoiceEvent(invoiceId: string, event: NewInvoiceEvent): Promise<InvoiceEvent>
 
   /** Import brut (numéro et dates d'origine conservés). Ignore un devis déjà présent. */
   importQuote(quote: Quote, events: QuoteEvent[]): Promise<boolean>

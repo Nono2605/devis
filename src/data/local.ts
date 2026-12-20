@@ -3,10 +3,21 @@
  * Utilisé en développement quand Supabase n'est pas configuré.
  */
 import { uid } from '../lib/id'
-import { nextQuoteNumber } from '../lib/numbering'
+import { invoiceReference } from '../lib/invoices'
+import { nextNumber, nextQuoteNumber } from '../lib/numbering'
 import { countReminders, lastContactFromEvents } from '../lib/reminders'
 import { computeTotals } from '../lib/totals'
-import type { Client, NewQuoteEvent, Quote, QuoteEvent, QuoteSummary, Settings } from '../types'
+import type {
+  Client,
+  Invoice,
+  InvoiceEvent,
+  NewInvoiceEvent,
+  NewQuoteEvent,
+  Quote,
+  QuoteEvent,
+  QuoteSummary,
+  Settings,
+} from '../types'
 import { blankClient, blankQuote, DEFAULT_SETTINGS, mergeSettings } from './defaults'
 import type { ClientEvent, DataStore, ExportFileV2 } from './types'
 
@@ -14,6 +25,8 @@ const K = {
   quotes: 'ginier.v2.quotes',
   clients: 'ginier.v2.clients',
   events: 'ginier.v2.events',
+  invoices: 'ginier.v2.invoices',
+  invoiceEvents: 'ginier.v2.invoiceEvents',
   settings: 'ginier.settings.v1',
 }
 
@@ -71,6 +84,18 @@ export function createLocalStore(): DataStore {
   const quotes = () => read<Quote>(K.quotes)
   const clients = () => read<Client>(K.clients)
   const events = () => read<QuoteEvent>(K.events)
+  const invoices = () => read<Invoice>(K.invoices)
+  const invoiceEvents = () => read<InvoiceEvent>(K.invoiceEvents)
+  const byNewest = (a: Invoice, b: Invoice) => b.createdAt.localeCompare(a.createdAt)
+  /** Mêmes règles qu'en base (trigger guard_invoice) */
+  function putInvoice(inv: Invoice) {
+    write(K.invoices, invoices().map((i) => (i.id === inv.id ? { ...inv, updatedAt: new Date().toISOString() } : i)))
+  }
+  function findInvoice(id: string): Invoice {
+    const inv = invoices().find((i) => i.id === id)
+    if (!inv) throw new Error('Facture introuvable')
+    return inv
+  }
 
   const store: DataStore = {
     mode: 'demo',
@@ -191,6 +216,115 @@ export function createLocalStore(): DataStore {
       return true
     },
 
+    async listInvoices() {
+      return invoices().sort(byNewest)
+    },
+
+    async listClientInvoices(clientId) {
+      return invoices()
+        .filter((i) => i.clientId === clientId)
+        .sort(byNewest)
+    },
+
+    async listQuoteInvoices(quoteId) {
+      return invoices()
+        .filter((i) => i.quoteId === quoteId)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    },
+
+    async getInvoice(id) {
+      return invoices().find((i) => i.id === id) ?? null
+    },
+
+    async createInvoice(init) {
+      if (init.kind === 'credit_note' && !init.creditNoteFor) throw new Error('Un avoir porte forcément sur une facture.')
+      const iso = new Date().toISOString()
+      const inv: Invoice = {
+        id: uid(),
+        ...init,
+        number: null,
+        status: 'draft',
+        issueDate: null,
+        dueDate: null,
+        paidAt: null,
+        total: init.snapshot.totals.total,
+        qrReference: null,
+        createdAt: iso,
+        updatedAt: iso,
+      }
+      write(K.invoices, [inv, ...invoices()])
+      await store.addInvoiceEvent(inv.id, { type: 'created' })
+      return inv
+    },
+
+    async saveInvoiceDraft(inv) {
+      const cur = findInvoice(inv.id)
+      if (cur.status !== 'draft') throw new Error('Facture émise : modification interdite. Corrigez-la par un avoir.')
+      putInvoice({ ...cur, clientId: inv.clientId, snapshot: inv.snapshot, total: inv.snapshot.totals.total })
+    },
+
+    async deleteInvoiceDraft(id) {
+      if (findInvoice(id).status !== 'draft') throw new Error('Une facture émise ne peut pas être supprimée.')
+      write(K.invoices, invoices().filter((i) => i.id !== id))
+      write(K.invoiceEvents, invoiceEvents().filter((e) => e.invoiceId !== id))
+    },
+
+    async issueInvoice(id, snapshot, issueDate, dueDate) {
+      const inv = findInvoice(id)
+      if (inv.status !== 'draft') throw new Error('Cette facture est déjà émise.')
+      const all = invoices()
+      const credited = inv.creditNoteFor ? all.find((i) => i.id === inv.creditNoteFor) : null
+      if (inv.kind === 'credit_note' && (!credited || !['issued', 'paid'].includes(credited.status)))
+        throw new Error('L’avoir doit porter sur une facture émise.')
+      const year = Number(issueDate.slice(0, 4)) || new Date().getFullYear()
+      const number =
+        inv.kind === 'invoice'
+          ? nextNumber('F', 4, year, all.filter((i) => i.kind === 'invoice').map((i) => i.number))
+          : nextNumber('A', 4, year, all.filter((i) => i.kind === 'credit_note').map((i) => i.number))
+      const done: Invoice = {
+        ...inv,
+        status: 'issued',
+        number,
+        issueDate,
+        dueDate: inv.kind === 'invoice' ? dueDate : null,
+        snapshot,
+        total: snapshot.totals.total,
+        qrReference: inv.kind === 'invoice' ? invoiceReference(number, snapshot.bank.iban) : null,
+      }
+      putInvoice(done)
+      await store.addInvoiceEvent(id, { type: 'issued', message: number })
+      if (inv.kind === 'invoice' && inv.quoteId) await store.addEvent(inv.quoteId, { type: 'invoiced', message: `Facture ${number}` })
+      if (credited) {
+        putInvoice({ ...credited, status: 'cancelled', paidAt: null })
+        await store.addInvoiceEvent(credited.id, { type: 'cancelled', message: `Avoir ${number}` })
+      }
+      return findInvoice(id)
+    },
+
+    async setInvoicePaid(id, paidAt) {
+      const inv = findInvoice(id)
+      if (inv.kind !== 'invoice' || !['issued', 'paid'].includes(inv.status))
+        throw new Error(`Changement de statut interdit (${inv.status}).`)
+      putInvoice({ ...inv, status: paidAt ? 'paid' : 'issued', paidAt })
+      await store.addInvoiceEvent(id, {
+        type: paidAt ? 'paid' : 'unpaid',
+        message: paidAt ? paidAt.split('-').reverse().join('.') : null,
+      })
+      return findInvoice(id)
+    },
+
+    async listInvoiceEvents(invoiceId) {
+      return invoiceEvents()
+        .filter((e) => e.invoiceId === invoiceId)
+        .sort((a, b) => a.at.localeCompare(b.at))
+    },
+
+    async addInvoiceEvent(invoiceId, event: NewInvoiceEvent) {
+      const e: InvoiceEvent = { id: uid(), invoiceId, at: new Date().toISOString(), userId: null, ...event }
+      write(K.invoiceEvents, [...invoiceEvents(), e])
+      return e
+    },
+
     async syncCounters() {
       // en mode démo, le numéro suivant est calculé à partir des devis existants
     },
@@ -204,6 +338,8 @@ export function createLocalStore(): DataStore {
         clients: clients(),
         quotes: quotes(),
         events: events(),
+        invoices: invoices(),
+        invoiceEvents: invoiceEvents(),
       }
     },
   }

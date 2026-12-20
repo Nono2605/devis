@@ -43,7 +43,14 @@ export const DEFAULT_SETTINGS: Settings = {
       'Bonjour {client},\n\nVoici votre devis {numero} d’un montant de {total}, valable jusqu’au {validite}.\n\nN’hésitez pas à me contacter pour toute question.\n\nMeilleures salutations,\n{entreprise}',
     reminder:
       'Bonjour {client},\n\nJe me permets de revenir vers vous concernant le devis {numero} ({total}). Avez-vous pu en prendre connaissance ?\n\nMeilleures salutations,\n{entreprise}',
+    invoice:
+      'Bonjour {client},\n\nVeuillez trouver ci-joint la facture {numero} d’un montant de {total}, payable jusqu’au {echeance}. Le bulletin QR figure au bas de la facture.\n\nMerci pour votre confiance.\n\nMeilleures salutations,\n{entreprise}',
+    paymentReminder:
+      'Bonjour {client},\n\nSauf erreur de notre part, la facture {numero} de {total}, échue le {echeance}, n’a pas encore été réglée. Pourriez-vous procéder au paiement prochainement ? Si le paiement a déjà été effectué, merci de ne pas tenir compte de ce message.\n\nMeilleures salutations,\n{entreprise}',
   },
+  bank: { iban: '', holder: '', street: '', buildingNumber: '', zip: '', city: '', country: 'CH' },
+  paymentDays: 30,
+  invoiceFooter: '',
 }
 
 export function emptyLine(partial: Partial<QuoteLine> = {}): QuoteLine {
@@ -106,6 +113,7 @@ export function mergeSettings(partial: unknown): Settings {
     vat: { ...DEFAULT_SETTINGS.vat, ...(p.vat ?? {}) },
     messages: { ...DEFAULT_SETTINGS.messages, ...(p.messages ?? {}) },
     autoReminder: { ...DEFAULT_SETTINGS.autoReminder, ...(p.autoReminder ?? {}) },
+    bank: { ...DEFAULT_SETTINGS.bank, ...(p.bank ?? {}) },
     catalog: Array.isArray(p.catalog) ? p.catalog : [],
   }
 }

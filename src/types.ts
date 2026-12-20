@@ -1,3 +1,5 @@
+import type { Totals } from './lib/totals'
+
 export type QuoteStatus = 'brouillon' | 'envoye' | 'relance' | 'accepte' | 'refuse' | 'annule'
 
 export const STATUS_LABELS: Record<QuoteStatus, string> = {
@@ -154,7 +156,109 @@ export interface Settings {
   reminderDays: number
   conditions: string
   catalog: CatalogItem[]
-  messages: { send: string; reminder: string }
+  messages: {
+    send: string
+    reminder: string
+    /** Envoi d'une facture */
+    invoice: string
+    /** Rappel de paiement */
+    paymentReminder: string
+  }
+  /** Compte et créancier pour la QR-facture */
+  bank: BankSettings
+  /** Délai de paiement des factures, en jours */
+  paymentDays: number
+  /** Texte en bas des factures (remerciements, modalités…) */
+  invoiceFooter: string
   /** Relance automatique par e-mail (Edge Function « reminders ») */
   autoReminder: { enabled: boolean }
 }
+
+/** Coordonnées bancaires du créancier (bulletin QR). Adresse structurée, exigée par la norme. */
+export interface BankSettings {
+  /** IBAN ou QR-IBAN (espaces acceptés) */
+  iban: string
+  /** Titulaire du compte (nom du créancier) */
+  holder: string
+  street: string
+  buildingNumber: string
+  zip: string
+  city: string
+  /** Code pays ISO, « CH » par défaut */
+  country: string
+}
+
+// ------------------------------------------------------------------ Factures (phase 3)
+
+export type InvoiceKind = 'invoice' | 'credit_note'
+export type InvoiceStatus = 'draft' | 'issued' | 'paid' | 'cancelled'
+
+export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
+  draft: 'Brouillon',
+  issued: 'Émise',
+  paid: 'Payée',
+  cancelled: 'Annulée',
+}
+
+/** Client tel qu'il figure sur la facture (copié à la création, figé à l'émission). */
+export interface InvoiceClient {
+  name: string
+  address: string
+  phone: string
+  email: string
+}
+
+/**
+ * Contenu de la facture. Modifiable tant que c'est un brouillon ;
+ * à l'émission, l'entreprise, la banque et le client sont recopiés et tout est figé.
+ */
+export interface InvoiceSnapshot {
+  /** Objet, par ex. « Déménagement du 14.01.2027 » */
+  subject: string
+  lines: QuoteLine[]
+  discount: number
+  vatRate: number | null
+  notes: string
+  client: InvoiceClient
+  company: Settings['company']
+  bank: BankSettings
+  footer: string
+  totals: Totals
+  quoteNumber: string | null
+  /** Avoir : numéro de la facture annulée */
+  creditedNumber: string | null
+}
+
+export interface Invoice {
+  id: string
+  kind: InvoiceKind
+  /** null tant que c'est un brouillon */
+  number: string | null
+  quoteId: string | null
+  clientId: string | null
+  status: InvoiceStatus
+  issueDate: string | null // yyyy-mm-dd
+  dueDate: string | null
+  paidAt: string | null
+  snapshot: InvoiceSnapshot
+  total: number
+  qrReference: string | null
+  /** Avoir : facture corrigée */
+  creditNoteFor: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type InvoiceEventType = 'created' | 'issued' | 'sent' | 'payment_reminder' | 'paid' | 'unpaid' | 'cancelled' | 'note'
+
+export interface InvoiceEvent {
+  id: string
+  invoiceId: string
+  type: InvoiceEventType
+  at: string
+  channel?: Channel | null
+  message?: string | null
+  userId?: string | null
+}
+
+export type NewInvoiceEvent = Pick<InvoiceEvent, 'type'> & Partial<Pick<InvoiceEvent, 'channel' | 'message'>>
