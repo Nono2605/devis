@@ -1,11 +1,15 @@
 import { createContext, useContext, useMemo } from 'react'
 import { dataMode } from './data'
 import { useAuth } from './data/auth'
-import { useQuotes, useSettings } from './data/hooks'
+import { useInvoices, useQuotes, useSettings } from './data/hooks'
+import { today } from './components/InvoiceBits'
+import { unpaidStats } from './lib/invoices'
 import { needsReminder } from './lib/reminders'
 import ClientDetail from './pages/ClientDetail'
 import ClientsList from './pages/ClientsList'
 import Dashboard from './pages/Dashboard'
+import InvoiceEditor from './pages/InvoiceEditor'
+import InvoiceList from './pages/InvoiceList'
 import { LoadingPage, LoginPage, MessagePage } from './pages/Login'
 import QuoteEditor from './pages/QuoteEditor'
 import QuoteList from './pages/QuoteList'
@@ -59,6 +63,8 @@ function Main() {
   const route = useRoute()
   const { data: quotes } = useQuotes()
   const { settings } = useSettings()
+  const { data: invoices } = useInvoices()
+  const overdue = useMemo(() => unpaidStats(invoices, today()).overdue, [invoices])
   const toRemind = useMemo(
     () => quotes.filter((q) => needsReminder(q, settings.reminderDays)).length,
     [quotes, settings.reminderDays],
@@ -77,11 +83,20 @@ function Main() {
       {route.name === 'clients' && <ClientsList />}
       {route.name === 'client' && <ClientDetail key={route.id} id={route.id} />}
       {route.name === 'settings' && <SettingsPage />}
+      {route.name === 'invoices' && <InvoiceList />}
+      {route.name === 'invoice' && <InvoiceEditor key={route.id} id={route.id} />}
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-vert/10 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-3xl">
           <NavItem href="#/" active={route.name === 'home'} label="Accueil" icon="🏠" badge={toRemind} />
           <NavItem href="#/devis" active={route.name === 'list' || route.name === 'quote'} label="Devis" icon="📋" />
+          <NavItem
+            href="#/factures"
+            active={route.name === 'invoices' || route.name === 'invoice'}
+            label="Factures"
+            icon="🧾"
+            badge={overdue}
+          />
           <NavItem href="#/clients" active={route.name === 'clients' || route.name === 'client'} label="Clients" icon="👥" />
           <NavItem href="#/parametres" active={route.name === 'settings'} label="Paramètres" icon="⚙️" />
         </div>

@@ -4,7 +4,8 @@ import { Header } from '../components/Header'
 import { ErrorBox, QuoteCard } from '../components/QuoteCard'
 import { Button, Card } from '../components/ui'
 import { data } from '../data'
-import { useClientEvents, useClientQuotes, useData, useMemberNames } from '../data/hooks'
+import { useClientEvents, useClientInvoices, useClientQuotes, useData, useMemberNames } from '../data/hooks'
+import { InvoiceRow } from '../components/InvoiceBits'
 import { formatCHF, formatDateTime } from '../lib/format'
 import { navigate } from '../router'
 import { CHANNEL_LABELS, type Client } from '../types'
@@ -40,6 +41,7 @@ function ClientView({ initial, back }: { initial: Client; back: React.ReactNode 
   const timer = useRef<number | undefined>(undefined)
   const latest = useRef(client)
   const { data: quotes } = useClientQuotes(client.id)
+  const { data: invoices } = useClientInvoices(client.id)
   const { data: events } = useClientEvents(client.id)
   const names = useMemberNames()
 
@@ -114,7 +116,17 @@ function ClientView({ initial, back }: { initial: Client; back: React.ReactNode 
         </Card>
 
         <Card title="Factures">
-          <p className="text-sm text-encre/60">Les factures arriveront avec la phase 3.</p>
+          {invoices.length === 0 ? (
+            <p className="text-sm text-encre/60">Aucune facture.</p>
+          ) : (
+            <ul className="space-y-2">
+              {invoices.map((inv) => (
+                <li key={inv.id}>
+                  <InvoiceRow invoice={inv} />
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
 
         <Card title="Historique">

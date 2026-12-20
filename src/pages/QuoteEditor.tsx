@@ -3,14 +3,16 @@ import { ClientPicker } from '../components/ClientPicker'
 import { Header } from '../components/Header'
 import { LinesEditor } from '../components/LinesEditor'
 import { NumberInput } from '../components/NumberInput'
+import { InvoiceRow } from '../components/InvoiceBits'
 import { ErrorBox } from '../components/QuoteCard'
 import { SendSheet, type SendMode } from '../components/SendSheet'
 import { Button, Card, Field, StatusBadge, TextArea, Toggle } from '../components/ui'
 import { data } from '../data'
 import { emptyLine } from '../data/defaults'
-import { useMemberNames, useSettings } from '../data/hooks'
+import { useMemberNames, useQuoteInvoices, useSettings } from '../data/hooks'
 import { formatCHF, formatDate, formatDateTime } from '../lib/format'
 import { countReminders, lastContactFromEvents, needsReminder } from '../lib/reminders'
+import { draftFromQuote } from '../lib/invoices'
 import { computeTotals } from '../lib/totals'
 import { downloadBlob, generateQuotePdf, pdfFileName } from '../pdf/generate'
 import { backTarget, navigate } from '../router'
@@ -96,6 +98,7 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
     return openReminder && canRemind ? 'reminder' : null
   })
   const [pdfBusy, setPdfBusy] = useState(false)
+  const { data: invoices } = useQuoteInvoices(initial.quote.id)
 
   const latest = useRef(quote)
   const timer = useRef<number | undefined>(undefined)
@@ -291,6 +294,22 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
     }
   }
 
+  async function onCreateInvoice() {
+    try {
+      await persist()
+      const inv = await data.createInvoice({
+        kind: 'invoice',
+        quoteId: latest.current.id,
+        clientId: latest.current.clientId,
+        creditNoteFor: null,
+        snapshot: draftFromQuote(latest.current, client, settings),
+      })
+      navigate(`/factures/${inv.id}`)
+    } catch (e) {
+      setActionError(errorMessage(e, 'Création de la facture impossible'))
+    }
+  }
+
   function onCancel() {
     if (confirm(`Annuler le devis ${quote.number} ? Il restera dans l’historique.`)) setStatus('cancelled')
   }
@@ -408,6 +427,30 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
                 </p>
               </>
             )}
+          </Card>
+        )}
+
+        {(quote.status === 'accepte' || invoices.length > 0) && (
+          <Card title="Facturation">
+            {invoices.length > 0 && (
+              <ul className="mb-3 space-y-2">
+                {invoices.map((inv) => (
+                  <li key={inv.id}>
+                    <InvoiceRow invoice={inv} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {quote.status === 'accepte' &&
+              (invoices.some((i) => i.kind === 'invoice' && i.status !== 'cancelled') ? (
+                <Button variant="ghost" onClick={onCreateInvoice}>
+                  + Autre facture (acompte, complément…)
+                </Button>
+              ) : (
+                <Button className="w-full" onClick={onCreateInvoice}>
+                  🧾 Créer la facture
+                </Button>
+              ))}
           </Card>
         )}
 

@@ -185,3 +185,12 @@ describe('numérotation locale', () => {
     expect(nextNumber('A', 4, 2026, ['A-2026-0007'])).toBe('A-2026-0008')
   })
 })
+
+describe('impayées (accueil)', () => {
+  it('compte les émises non payées et celles en retard', async () => {
+    const { unpaidStats } = await import('../invoices')
+    const a = issued()
+    const list = [a, issued({ id: 'b', dueDate: '2026-12-01' }), issued({ id: 'c', status: 'paid' }), issued({ id: 'd', status: 'draft' }), issued({ id: 'e', kind: 'credit_note' })]
+    expect(unpaidStats(list, '2026-12-21')).toEqual({ count: 2, total: 933.2, overdue: 1 })
+  })
+})

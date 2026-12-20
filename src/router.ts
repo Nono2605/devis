@@ -7,6 +7,8 @@ export type Route =
   | { name: 'clients' }
   | { name: 'client'; id: string }
   | { name: 'settings' }
+  | { name: 'invoices' }
+  | { name: 'invoice'; id: string }
 
 export function parseHash(hash: string): Route {
   const path = hash.replace(/^#/, '') || '/'
@@ -18,13 +20,16 @@ export function parseHash(hash: string): Route {
   if (client?.[1]) return { name: 'client', id: decodeURIComponent(client[1]) }
   if (path === '/clients') return { name: 'clients' }
   if (path === '/parametres') return { name: 'settings' }
+  const invoice = /^\/factures\/([^/]+)$/.exec(path)
+  if (invoice?.[1]) return { name: 'invoice', id: decodeURIComponent(invoice[1]) }
+  if (path === '/factures') return { name: 'invoices' }
   return { name: 'home' }
 }
 
 /** Dernier écran de liste visité (accueil, devis, clients…), pour le bouton retour d'un devis. */
 let backHash = '#/devis'
 function rememberBack(hash: string) {
-  if (!/^#\/devis\/./.test(hash)) backHash = hash || '#/'
+  if (!/^#\/(devis|factures)\/./.test(hash)) backHash = hash || '#/'
 }
 if (typeof window !== 'undefined') rememberBack(window.location.hash)
 

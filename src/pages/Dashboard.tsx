@@ -4,7 +4,9 @@ import { Header } from '../components/Header'
 import { ErrorBox } from '../components/QuoteCard'
 import { Button, Card } from '../components/ui'
 import { data } from '../data'
-import { useQuotes, useSettings } from '../data/hooks'
+import { useInvoices, useQuotes, useSettings } from '../data/hooks'
+import { today } from '../components/InvoiceBits'
+import { unpaidStats } from '../lib/invoices'
 import { formatCHF, formatDate } from '../lib/format'
 import { needsReminder } from '../lib/reminders'
 import { dashboardStats, type AcceptanceRate } from '../lib/stats'
@@ -27,6 +29,8 @@ export default function Dashboard() {
         .sort((a, b) => (a.lastContactAt ?? a.sentAt ?? '').localeCompare(b.lastContactAt ?? b.sentAt ?? '')),
     [quotes, settings.reminderDays],
   )
+  const { data: invoices } = useInvoices()
+  const unpaid = useMemo(() => unpaidStats(invoices, today()), [invoices])
   const month = new Intl.DateTimeFormat('fr-CH', { month: 'long' }).format(new Date())
 
   async function onNew() {
@@ -65,7 +69,17 @@ export default function Dashboard() {
           />
           <Rate label="Acceptation 30 jours" r={stats.acceptance30} />
           <Rate label="Acceptation 90 jours" r={stats.acceptance90} />
-          <Stat label="Factures impayées" value="—" detail="avec la phase 3" muted />
+          <Stat
+            label="Factures impayées"
+            value={formatCHF(unpaid.total)}
+            detail={
+              unpaid.count
+                ? `${unpaid.count} facture${unpaid.count > 1 ? 's' : ''}${unpaid.overdue ? ` · ${unpaid.overdue} en retard` : ''}`
+                : 'aucune'
+            }
+            href="#/factures"
+            muted={unpaid.count === 0}
+          />
         </div>
 
         <Card

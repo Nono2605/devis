@@ -11,9 +11,11 @@ import { parseImportFile, runImport } from '../data/import'
 import { readLegacyLocalQuotes } from '../data/local'
 import { toISODate } from '../lib/format'
 import { uid } from '../lib/id'
+import { cleanIban, INVOICE_MESSAGE_VARIABLES } from '../lib/invoices'
 import { MESSAGE_VARIABLES } from '../lib/messages'
+import { isIBANValid, isQRIBAN } from 'swissqrbill/utils'
 import { downloadBlob } from '../pdf/generate'
-import type { CatalogItem, Settings } from '../types'
+import type { BankSettings, CatalogItem, Settings } from '../types'
 
 export default function SettingsPage() {
   const { settings: stored, loading } = useSettings()
@@ -278,6 +280,8 @@ function SettingsForm({ initial }: { initial: Settings }) {
           </div>
         </Card>
 
+        <BillingCard s={s} update={update} />
+
         <Card title="Conditions (bas du PDF)">
           <TextArea
             rows={10}
@@ -356,4 +360,89 @@ function resizeImage(file: File, max: number): Promise<string> {
     }
     img.src = url
   })
+}
+
+/** Facturation : compte, créancier (bulletin QR), délai, pied de facture, messages. */
+function BillingCard({ s, update }: { s: Settings; update: (next: Settings) => void }) {
+  const b = s.bank
+  const setBank = (patch: Partial<BankSettings>) => update({ ...s, bank: { ...b, ...patch } })
+  const iban = cleanIban(b.iban)
+  const ibanHint = !iban
+    ? 'IBAN ou QR-IBAN du compte qui reçoit les paiements.'
+    : !isIBANValid(iban)
+      ? '⚠️ IBAN invalide : vérifiez les chiffres.'
+      : isQRIBAN(iban)
+        ? '✓ QR-IBAN : chaque facture aura une référence QR (rapprochement automatique des paiements).'
+        : '✓ IBAN : chaque facture aura une référence créancier « RF… ».'
+  return (
+    <Card title="Facturation (QR-facture)">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <Field
+            label="IBAN ou QR-IBAN"
+            value={b.iban}
+            placeholder="CH.. .... .... .... .... ."
+            autoComplete="off"
+            onChange={(e) => setBank({ iban: e.target.value.toUpperCase() })}
+          />
+          <p className={`mt-1 text-xs ${iban && !isIBANValid(iban) ? 'text-red-700' : 'text-encre/60'}`}>{ibanHint}</p>
+        </div>
+        <Field
+          label="Titulaire du compte"
+          className="sm:col-span-2"
+          value={b.holder}
+          placeholder={s.company.name}
+          onChange={(e) => setBank({ holder: e.target.value })}
+        />
+        <Field label="Rue" value={b.street} onChange={(e) => setBank({ street: e.target.value })} />
+        <Field label="N°" value={b.buildingNumber} onChange={(e) => setBank({ buildingNumber: e.target.value })} />
+        <Field label="NPA" inputMode="numeric" value={b.zip} onChange={(e) => setBank({ zip: e.target.value })} />
+        <Field label="Localité" value={b.city} onChange={(e) => setBank({ city: e.target.value })} />
+        <Field
+          label="Pays (code)"
+          value={b.country}
+          maxLength={2}
+          onChange={(e) => setBank({ country: e.target.value.toUpperCase() })}
+        />
+        <label className="text-sm font-medium text-encre/70">
+          Délai de paiement (jours)
+          <NumberInput value={s.paymentDays} onChange={(n) => update({ ...s, paymentDays: Math.max(0, Math.round(n)) })} />
+        </label>
+        <TextArea
+          label="Pied de facture"
+          className="sm:col-span-2"
+          rows={3}
+          value={s.invoiceFooter}
+          placeholder="ex. Merci pour votre confiance. (texte libre, à rédiger)"
+          onChange={(e) => update({ ...s, invoiceFooter: e.target.value })}
+        />
+        <TextArea
+          label="Message d’envoi de la facture"
+          className="sm:col-span-2"
+          rows={7}
+          value={s.messages.invoice}
+          onChange={(e) => update({ ...s, messages: { ...s.messages, invoice: e.target.value } })}
+        />
+        <TextArea
+          label="Message de rappel de paiement"
+          className="sm:col-span-2"
+          rows={7}
+          value={s.messages.paymentReminder}
+          onChange={(e) => update({ ...s, messages: { ...s.messages, paymentReminder: e.target.value } })}
+        />
+      </div>
+      <p className="mt-2 text-xs text-encre/60">
+        Variables :{' '}
+        {INVOICE_MESSAGE_VARIABLES.map((v) => (
+          <span key={v.key} className="mr-2 inline-block">
+            <code className="rounded bg-creme px-1">{`{${v.key}}`}</code> {v.label}
+          </span>
+        ))}
+      </p>
+      <p className="mt-2 text-xs text-encre/60">
+        Ces coordonnées sont recopiées dans chaque facture au moment de l’émission : les modifier ne change pas les
+        factures déjà émises.
+      </p>
+    </Card>
+  )
 }

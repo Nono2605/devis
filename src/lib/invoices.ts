@@ -294,3 +294,18 @@ export function invoicesCsv(invoices: Invoice[], from: string, to: string): stri
     })
   return '\uFEFF' + [header, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n'
 }
+
+/** Factures émises non payées (accueil) : nombre, total et nombre en retard. */
+export function unpaidStats(invoices: Invoice[], today: string): { count: number; total: number; overdue: number } {
+  let count = 0
+  let total = 0
+  let overdue = 0
+  for (const inv of invoices) {
+    const st = invoiceState(inv, today)
+    if (st !== 'unpaid' && st !== 'overdue') continue
+    count++
+    total += inv.snapshot.totals.total
+    if (st === 'overdue') overdue++
+  }
+  return { count, total: Math.round(total * 100) / 100, overdue }
+}
