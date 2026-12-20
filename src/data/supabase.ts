@@ -65,6 +65,8 @@ interface QuoteRow {
   refused_at: string | null
   cancelled_at: string | null
   source: QuoteSource
+  no_reminder: boolean
+  auto_reminder: boolean
   created_at: string
   updated_at: string
   quote_lines?: LineRow[]
@@ -78,6 +80,7 @@ interface EventRow {
   message: string | null
   created_at: string
   created_by: string | null
+  meta?: { auto?: boolean } | null
 }
 
 interface SummaryRow {
@@ -90,13 +93,19 @@ interface SummaryRow {
   move_date: string | null
   total: number | string
   sent_at: string | null
+  accepted_at: string | null
+  refused_at: string | null
+  no_reminder: boolean
+  auto_reminder: boolean
+  created_at: string
   updated_at: string
   client: { name: string; phone: string; email: string } | null
   quote_events: { type: EventType; created_at: string }[]
 }
 
 const SUMMARY_SELECT =
-  'id, number, status, client_id, origin_address, dest_address, move_date, total, sent_at, updated_at, ' +
+  'id, number, status, client_id, origin_address, dest_address, move_date, total, sent_at, accepted_at, ' +
+  'refused_at, no_reminder, auto_reminder, created_at, updated_at, ' +
   'client:clients(name, phone, email), quote_events(type, created_at)'
 
 // --- Conversions --------------------------------------------------------------
@@ -145,6 +154,8 @@ function toQuote(r: QuoteRow): Quote {
     refusedAt: r.refused_at,
     cancelledAt: r.cancelled_at,
     source: r.source,
+    noReminder: r.no_reminder ?? false,
+    autoReminder: r.auto_reminder ?? false,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   }
@@ -159,6 +170,7 @@ function toEvent(r: EventRow): QuoteEvent {
     channel: r.channel,
     message: r.message,
     userId: r.created_by,
+    auto: r.meta?.auto === true,
   }
 }
 
@@ -178,6 +190,11 @@ function toSummary(r: SummaryRow): QuoteSummary {
     moveDate: r.move_date ?? '',
     total: num(r.total),
     sentAt: r.sent_at,
+    acceptedAt: r.accepted_at,
+    refusedAt: r.refused_at,
+    noReminder: r.no_reminder ?? false,
+    autoReminder: r.auto_reminder ?? false,
+    createdAt: r.created_at,
     updatedAt: r.updated_at,
     lastContactAt: last,
     reminderCount: contacts.filter((e) => e.type === 'reminder').length,
@@ -210,6 +227,8 @@ function quotePayload(q: Quote) {
     accepted_at: q.acceptedAt ?? '',
     refused_at: q.refusedAt ?? '',
     cancelled_at: q.cancelledAt ?? '',
+    no_reminder: q.noReminder,
+    auto_reminder: q.autoReminder,
     lines: q.lines.map((l) => ({
       id: l.id,
       description: l.description,

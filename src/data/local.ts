@@ -56,6 +56,11 @@ function summarize(q: Quote, clients: Map<string, Client>, events: QuoteEvent[])
     moveDate: q.moveDate,
     total: computeTotals(q.lines, q.discount, q.vatRate).total,
     sentAt: q.sentAt,
+    acceptedAt: q.acceptedAt,
+    refusedAt: q.refusedAt,
+    noReminder: q.noReminder ?? false,
+    autoReminder: q.autoReminder ?? false,
+    createdAt: q.createdAt,
     updatedAt: q.updatedAt,
     lastContactAt: lastContactFromEvents(own),
     reminderCount: countReminders(own),
@@ -83,7 +88,8 @@ export function createLocalStore(): DataStore {
     },
 
     async getQuote(id) {
-      return quotes().find((q) => q.id === id) ?? null
+      const q = quotes().find((x) => x.id === id)
+      return q ? { ...q, noReminder: q.noReminder ?? false, autoReminder: q.autoReminder ?? false } : null
     },
 
     async createQuote(init) {

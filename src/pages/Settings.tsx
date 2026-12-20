@@ -192,6 +192,20 @@ function SettingsForm({ initial }: { initial: Settings }) {
           </div>
         </Card>
 
+        <Card title="Relance automatique par e-mail">
+          <Toggle
+            label="Activer la relance automatique"
+            checked={s.autoReminder.enabled}
+            onChange={(v) => update({ ...s, autoReminder: { enabled: v } })}
+          />
+          <p className="mt-2 text-xs text-encre/60">
+            Chaque matin, un e-mail de relance (message ci-dessous) part aux clients des devis cochés « Relance automatique »
+            dans le devis, après {s.reminderDays} jours sans réponse, 2 fois au maximum. Jamais sans e-mail du client, ni
+            après la date de validité. Aucun envoi WhatsApp automatique. Nécessite la fonction « reminders » déployée sur
+            Supabase avec un compte Resend (voir README).
+          </p>
+        </Card>
+
         <Card
           title="Catalogue de prestations"
           actions={

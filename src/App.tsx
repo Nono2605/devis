@@ -5,6 +5,7 @@ import { useQuotes, useSettings } from './data/hooks'
 import { needsReminder } from './lib/reminders'
 import ClientDetail from './pages/ClientDetail'
 import ClientsList from './pages/ClientsList'
+import Dashboard from './pages/Dashboard'
 import { LoadingPage, LoginPage, MessagePage } from './pages/Login'
 import QuoteEditor from './pages/QuoteEditor'
 import QuoteList from './pages/QuoteList'
@@ -70,15 +71,17 @@ function Main() {
           Mode démo : données sur cet appareil uniquement (Supabase non configuré)
         </div>
       )}
+      {route.name === 'home' && <Dashboard />}
       {route.name === 'list' && <QuoteList />}
-      {route.name === 'quote' && <QuoteEditor key={route.id} id={route.id} />}
+      {route.name === 'quote' && <QuoteEditor key={route.id} id={route.id} action={route.action} />}
       {route.name === 'clients' && <ClientsList />}
       {route.name === 'client' && <ClientDetail key={route.id} id={route.id} />}
       {route.name === 'settings' && <SettingsPage />}
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-vert/10 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-3xl">
-          <NavItem href="#/" active={route.name === 'list' || route.name === 'quote'} label="Devis" icon="📋" badge={toRemind} />
+          <NavItem href="#/" active={route.name === 'home'} label="Accueil" icon="🏠" badge={toRemind} />
+          <NavItem href="#/devis" active={route.name === 'list' || route.name === 'quote'} label="Devis" icon="📋" />
           <NavItem href="#/clients" active={route.name === 'clients' || route.name === 'client'} label="Clients" icon="👥" />
           <NavItem href="#/parametres" active={route.name === 'settings'} label="Paramètres" icon="⚙️" />
         </div>

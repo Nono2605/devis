@@ -13,7 +13,7 @@ import { formatCHF, formatDate, formatDateTime } from '../lib/format'
 import { countReminders, lastContactFromEvents, needsReminder } from '../lib/reminders'
 import { computeTotals } from '../lib/totals'
 import { downloadBlob, generateQuotePdf, pdfFileName } from '../pdf/generate'
-import { navigate } from '../router'
+import { backTarget, navigate } from '../router'
 import { CHANNEL_LABELS, type Channel, type Client, type NewQuoteEvent, type Place, type Quote, type QuoteEvent } from '../types'
 import { EVENT_LABELS } from './eventLabels'
 
@@ -27,7 +27,7 @@ interface Loaded {
 
 const errorMessage = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback)
 
-export default function QuoteEditor({ id }: { id: string }) {
+export default function QuoteEditor({ id, action }: { id: string; action?: 'relancer' }) {
   const [state, setState] = useState<Loaded | null | undefined>(undefined)
   const [error, setError] = useState('')
 
@@ -68,22 +68,22 @@ export default function QuoteEditor({ id }: { id: string }) {
         <Header title="Devis introuvable" left={<BackButton />} />
         <main className="mx-auto max-w-3xl p-4">
           <p className="mb-4">Ce devis n’existe pas ou a été supprimé.</p>
-          <Button onClick={() => navigate('/')}>Retour à la liste</Button>
+          <Button onClick={() => navigate('/devis')}>Retour à la liste</Button>
         </main>
       </>
     )
-  return <Editor initial={state} />
+  return <Editor initial={state} openReminder={action === 'relancer'} />
 }
 
 function BackButton() {
   return (
-    <a href="#/" className="flex h-11 w-11 items-center justify-center rounded-xl text-2xl hover:bg-vert-2" aria-label="Retour">
+    <a href={backTarget()} className="flex h-11 w-11 items-center justify-center rounded-xl text-2xl hover:bg-vert-2" aria-label="Retour">
       ‹
     </a>
   )
 }
 
-function Editor({ initial }: { initial: Loaded }) {
+function Editor({ initial, openReminder }: { initial: Loaded; openReminder: boolean }) {
   const { settings } = useSettings()
   const [quote, setQuote] = useState<Quote>(initial.quote)
   const [client, setClient] = useState<Client | null>(initial.client)
@@ -91,7 +91,10 @@ function Editor({ initial }: { initial: Loaded }) {
   const [saveState, setSaveState] = useState<SaveState>('saved')
   const [actionError, setActionError] = useState('')
   const [tab, setTab] = useState<'devis' | 'historique'>('devis')
-  const [sendMode, setSendMode] = useState<SendMode | null>(null)
+  const [sendMode, setSendMode] = useState<SendMode | null>(() => {
+    const canRemind = initial.quote.status === 'envoye' || initial.quote.status === 'relance'
+    return openReminder && canRemind ? 'reminder' : null
+  })
   const [pdfBusy, setPdfBusy] = useState(false)
 
   const latest = useRef(quote)
@@ -187,6 +190,16 @@ function Editor({ initial }: { initial: Loaded }) {
     }, 700)
   }
 
+  function setNoReminder(v: boolean) {
+    change((q) => ({ ...q, noReminder: v, autoReminder: v ? false : q.autoReminder }), true)
+    void logEvent({ type: 'note', message: v ? 'Relances désactivées (« ne plus relancer »)' : 'Relances réactivées' })
+  }
+
+  function setAutoReminder(v: boolean) {
+    change((q) => ({ ...q, autoReminder: v }), true)
+    void logEvent({ type: 'note', message: v ? 'Relance automatique par e-mail activée' : 'Relance automatique désactivée' })
+  }
+
   function onSent(channel: Channel, message: string) {
     const mode = sendMode
     setSendMode(null)
@@ -272,7 +285,7 @@ function Editor({ initial }: { initial: Loaded }) {
     try {
       await queue.current
       await data.deleteQuote(quote.id)
-      navigate('/')
+      navigate('/devis')
     } catch (e) {
       setActionError(errorMessage(e, 'Suppression impossible'))
     }
@@ -282,7 +295,13 @@ function Editor({ initial }: { initial: Loaded }) {
     if (confirm(`Annuler le devis ${quote.number} ? Il restera dans l’historique.`)) setStatus('cancelled')
   }
 
-  const info = { status: quote.status, sentAt: quote.sentAt, lastContactAt: lastContactFromEvents(events) }
+  const info = {
+    status: quote.status,
+    sentAt: quote.sentAt,
+    noReminder: quote.noReminder,
+    lastContactAt: lastContactFromEvents(events),
+  }
+  const autoCount = events.filter((e) => e.type === 'reminder' && e.auto).length
   const toRemind = needsReminder(info, settings.reminderDays)
   const reminders = countReminders(events)
   const open = quote.status === 'envoye' || quote.status === 'relance'
@@ -339,7 +358,8 @@ function Editor({ initial }: { initial: Loaded }) {
           {open && (
             <>
               <Button
-                className={toRemind ? 'col-span-2 bg-amber-500 hover:bg-amber-600' : 'col-span-2'}
+                variant={toRemind ? 'warning' : 'primary'}
+                className="col-span-2"
                 onClick={() => setSendMode('reminder')}
               >
                 🔔 Relancer{toRemind ? ' (sans réponse)' : ''}
@@ -370,6 +390,26 @@ function Editor({ initial }: { initial: Loaded }) {
             </Button>
           )}
         </div>
+
+        {open && (
+          <Card title="Relances">
+            <p className="mb-1 text-sm text-encre/70">
+              {reminders === 0 ? 'Aucune relance pour l’instant.' : `${reminders} relance${reminders > 1 ? 's' : ''} envoyée${reminders > 1 ? 's' : ''}.`}
+              {quote.noReminder ? ' Ce devis n’apparaît plus dans « À relancer ».' : ''}
+            </p>
+            <Toggle label="Ne plus relancer" checked={quote.noReminder} onChange={setNoReminder} />
+            {settings.autoReminder.enabled && !quote.noReminder && (
+              <>
+                <Toggle label="Relance automatique par e-mail" checked={quote.autoReminder} onChange={setAutoReminder} />
+                <p className="text-xs text-encre/60">
+                  {client?.email
+                    ? `Envoyée à ${client.email} après ${settings.reminderDays} jours sans réponse, 2 fois au maximum${autoCount ? ` (${autoCount} déjà envoyée${autoCount > 1 ? 's' : ''})` : ''}.`
+                    : 'Le client n’a pas d’e-mail : la relance automatique ne partira pas.'}
+                </p>
+              </>
+            )}
+          </Card>
+        )}
 
         {tab === 'historique' ? (
           <History quote={quote} events={events} />
@@ -526,8 +566,11 @@ function History({ quote, events }: { quote: Quote; events: QuoteEvent[] }) {
             <div className="text-xs text-encre/60">
               {formatDateTime(e.at)}
               {e.userId && names.get(e.userId) ? ` · ${names.get(e.userId)}` : ''}
+              {e.auto ? ' · automatique' : ''}
             </div>
-            {e.message && (
+            {e.type === 'note' && e.message ? (
+              <p className="mt-1 text-sm">{e.message}</p>
+            ) : e.message && (
               <details className="mt-1 text-sm">
                 <summary className="cursor-pointer text-vert">Message envoyé</summary>
                 <p className="mt-1 whitespace-pre-wrap rounded-lg bg-creme-2 p-2">{e.message}</p>

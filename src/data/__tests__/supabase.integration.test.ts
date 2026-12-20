@@ -97,6 +97,16 @@ describe.skipIf(!URL)('Supabase (intégration)', () => {
     expect(s2?.reminderCount).toBe(1)
     expect(s2?.lastContactAt).toBeTruthy()
 
+    // options de relance (phase 2)
+    const current = await store.getQuote(q.id)
+    expect(current?.noReminder).toBe(false)
+    await store.saveQuote({ ...(current as NonNullable<typeof current>), noReminder: true, autoReminder: true })
+    const s3 = (await store.listQuotes()).find((s) => s.id === q.id)
+    expect(s3?.noReminder).toBe(true)
+    expect(s3?.autoReminder).toBe(true)
+    expect(s3?.sentAt).toBeTruthy()
+    expect(s3?.createdAt).toBeTruthy()
+
     expect((await store.listClientQuotes(c.id)).map((x) => x.id)).toEqual([q.id])
     const clientEvents = await store.listClientEvents(c.id)
     expect(clientEvents).toHaveLength(3)

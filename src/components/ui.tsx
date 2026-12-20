@@ -1,13 +1,14 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
 import { STATUS_LABELS, type QuoteStatus } from '../types'
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'warning'
 
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-vert text-creme-2 hover:bg-vert-2 active:bg-vert-2',
   secondary: 'bg-white text-vert border border-vert/25 hover:bg-creme',
   ghost: 'text-vert hover:bg-creme',
   danger: 'bg-white text-red-700 border border-red-200 hover:bg-red-50',
+  warning: 'bg-amber-500 text-white hover:bg-amber-600 active:bg-amber-600',
 }
 
 export function Button({

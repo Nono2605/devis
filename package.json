@@ -1,7 +1,7 @@
 {
   "name": "devis-ginier",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:db": "scripts/test-db.sh",
     "test:api": "scripts/test-api.sh",
-    "check:rls": "node --env-file-if-exists=.env.local scripts/check-rls.mjs"
+    "check:rls": "node --env-file-if-exists=.env.local scripts/check-rls.mjs",
+    "test:functions": "scripts/test-functions.sh"
   },
   "dependencies": {
     "@fontsource/archivo": "^5.3.1",

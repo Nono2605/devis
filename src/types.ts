@@ -39,6 +39,8 @@ export interface QuoteEvent {
   message?: string | null
   /** Utilisateur qui a fait l'action (null en mode démo / import) */
   userId?: string | null
+  /** Envoyé automatiquement (Edge Function « reminders ») */
+  auto?: boolean
 }
 
 export type NewQuoteEvent = Pick<QuoteEvent, 'type'> & Partial<Pick<QuoteEvent, 'channel' | 'message'>>
@@ -90,6 +92,10 @@ export interface Quote {
   refusedAt?: string | null
   cancelledAt?: string | null
   source: QuoteSource
+  /** « Ne plus relancer » : exclu de la liste À relancer et de la relance auto */
+  noReminder: boolean
+  /** Relance automatique par e-mail (si activée dans Paramètres) */
+  autoReminder: boolean
   createdAt: string
   updatedAt: string
 }
@@ -108,6 +114,11 @@ export interface QuoteSummary {
   moveDate: string
   total: number
   sentAt?: string | null
+  acceptedAt?: string | null
+  refusedAt?: string | null
+  noReminder: boolean
+  autoReminder: boolean
+  createdAt: string
   updatedAt: string
   /** Dernier envoi ou dernière relance */
   lastContactAt?: string | null
@@ -144,4 +155,6 @@ export interface Settings {
   conditions: string
   catalog: CatalogItem[]
   messages: { send: string; reminder: string }
+  /** Relance automatique par e-mail (Edge Function « reminders ») */
+  autoReminder: { enabled: boolean }
 }

@@ -78,6 +78,8 @@ function parseQuote(raw: Obj, clientId: string | null): Quote {
     refusedAt: iso(raw.refusedAt),
     cancelledAt: iso(raw.cancelledAt),
     source: raw.source === 'site' || raw.source === 'whatsapp' ? raw.source : 'manual',
+    noReminder: raw.noReminder === true,
+    autoReminder: raw.autoReminder === true,
     createdAt: created,
     updatedAt: iso(raw.updatedAt) ?? created,
   }

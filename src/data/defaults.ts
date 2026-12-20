@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reminderDays: 5,
   conditions: '',
   catalog: [],
+  autoReminder: { enabled: false },
   messages: {
     send:
       'Bonjour {client},\n\nVoici votre devis {numero} d’un montant de {total}, valable jusqu’au {validite}.\n\nN’hésitez pas à me contacter pour toute question.\n\nMeilleures salutations,\n{entreprise}',
@@ -54,6 +55,8 @@ export function blankQuote(id: string, number: string, settings: Settings): Quot
     discount: 0,
     ...quoteDefaults(settings),
     source: 'manual',
+    noReminder: false,
+    autoReminder: false,
     createdAt: iso,
     updatedAt: iso,
   }
@@ -83,6 +86,7 @@ export function mergeSettings(partial: unknown): Settings {
     company: { ...DEFAULT_SETTINGS.company, ...(p.company ?? {}) },
     vat: { ...DEFAULT_SETTINGS.vat, ...(p.vat ?? {}) },
     messages: { ...DEFAULT_SETTINGS.messages, ...(p.messages ?? {}) },
+    autoReminder: { ...DEFAULT_SETTINGS.autoReminder, ...(p.autoReminder ?? {}) },
     catalog: Array.isArray(p.catalog) ? p.catalog : [],
   }
 }
