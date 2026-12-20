@@ -1,44 +1,81 @@
-import { useCallback, useEffect, useState } from 'react'
-import type { Quote } from '../types'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Client, Member, QuoteSummary, Settings } from '../types'
+import { data, subscribe } from '.'
 import { DEFAULT_SETTINGS } from './defaults'
-import { getQuote, getSettings, listQuotes, subscribe } from './store'
+import type { ClientEvent } from './types'
 
-function useAsyncData<T>(load: () => Promise<T>, initial: T): { data: T; loading: boolean } {
-  const [data, setData] = useState<T>(initial)
-  const [loading, setLoading] = useState(true)
-  const refresh = useCallback(() => {
-    load().then((d) => {
-      setData(d)
-      setLoading(false)
-    })
-  }, [load])
+export interface Loaded<T> {
+  data: T
+  loading: boolean
+  error: string | null
+  reload: () => void
+}
+
+/** Charge des données et les recharge après chaque modification (ou retour sur l'app). */
+export function useData<T>(load: () => Promise<T>, initial: T, deps: unknown[]): Loaded<T> {
+  const [state, setState] = useState<{ data: T; loading: boolean; error: string | null }>({
+    data: initial,
+    loading: true,
+    error: null,
+  })
+  const loadRef = useRef(load)
+  loadRef.current = load
+  const seq = useRef(0)
+
+  const reload = useCallback(() => {
+    const n = ++seq.current
+    loadRef
+      .current()
+      .then((d) => n === seq.current && setState({ data: d, loading: false, error: null }))
+      .catch(
+        (e: unknown) =>
+          n === seq.current &&
+          setState((s) => ({ ...s, loading: false, error: e instanceof Error ? e.message : 'Erreur de chargement' })),
+      )
+  }, [])
+
   useEffect(() => {
-    refresh()
-    return subscribe(refresh)
-  }, [refresh])
-  return { data, loading }
+    setState((s) => ({ ...s, loading: true }))
+    reload()
+    return subscribe(reload)
+  }, deps)
+
+  return { ...state, reload }
 }
 
-export function useQuotes() {
-  const { data, loading } = useAsyncData(listQuotes, [] as Quote[])
-  return { quotes: data, loading }
+export function useQuotes(): Loaded<QuoteSummary[]> {
+  return useData(() => data.listQuotes(), [], [])
 }
 
-export function useSettings() {
-  const { data, loading } = useAsyncData(getSettings, DEFAULT_SETTINGS)
-  return { settings: data, loading }
+export function useClientQuotes(clientId: string): Loaded<QuoteSummary[]> {
+  return useData(() => data.listClientQuotes(clientId), [], [clientId])
 }
 
-/** Charge un devis une seule fois (l'éditeur garde ensuite son propre état). */
-export function useQuoteOnce(id: string) {
-  const [quote, setQuote] = useState<Quote | null | undefined>(undefined)
+export function useClients(search: string): Loaded<Client[]> {
+  return useData(() => data.listClients(search), [], [search])
+}
+
+export function useClientEvents(clientId: string): Loaded<ClientEvent[]> {
+  return useData(() => data.listClientEvents(clientId), [], [clientId])
+}
+
+export function useSettings(): Loaded<Settings> & { settings: Settings } {
+  const r = useData(() => data.getSettings(), DEFAULT_SETTINGS, [])
+  return { ...r, settings: r.data }
+}
+
+/** Noms des membres, pour afficher qui a fait quoi dans l'historique. */
+export function useMemberNames(): Map<string, string> {
+  const { data: members } = useData<Member[]>(() => data.listMembers(), [], [])
+  return new Map(members.map((m) => [m.userId, m.name]))
+}
+
+/** Valeur qui ne change qu'après `delay` ms sans modification (recherche). */
+export function useDebounced<T>(value: T, delay = 250): T {
+  const [v, setV] = useState(value)
   useEffect(() => {
-    let active = true
-    setQuote(undefined)
-    getQuote(id).then((q) => active && setQuote(q))
-    return () => {
-      active = false
-    }
-  }, [id])
-  return quote
+    const t = setTimeout(() => setV(value), delay)
+    return () => clearTimeout(t)
+  }, [value, delay])
+  return v
 }

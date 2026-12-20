@@ -1,0 +1,468 @@
+/**
+ * Données dans Supabase (Postgres + RLS). Le format des lignes de la base
+ * est converti ici vers les types de l'app ; rien d'autre ne parle à Supabase.
+ */
+import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
+import { computeTotals } from '../lib/totals'
+import type {
+  Channel,
+  Client,
+  EventType,
+  Member,
+  NewQuoteEvent,
+  Quote,
+  QuoteEvent,
+  QuoteSource,
+  QuoteStatus,
+  QuoteSummary,
+  Settings,
+} from '../types'
+import { DEFAULT_SETTINGS, mergeSettings, quoteDefaults } from './defaults'
+import type { ClientEvent, DataStore, ExportFileV2 } from './types'
+
+// --- Lignes telles que renvoyées par la base ---------------------------------
+
+interface ClientRow {
+  id: string
+  name: string
+  phone: string
+  email: string
+  address: string
+  notes: string
+  created_at: string
+  updated_at: string
+}
+
+interface LineRow {
+  id: string
+  position: number
+  description: string
+  quantity: number | string
+  unit: string
+  unit_price: number | string
+}
+
+interface QuoteRow {
+  id: string
+  number: string
+  client_id: string | null
+  status: QuoteStatus
+  origin_address: string
+  origin_floor: string
+  origin_elevator: boolean
+  dest_address: string
+  dest_floor: string
+  dest_elevator: boolean
+  move_date: string | null
+  volume: string
+  notes: string
+  discount: number | string
+  vat_rate: number | string | null
+  total: number | string
+  valid_until: string | null
+  sent_at: string | null
+  accepted_at: string | null
+  refused_at: string | null
+  cancelled_at: string | null
+  source: QuoteSource
+  created_at: string
+  updated_at: string
+  quote_lines?: LineRow[]
+}
+
+interface EventRow {
+  id: number
+  quote_id: string
+  type: EventType
+  channel: Channel | null
+  message: string | null
+  created_at: string
+  created_by: string | null
+}
+
+interface SummaryRow {
+  id: string
+  number: string
+  status: QuoteStatus
+  client_id: string | null
+  origin_address: string
+  dest_address: string
+  move_date: string | null
+  total: number | string
+  sent_at: string | null
+  updated_at: string
+  client: { name: string; phone: string; email: string } | null
+  quote_events: { type: EventType; created_at: string }[]
+}
+
+const SUMMARY_SELECT =
+  'id, number, status, client_id, origin_address, dest_address, move_date, total, sent_at, updated_at, ' +
+  'client:clients(name, phone, email), quote_events(type, created_at)'
+
+// --- Conversions --------------------------------------------------------------
+
+const num = (v: number | string | null | undefined): number => (v === null || v === undefined ? 0 : Number(v))
+
+function toClient(r: ClientRow): Client {
+  return {
+    id: r.id,
+    name: r.name,
+    phone: r.phone,
+    email: r.email,
+    address: r.address,
+    notes: r.notes,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }
+}
+
+function toQuote(r: QuoteRow): Quote {
+  const lines = [...(r.quote_lines ?? [])]
+    .sort((a, b) => a.position - b.position)
+    .map((l) => ({
+      id: l.id,
+      description: l.description,
+      quantity: num(l.quantity),
+      unit: l.unit,
+      unitPrice: num(l.unit_price),
+    }))
+  return {
+    id: r.id,
+    number: r.number,
+    status: r.status,
+    clientId: r.client_id,
+    origin: { address: r.origin_address, floor: r.origin_floor, elevator: r.origin_elevator },
+    destination: { address: r.dest_address, floor: r.dest_floor, elevator: r.dest_elevator },
+    moveDate: r.move_date ?? '',
+    volume: r.volume,
+    notes: r.notes,
+    lines,
+    discount: num(r.discount),
+    vatRate: r.vat_rate === null ? null : num(r.vat_rate),
+    validUntil: r.valid_until ?? '',
+    sentAt: r.sent_at,
+    acceptedAt: r.accepted_at,
+    refusedAt: r.refused_at,
+    cancelledAt: r.cancelled_at,
+    source: r.source,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }
+}
+
+function toEvent(r: EventRow): QuoteEvent {
+  return {
+    id: String(r.id),
+    quoteId: r.quote_id,
+    type: r.type,
+    at: r.created_at,
+    channel: r.channel,
+    message: r.message,
+    userId: r.created_by,
+  }
+}
+
+function toSummary(r: SummaryRow): QuoteSummary {
+  const contacts = r.quote_events.filter((e) => e.type === 'sent' || e.type === 'reminder')
+  const last = contacts.reduce<string | null>((acc, e) => (!acc || e.created_at > acc ? e.created_at : acc), null)
+  return {
+    id: r.id,
+    number: r.number,
+    status: r.status,
+    clientId: r.client_id,
+    clientName: r.client?.name ?? '',
+    clientPhone: r.client?.phone ?? '',
+    clientEmail: r.client?.email ?? '',
+    originAddress: r.origin_address,
+    destAddress: r.dest_address,
+    moveDate: r.move_date ?? '',
+    total: num(r.total),
+    sentAt: r.sent_at,
+    updatedAt: r.updated_at,
+    lastContactAt: last,
+    reminderCount: contacts.filter((e) => e.type === 'reminder').length,
+  }
+}
+
+/** Champs du devis pour save_quote (totaux recalculés à chaque sauvegarde). */
+function quotePayload(q: Quote) {
+  const t = computeTotals(q.lines, q.discount, q.vatRate)
+  return {
+    id: q.id,
+    client_id: q.clientId ?? '',
+    status: q.status,
+    origin_address: q.origin.address,
+    origin_floor: q.origin.floor,
+    origin_elevator: q.origin.elevator,
+    dest_address: q.destination.address,
+    dest_floor: q.destination.floor,
+    dest_elevator: q.destination.elevator,
+    move_date: q.moveDate,
+    volume: q.volume,
+    notes: q.notes,
+    discount: t.discount,
+    vat_rate: q.vatRate === null ? '' : q.vatRate,
+    total_ht: t.totalHT,
+    total_vat: t.totalVAT,
+    total: t.total,
+    valid_until: q.validUntil,
+    sent_at: q.sentAt ?? '',
+    accepted_at: q.acceptedAt ?? '',
+    refused_at: q.refusedAt ?? '',
+    cancelled_at: q.cancelledAt ?? '',
+    lines: q.lines.map((l) => ({
+      id: l.id,
+      description: l.description,
+      quantity: l.quantity,
+      unit: l.unit,
+      unit_price: l.unitPrice,
+    })),
+  }
+}
+
+// --- Erreurs ------------------------------------------------------------------
+
+export class DataError extends Error {}
+
+function fail(error: PostgrestError | Error, context: string): never {
+  const code = 'code' in error ? error.code : ''
+  if (code === '42501' || code === 'PGRST301') throw new DataError(`${context} : accès refusé.`)
+  if (error.message?.includes('Failed to fetch')) throw new DataError(`${context} : pas de connexion internet.`)
+  throw new DataError(`${context} : ${error.message}`)
+}
+
+function must<T>(res: { data: T | null; error: PostgrestError | null }, context: string): T {
+  if (res.error) fail(res.error, context)
+  if (res.data === null) throw new DataError(`${context} : aucune donnée.`)
+  return res.data
+}
+
+/** Retire les caractères qui ont un sens dans les filtres PostgREST. */
+function cleanSearch(s: string): string {
+  return s.replace(/[,()"\\%*]/g, ' ').trim()
+}
+
+// --- Implémentation -------------------------------------------------------------
+
+export function createSupabaseStore(sb: SupabaseClient): DataStore {
+  const store: DataStore = {
+    mode: 'supabase',
+
+    async listQuotes() {
+      const rows = must(
+        await sb
+          .from('quotes')
+          .select(SUMMARY_SELECT)
+          .in('quote_events.type', ['sent', 'reminder'])
+          .order('updated_at', { ascending: false })
+          .limit(2000),
+        'Chargement des devis',
+      ) as unknown as SummaryRow[]
+      return rows.map(toSummary)
+    },
+
+    async listClientQuotes(clientId) {
+      const rows = must(
+        await sb
+          .from('quotes')
+          .select(SUMMARY_SELECT)
+          .eq('client_id', clientId)
+          .in('quote_events.type', ['sent', 'reminder'])
+          .order('updated_at', { ascending: false }),
+        'Chargement des devis du client',
+      ) as unknown as SummaryRow[]
+      return rows.map(toSummary)
+    },
+
+    async getQuote(id) {
+      const res = await sb.from('quotes').select('*, quote_lines(*)').eq('id', id).maybeSingle()
+      if (res.error) fail(res.error, 'Chargement du devis')
+      return res.data ? toQuote(res.data as QuoteRow) : null
+    },
+
+    async createQuote(init) {
+      const settings = await store.getSettings()
+      const d = quoteDefaults(settings)
+      const row = must(
+        await sb
+          .rpc('create_quote', {
+            p: { client_id: init?.clientId ?? '', vat_rate: d.vatRate ?? '', valid_until: d.validUntil },
+          })
+          .single(),
+        'Création du devis',
+      ) as QuoteRow
+      return toQuote(row)
+    },
+
+    async saveQuote(quote) {
+      const res = await sb.rpc('save_quote', { p: quotePayload(quote) })
+      if (res.error) fail(res.error, 'Enregistrement du devis')
+    },
+
+    async deleteQuote(id) {
+      const rows = must(await sb.from('quotes').delete().eq('id', id).select('id'), 'Suppression du devis')
+      if (rows.length === 0) throw new DataError('Seul un brouillon jamais envoyé peut être supprimé.')
+    },
+
+    async listEvents(quoteId) {
+      const rows = must(
+        await sb.from('quote_events').select('*').eq('quote_id', quoteId).order('created_at').order('id'),
+        'Chargement de l’historique',
+      ) as EventRow[]
+      return rows.map(toEvent)
+    },
+
+    async listClientEvents(clientId) {
+      const rows = must(
+        await sb
+          .from('quote_events')
+          .select('*, quotes!inner(number, client_id)')
+          .eq('quotes.client_id', clientId)
+          .order('created_at', { ascending: false })
+          .limit(500),
+        'Chargement de l’historique du client',
+      ) as (EventRow & { quotes: { number: string } })[]
+      return rows.map((r): ClientEvent => ({ ...toEvent(r), quoteNumber: r.quotes.number }))
+    },
+
+    async addEvent(quoteId, event: NewQuoteEvent) {
+      const row = must(
+        await sb
+          .from('quote_events')
+          .insert({ quote_id: quoteId, type: event.type, channel: event.channel ?? null, message: event.message ?? null })
+          .select()
+          .single(),
+        'Enregistrement dans l’historique',
+      ) as EventRow
+      return toEvent(row)
+    },
+
+    async listClients(search = '') {
+      let query = sb.from('clients').select('*').order('name')
+      const q = cleanSearch(search)
+      if (q) {
+        const digits = q.replace(/\D/g, '')
+        const filters = [`name.ilike.%${q}%`, `email.ilike.%${q}%`]
+        if (digits.length >= 3) filters.push(`phone_digits.like.%${digits}%`)
+        query = query.or(filters.join(',')).limit(50)
+      } else {
+        query = query.limit(2000)
+      }
+      return (must(await query, 'Chargement des clients') as ClientRow[]).map(toClient)
+    },
+
+    async getClient(id) {
+      const res = await sb.from('clients').select('*').eq('id', id).maybeSingle()
+      if (res.error) fail(res.error, 'Chargement du client')
+      return res.data ? toClient(res.data as ClientRow) : null
+    },
+
+    async createClient(data) {
+      const row = must(
+        await sb
+          .from('clients')
+          .insert({
+            ...(data.id ? { id: data.id } : {}),
+            name: data.name ?? '',
+            phone: data.phone ?? '',
+            email: data.email ?? '',
+            address: data.address ?? '',
+            notes: data.notes ?? '',
+            ...(data.createdAt ? { created_at: data.createdAt } : {}),
+          })
+          .select()
+          .single(),
+        'Création du client',
+      ) as ClientRow
+      return toClient(row)
+    },
+
+    async updateClient(c) {
+      const res = await sb
+        .from('clients')
+        .update({ name: c.name, phone: c.phone, email: c.email, address: c.address, notes: c.notes })
+        .eq('id', c.id)
+      if (res.error) fail(res.error, 'Enregistrement du client')
+    },
+
+    async listMembers() {
+      const rows = must(await sb.from('members').select('user_id, role, name'), 'Chargement des membres') as {
+        user_id: string
+        role: Member['role']
+        name: string
+      }[]
+      return rows.map((r) => ({ userId: r.user_id, role: r.role, name: r.name }))
+    },
+
+    async getSettings() {
+      const res = await sb.from('settings').select('data').eq('id', 1).maybeSingle()
+      if (res.error) fail(res.error, 'Chargement des paramètres')
+      return res.data ? mergeSettings((res.data as { data: unknown }).data) : DEFAULT_SETTINGS
+    },
+
+    async saveSettings(settings: Settings) {
+      const rows = must(
+        await sb.from('settings').update({ data: settings }).eq('id', 1).select('id'),
+        'Enregistrement des paramètres',
+      )
+      if (rows.length === 0) throw new DataError('Seul le patron (rôle owner) peut modifier les paramètres.')
+    },
+
+    async importQuote(quote, events) {
+      const existing = must(
+        await sb.from('quotes').select('id').or(`id.eq.${quote.id},number.eq.${cleanSearch(quote.number)}`),
+        'Import',
+      )
+      if (existing.length > 0) return false
+      const p = quotePayload(quote)
+      const ins = await sb.from('quotes').insert({
+        id: quote.id,
+        number: quote.number,
+        status: 'brouillon',
+        source: quote.source,
+        created_at: quote.createdAt,
+      })
+      if (ins.error) fail(ins.error, `Import du devis ${quote.number}`)
+      const saved = await sb.rpc('save_quote', { p })
+      if (saved.error) fail(saved.error, `Import du devis ${quote.number}`)
+      if (events.length) {
+        const ev = await sb.from('quote_events').insert(
+          events.map((e) => ({
+            quote_id: quote.id,
+            type: e.type,
+            channel: e.channel ?? null,
+            message: e.message ?? null,
+            created_at: e.at,
+            meta: { imported: true },
+          })),
+        )
+        if (ev.error) fail(ev.error, `Import de l’historique du devis ${quote.number}`)
+      }
+      return true
+    },
+
+    async syncCounters() {
+      const res = await sb.rpc('sync_quote_counter')
+      if (res.error) fail(res.error, 'Mise à jour de la numérotation')
+    },
+
+    async exportAll(): Promise<ExportFileV2> {
+      const [settings, clients, quotes, events] = await Promise.all([
+        store.getSettings(),
+        store.listClients(),
+        sb.from('quotes').select('*, quote_lines(*)').order('created_at').limit(10000),
+        sb.from('quote_events').select('*').order('created_at').limit(50000),
+      ])
+      return {
+        app: 'devis-ginier',
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        settings,
+        clients,
+        quotes: (must(quotes, 'Export des devis') as QuoteRow[]).map(toQuote),
+        events: (must(events, 'Export de l’historique') as EventRow[]).map(toEvent),
+      }
+    },
+  }
+  return store
+}

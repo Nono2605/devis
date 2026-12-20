@@ -27,15 +27,21 @@ export type EventType =
   | 'refused'
   | 'cancelled'
   | 'reopened'
+  | 'invoiced'
   | 'note'
 
 export interface QuoteEvent {
   id: string
+  quoteId: string
   type: EventType
   at: string // ISO
-  channel?: Channel
-  message?: string
+  channel?: Channel | null
+  message?: string | null
+  /** Utilisateur qui a fait l'action (null en mode démo / import) */
+  userId?: string | null
 }
+
+export type NewQuoteEvent = Pick<QuoteEvent, 'type'> & Partial<Pick<QuoteEvent, 'channel' | 'message'>>
 
 export interface QuoteLine {
   id: string
@@ -45,11 +51,15 @@ export interface QuoteLine {
   unitPrice: number
 }
 
-export interface ClientInfo {
+export interface Client {
+  id: string
   name: string
   phone: string
   email: string
   address: string
+  notes: string
+  createdAt: string
+  updatedAt: string
 }
 
 export interface Place {
@@ -58,11 +68,13 @@ export interface Place {
   elevator: boolean
 }
 
+export type QuoteSource = 'manual' | 'site' | 'whatsapp'
+
 export interface Quote {
   id: string
   number: string
   status: QuoteStatus
-  client: ClientInfo
+  clientId: string | null
   origin: Place
   destination: Place
   moveDate: string // yyyy-mm-dd ou ''
@@ -70,16 +82,42 @@ export interface Quote {
   notes: string
   lines: QuoteLine[]
   discount: number
-  /** Taux de TVA figé à l'envoi ; null = pas de TVA */
+  /** Taux de TVA ; null = pas de TVA */
   vatRate: number | null
-  validUntil: string // yyyy-mm-dd
-  sentAt?: string
-  acceptedAt?: string
-  refusedAt?: string
-  cancelledAt?: string
-  events: QuoteEvent[]
+  validUntil: string // yyyy-mm-dd ou ''
+  sentAt?: string | null
+  acceptedAt?: string | null
+  refusedAt?: string | null
+  cancelledAt?: string | null
+  source: QuoteSource
   createdAt: string
   updatedAt: string
+}
+
+/** Ligne de la liste des devis (sans les lignes de prestations). */
+export interface QuoteSummary {
+  id: string
+  number: string
+  status: QuoteStatus
+  clientId: string | null
+  clientName: string
+  clientPhone: string
+  clientEmail: string
+  originAddress: string
+  destAddress: string
+  moveDate: string
+  total: number
+  sentAt?: string | null
+  updatedAt: string
+  /** Dernier envoi ou dernière relance */
+  lastContactAt?: string | null
+  reminderCount: number
+}
+
+export interface Member {
+  userId: string
+  role: 'owner' | 'staff'
+  name: string
 }
 
 export interface CatalogItem {

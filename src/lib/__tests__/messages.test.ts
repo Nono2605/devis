@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, newQuote } from '../../data/defaults'
+import { blankClient, blankQuote, DEFAULT_SETTINGS } from '../../data/defaults'
 import { fillTemplate, quoteVariables } from '../messages'
 import { nextQuoteNumber } from '../numbering'
-import { needsReminder } from '../reminders'
+import { countReminders, lastContactFromEvents, needsReminder } from '../reminders'
 
 describe('fillTemplate', () => {
   it('remplace les variables connues et garde les inconnues', () => {
@@ -16,15 +16,15 @@ describe('fillTemplate', () => {
   })
 
   it('variables d’un devis', () => {
-    const q = newQuote('D-2027-004', DEFAULT_SETTINGS)
-    q.client.name = '  Jean Martin '
+    const q = blankQuote('q1', 'D-2027-004', DEFAULT_SETTINGS)
     q.lines = [{ id: '1', description: 'Forfait', quantity: 1, unit: '', unitPrice: 1234.52 }]
     q.validUntil = '2027-02-01'
-    const v = quoteVariables(q, DEFAULT_SETTINGS)
+    const v = quoteVariables(q, blankClient({ name: '  Jean Martin ' }), DEFAULT_SETTINGS)
     expect(v.client).toBe('Jean Martin')
     expect(v.total).toBe("CHF 1'234.50")
     expect(v.validite).toBe('01.02.2027')
     expect(v.numero).toBe('D-2027-004')
+    expect(quoteVariables(q, null, DEFAULT_SETTINGS).client).toBe('')
   })
 })
 
@@ -37,28 +37,26 @@ describe('nextQuoteNumber', () => {
   })
 })
 
-describe('needsReminder', () => {
-  const base = newQuote('D-2027-001', DEFAULT_SETTINGS)
-  const sent = {
-    ...base,
-    status: 'envoye' as const,
-    sentAt: '2027-01-01T10:00:00Z',
-    events: [...base.events, { id: 'e', type: 'sent' as const, at: '2027-01-01T10:00:00Z' }],
-  }
+describe('relances', () => {
+  const sent = { status: 'envoye' as const, sentAt: '2027-01-01T10:00:00Z', lastContactAt: '2027-01-01T10:00:00Z' }
   it('après N jours sans réponse', () => {
     expect(needsReminder(sent, 5, new Date('2027-01-05T10:00:00Z'))).toBe(false)
     expect(needsReminder(sent, 5, new Date('2027-01-06T10:00:00Z'))).toBe(true)
   })
   it('compte depuis la dernière relance', () => {
-    const relance = {
-      ...sent,
-      status: 'relance' as const,
-      events: [...sent.events, { id: 'r', type: 'reminder' as const, at: '2027-01-06T10:00:00Z' }],
-    }
+    const events = [
+      { type: 'created' as const, at: '2026-12-30T10:00:00Z' },
+      { type: 'sent' as const, at: '2027-01-01T10:00:00Z' },
+      { type: 'reminder' as const, at: '2027-01-06T10:00:00Z' },
+    ]
+    expect(lastContactFromEvents(events)).toBe('2027-01-06T10:00:00Z')
+    expect(countReminders(events)).toBe(1)
+    const relance = { status: 'relance' as const, lastContactAt: lastContactFromEvents(events) }
     expect(needsReminder(relance, 5, new Date('2027-01-08T10:00:00Z'))).toBe(false)
+    expect(needsReminder(relance, 5, new Date('2027-01-11T10:00:00Z'))).toBe(true)
   })
   it('jamais pour un brouillon ou un devis accepté', () => {
-    expect(needsReminder(base, 0)).toBe(false)
+    expect(needsReminder({ status: 'brouillon' }, 0)).toBe(false)
     expect(needsReminder({ ...sent, status: 'accepte' }, 0)).toBe(false)
   })
 })

@@ -1,6 +1,6 @@
 import { formatCHF, formatDate } from './format'
 import { computeTotals } from './totals'
-import type { Quote, Settings } from '../types'
+import type { Client, Quote, Settings } from '../types'
 
 export const MESSAGE_VARIABLES: { key: string; label: string }[] = [
   { key: 'client', label: 'Nom du client' },
@@ -18,10 +18,10 @@ export function fillTemplate(template: string, vars: Record<string, string>): st
   )
 }
 
-export function quoteVariables(quote: Quote, settings: Settings): Record<string, string> {
+export function quoteVariables(quote: Quote, client: Client | null, settings: Settings): Record<string, string> {
   const totals = computeTotals(quote.lines, quote.discount, quote.vatRate)
   return {
-    client: quote.client.name.trim(),
+    client: (client?.name ?? '').trim(),
     numero: quote.number,
     total: formatCHF(totals.total),
     validite: formatDate(quote.validUntil),

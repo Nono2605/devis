@@ -1,6 +1,6 @@
 import { addDays, toISODate } from '../lib/format'
 import { uid } from '../lib/id'
-import type { Quote, QuoteLine, Settings } from '../types'
+import type { Client, Quote, QuoteLine, Settings } from '../types'
 
 /** Coordonnées, tarifs et conditions sont à compléter dans Paramètres. */
 export const DEFAULT_SETTINGS: Settings = {
@@ -30,14 +30,21 @@ export function emptyLine(partial: Partial<QuoteLine> = {}): QuoteLine {
   return { id: uid(), description: '', quantity: 1, unit: '', unitPrice: 0, ...partial }
 }
 
-export function newQuote(number: string, settings: Settings): Quote {
-  const now = new Date()
-  const iso = now.toISOString()
+/** Valeurs initiales d'un nouveau devis (TVA par défaut, validité). */
+export function quoteDefaults(settings: Settings, now = new Date()) {
   return {
-    id: uid(),
+    vatRate: settings.vat.enabled ? settings.vat.rate : null,
+    validUntil: addDays(toISODate(now), settings.validityDays),
+  }
+}
+
+export function blankQuote(id: string, number: string, settings: Settings): Quote {
+  const iso = new Date().toISOString()
+  return {
+    id,
     number,
     status: 'brouillon',
-    client: { name: '', phone: '', email: '', address: '' },
+    clientId: null,
     origin: { address: '', floor: '', elevator: false },
     destination: { address: '', floor: '', elevator: false },
     moveDate: '',
@@ -45,11 +52,25 @@ export function newQuote(number: string, settings: Settings): Quote {
     notes: '',
     lines: [emptyLine()],
     discount: 0,
-    vatRate: settings.vat.enabled ? settings.vat.rate : null,
-    validUntil: addDays(toISODate(now), settings.validityDays),
-    events: [{ id: uid(), type: 'created', at: iso }],
+    ...quoteDefaults(settings),
+    source: 'manual',
     createdAt: iso,
     updatedAt: iso,
+  }
+}
+
+export function blankClient(partial: Partial<Client> = {}): Client {
+  const iso = new Date().toISOString()
+  return {
+    id: uid(),
+    name: '',
+    phone: '',
+    email: '',
+    address: '',
+    notes: '',
+    createdAt: iso,
+    updatedAt: iso,
+    ...partial,
   }
 }
 
