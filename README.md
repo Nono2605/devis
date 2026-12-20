@@ -5,7 +5,7 @@ Web app installable (PWA) pour créer, envoyer et suivre les devis de **Ginier &
 
 Le plan de développement complet, par phases, est dans [`PLAN.md`](PLAN.md).
 
-## État actuel (phases 0 et 1)
+## État actuel (phases 0 à 2)
 
 - **Connexion** par e-mail et mot de passe (inscription désactivée côté Supabase), session persistante. Accès réservé aux membres (`members` : rôle `owner` ou `staff`).
 - **Données dans Supabase** (Postgres) : clients, devis, lignes et historique, synchronisés entre l'iPhone et l'ordinateur. L'app recharge les données quand on y revient.
@@ -15,6 +15,9 @@ Le plan de développement complet, par phases, est dans [`PLAN.md`](PLAN.md).
 - **PDF** aux couleurs de Ginier. Envoi par partage natif, WhatsApp (`wa.me`) ou e-mail, avec message préparé.
 - **Statuts et historique** : brouillon / envoyé / relancé / accepté / refusé / annulé. Chaque action (création, modification, envoi, relance…) est enregistrée avec la personne, le canal et le message. L'historique n'est ni modifiable ni supprimable.
 - **Numérotation** `D-AAAA-NNN` attribuée par la base (atomique, repart à 1 chaque année).
+- **Tableau de bord** (accueil) : devis en attente (nombre et CHF), taux d'acceptation sur 30 et 90 jours (acceptés / envoyés), chiffre accepté du mois, liste « À relancer » avec un bouton qui ouvre directement la relance préparée. Badge sur l'onglet Accueil.
+- **Relances** : message préparé et modifiable, par WhatsApp, e-mail ou partage du PDF, enregistré dans l'historique. Nombre de relances visible partout. Option « Ne plus relancer » par devis.
+- **Relance automatique par e-mail** (désactivée par défaut) : chaque matin, une Edge Function envoie la relance aux devis cochés « Relance automatique », après N jours sans réponse, 2 fois au maximum. Jamais sans e-mail du client ni après la date de validité, et jamais par WhatsApp.
 - **Paramètres** (modifiables par le patron seulement) : entreprise, logo, TVA, délais, catalogue, messages, conditions. Export et import JSON (l'import accepte aussi les fichiers de l'ancienne version).
 
 Sans Supabase configuré, `npm run dev` démarre en **mode démo** (données dans le navigateur, bandeau jaune).
@@ -37,6 +40,7 @@ Tests de la base (sur un PostgreSQL **local**, jamais sur Supabase) :
 ```bash
 npm run test:db    # migrations (2 passages) + RLS, numérotation, règles métier
 npm run test:api   # couche Supabase de l'app via PostgREST local (binaire postgrest requis)
+npm run test:functions  # Edge Function « reminders » (Deno + PostgREST + faux Resend)
 ```
 
 Vérification de la RLS sur le **vrai** projet (clé anon, sans session : rien ne doit être lisible) :
@@ -50,7 +54,9 @@ npm run check:rls
 ```
 supabase/
   migrations/     schéma, RLS, fonctions SQL (relançables sans erreur)
+  functions/      Edge Functions (Deno) : reminders + règles partagées (_shared)
   setup_owner.sql ajout du patron dans members (à lancer une fois)
+  cron_reminders.sql tâche quotidienne de relance auto (facultatif)
   tests/          simulation Supabase + tests RLS pour PostgreSQL local
 src/
   data/       couche de données : interface commune, version Supabase, version démo,
@@ -94,6 +100,30 @@ Un logo spécifique au PDF peut aussi être choisi dans Paramètres.
 
 L'offre gratuite suffit pour tester. Pour l'usage réel, il faut l'offre Pro : un projet gratuit est mis
 en pause après une semaine sans activité et n'a pas de sauvegarde automatique. En attendant, exportez régulièrement (Paramètres → Exporter).
+
+### 1 bis. Relance automatique par e-mail (facultatif)
+
+À faire seulement si vous voulez les relances automatiques. Sinon, les relances manuelles suffisent.
+
+1. Créer un compte [Resend](https://resend.com), y **vérifier le domaine** d'envoi (par exemple `ginier-co.ch`, enregistrements DNS chez Infomaniak) et créer une clé API.
+2. Déployer la fonction (Supabase CLI) :
+
+   ```bash
+   supabase functions deploy reminders --no-verify-jwt
+   supabase secrets set RESEND_API_KEY=re_… REMINDER_FROM="Ginier & Co <devis@ginier-co.ch>" CRON_SECRET=<longue-chaine-aleatoire>
+   ```
+
+   `--no-verify-jwt` est voulu : la fonction est protégée par le secret `CRON_SECRET` (en-tête `x-cron-secret`).
+3. Tester sans rien envoyer :
+
+   ```bash
+   curl -X POST "https://<ref>.supabase.co/functions/v1/reminders?dry=1" -H "x-cron-secret: <CRON_SECRET>"
+   ```
+
+4. Programmer l'appel quotidien : remplir puis lancer `supabase/cron_reminders.sql` dans le SQL Editor.
+5. Dans l'app : Paramètres → « Activer la relance automatique ». Ensuite, dans chaque devis envoyé, cochez « Relance automatique par e-mail ».
+
+Les e-mails reprennent le « Message de relance » des Paramètres. Ils partent sans le PDF en pièce jointe, et la réponse du client arrive sur l'e-mail de l'entreprise (Paramètres).
 
 ### 2. Vercel
 
