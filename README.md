@@ -5,7 +5,7 @@ Web app installable (PWA) pour créer, envoyer et suivre les devis de **Ginier &
 
 Le plan de développement complet, par phases, est dans [`PLAN.md`](PLAN.md).
 
-## État actuel (phases 0 à 2)
+## État actuel (phases 0 à 3)
 
 - **Connexion** par e-mail et mot de passe (inscription désactivée côté Supabase), session persistante. Accès réservé aux membres (`members` : rôle `owner` ou `staff`).
 - **Données dans Supabase** (Postgres) : clients, devis, lignes et historique, synchronisés entre l'iPhone et l'ordinateur. L'app recharge les données quand on y revient.
@@ -18,7 +18,13 @@ Le plan de développement complet, par phases, est dans [`PLAN.md`](PLAN.md).
 - **Tableau de bord** (accueil) : devis en attente (nombre et CHF), taux d'acceptation sur 30 et 90 jours (acceptés / envoyés), chiffre accepté du mois, liste « À relancer » avec un bouton qui ouvre directement la relance préparée. Badge sur l'onglet Accueil.
 - **Relances** : message préparé et modifiable, par WhatsApp, e-mail ou partage du PDF, enregistré dans l'historique. Nombre de relances visible partout. Option « Ne plus relancer » par devis.
 - **Relance automatique par e-mail** (désactivée par défaut) : chaque matin, une Edge Function envoie la relance aux devis cochés « Relance automatique », après N jours sans réponse, 2 fois au maximum. Jamais sans e-mail du client ni après la date de validité, et jamais par WhatsApp.
-- **Paramètres** (modifiables par le patron seulement) : entreprise, logo, TVA, délais, catalogue, messages, conditions. Export et import JSON (l'import accepte aussi les fichiers de l'ancienne version).
+- **Factures** (phase 3) : depuis un devis accepté (« Créer la facture », ou une autre facture pour un acompte ou un complément) ou à partir de rien. Brouillon modifiable, puis **émission** : numéro `F-AAAA-NNNN` attribué par la base, sans trou, et contenu figé (client, lignes, entreprise, coordonnées bancaires).
+- **Bulletin QR suisse** en bas de la page 1 du PDF (norme SIX, 210 × 105 mm, texte en Helvetica), avec référence calculée à partir du numéro : **QRR** si le compte est un QR-IBAN, **référence RF** (ISO 11649) avec un IBAN ordinaire.
+- **Factures immuables** : une facture émise ne se modifie plus et ne se supprime jamais (règle dans la base, trigger). Pour corriger : « Annuler par un avoir » (`A-AAAA-NNNN`, la facture passe en « Annulée »), puis « Créer une facture corrigée ». Seuls les brouillons se suppriment.
+- **Paiement** : « Marquer payée » avec la date, ou annuler le paiement. Statuts affichés : brouillon, à payer, en retard, payée, annulée, avoir.
+- **Envoi et rappel de paiement** : PDF par partage, WhatsApp ou e-mail avec message préparé, enregistré dans l'historique de la facture. Les rappels sont manuels.
+- **Liste des factures** (`#/factures`) : filtres (impayées, en retard, payées, brouillons, avoirs), recherche, total impayé, badge des retards sur l'onglet. **Export CSV** pour la comptabilité (séparateur `;`, UTF-8, avoirs en négatif). Carte « Factures impayées » à l'accueil, factures dans la fiche client et dans le devis.
+- **Paramètres** (modifiables par le patron seulement) : entreprise, logo, TVA, délais, catalogue, messages, conditions, **facturation** (IBAN ou QR-IBAN, titulaire et adresse du compte, délai de paiement, pied de facture, messages d'envoi et de rappel). Export et import JSON (l'import accepte aussi les fichiers de l'ancienne version).
 
 Sans Supabase configuré, `npm run dev` démarre en **mode démo** (données dans le navigateur, bandeau jaune).
 En production, l'app refuse de démarrer sans les variables Supabase.
@@ -112,7 +118,7 @@ src/
               numérotation, messages, téléphones wa.me, relances
   pages/      écrans : connexion, devis, éditeur, clients, fiche client, paramètres
   components/ composants d'interface
-  pdf/        document PDF du devis
+  pdf/        PDF du devis et de la facture, bulletin QR (qrBill.ts : SVG swissqrbill → formes react-pdf)
 scripts/icons.mjs   régénère les icônes PNG et le logo PDF à partir de public/icone.svg et logo.svg
 ```
 
@@ -153,6 +159,12 @@ Le script a besoin de Playwright et de Chromium. Un autre logo pour le PDF peut 
 4. **Authentication → Users → Add user** : créer le compte du patron (cocher « Auto Confirm User »).
 5. Dans **SQL Editor**, lancer `supabase/setup_owner.sql` après avoir remplacé l'e-mail et le nom.
 6. Vérifier : `npm run check:rls` (avec `.env.local` rempli).
+7. Dans l'app : **Paramètres → Facturation**, saisir l'IBAN (ou le QR-IBAN fourni par la banque), le titulaire
+   et l'adresse du compte. Sans eux, une facture ne peut pas être émise.
+
+**Mise à jour d'une base existante** (par exemple pour la phase 3) : lancer seulement la nouvelle migration
+(`supabase/migrations/20261221090000_invoices.sql`) dans SQL Editor, ou `supabase db push`. Relancer
+`install_all.sql` en entier fonctionne aussi : toutes les migrations sont relançables sans erreur et ne suppriment rien.
 
 L'offre gratuite suffit pour tester. Pour l'usage réel, il faut l'offre Pro : un projet gratuit est mis
 en pause après une semaine sans activité et n'a pas de sauvegarde automatique. En attendant, exportez régulièrement (Paramètres → Exporter).
@@ -194,6 +206,12 @@ Sur l'appareil où l'ancienne version a servi : Paramètres → Exporter (ancien
 une fois connecté : Paramètres → Importer un export. Les clients sont dédoublonnés (téléphone, puis e-mail) et la
 numérotation reprend après le plus grand numéro importé.
 
-### 4. iPhone
+### 4. Vérifier le bulletin QR
+
+Avant d'envoyer la première vraie facture : émettre une facture de test, ouvrir le PDF et scanner le bulletin
+avec l'app de la banque (paiement par QR-facture). L'IBAN, le titulaire, le montant et la référence doivent
+s'afficher correctement. Une facture de test émise ne peut plus être supprimée : l'annuler par un avoir.
+
+### 5. iPhone
 
 Safari → Partager → « Sur l'écran d'accueil ».
