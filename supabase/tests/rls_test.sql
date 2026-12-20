@@ -42,7 +42,7 @@ end $$;
 grant execute on all functions in schema tests to anon, authenticated;
 
 -- Jeu de données (en superutilisateur, RLS ignorée)
-truncate public.quote_events, public.quote_lines, public.quote_photos, public.quotes, public.clients,
+truncate public.invoice_events, public.invoices, public.quote_events, public.quote_lines, public.quote_photos, public.quotes, public.clients,
   public.members, public.counters restart identity cascade;
 delete from auth.users;
 insert into auth.users (id, email) values
@@ -189,4 +189,93 @@ select tests.ok((select no_reminder and auto_reminder from public.quotes where i
 select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"envoye"}');
 select tests.ok((select no_reminder and auto_reminder from public.quotes where id = '22222222-2222-2222-2222-222222222222'),
   'save_quote : options conservées si absentes du message');
+rollback;
+
+------------------------------------------------------------------ phase 3 : factures
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+
+select tests.ok(public.invoice_reference('21000000000313947143000901', 'CH44 3199 9123 0008 8901 2') = '210000000003139471430009017',
+  'référence QR (QRR) : chiffre de contrôle modulo 10 récursif');
+select tests.ok(public.invoice_reference('539007547034', 'CH93 0076 2011 6238 5295 7') = 'RF18539007547034',
+  'référence créancier (SCOR) ISO 11649 avec un IBAN ordinaire');
+select tests.ok(public.invoice_reference('F-2026-0001', '') is null, 'sans IBAN : pas de référence');
+
+insert into public.invoices (id, quote_id, client_id, snapshot, total)
+values ('33333333-3333-3333-3333-333333333333', '22222222-2222-2222-2222-222222222222',
+        '11111111-1111-1111-1111-111111111111', '{"totals":{"total":100}}', 100);
+select tests.ok(tests.fails($$insert into public.invoices (status, number) values ('issued', 'F-1999-0001')$$),
+  'impossible de créer une facture déjà émise');
+select tests.ok(tests.affected($$update public.invoices set total = 120, snapshot = '{"totals":{"total":120}}'
+  where id = '33333333-3333-3333-3333-333333333333'$$) = 1, 'brouillon modifiable');
+select tests.ok(tests.fails($$update public.invoices set status = 'issued', number = 'F-1999-0002'
+  where id = '33333333-3333-3333-3333-333333333333'$$), 'émission directe refusée (passer par issue_invoice)');
+
+select public.issue_invoice('33333333-3333-3333-3333-333333333333',
+  '{"totals":{"total":150.05},"bank":{"iban":"CH93 0076 2011 6238 5295 7"}}', null, current_date + 30);
+select tests.ok((select number like 'F-____-0001' and status = 'issued' and total = 150.05 and qr_reference like 'RF%'
+                   and issue_date is not null from public.invoices where id = '33333333-3333-3333-3333-333333333333'),
+  'émission : numéro F-AAAA-0001, total figé, référence SCOR');
+select tests.ok(exists (select 1 from public.quote_events where quote_id = '22222222-2222-2222-2222-222222222222' and type = 'invoiced'),
+  'émission : événement « facturé » sur le devis');
+select tests.ok(tests.fails($$select public.issue_invoice('33333333-3333-3333-3333-333333333333', '{}', null, null)$$),
+  'une facture ne s''émet qu''une fois');
+select tests.ok(tests.fails($$update public.invoices set total = 1 where id = '33333333-3333-3333-3333-333333333333'$$),
+  'facture émise : montant non modifiable');
+select tests.ok(tests.fails($$update public.invoices set snapshot = '{}' where id = '33333333-3333-3333-3333-333333333333'$$),
+  'facture émise : snapshot non modifiable');
+select tests.ok(tests.fails($$update public.invoices set status = 'cancelled' where id = '33333333-3333-3333-3333-333333333333'$$),
+  'annulation directe refusée (passer par un avoir)');
+select tests.ok(tests.fails($$delete from public.invoices where id = '33333333-3333-3333-3333-333333333333'$$)
+                or tests.affected($$delete from public.invoices where id = '33333333-3333-3333-3333-333333333333'$$) = 0,
+  'facture émise : suppression refusée');
+
+select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', current_date);
+select tests.ok((select status = 'paid' and paid_at = current_date from public.invoices where id = '33333333-3333-3333-3333-333333333333'),
+  'marquée payée avec la date');
+select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', null);
+select tests.ok((select status = 'issued' and paid_at is null from public.invoices where id = '33333333-3333-3333-3333-333333333333'),
+  'retour à « non payée »');
+
+-- facture avec QR-IBAN : référence QR
+insert into public.invoices (id, client_id, snapshot) values ('44444444-4444-4444-4444-444444444444', '11111111-1111-1111-1111-111111111111', '{}');
+select public.issue_invoice('44444444-4444-4444-4444-444444444444',
+  '{"totals":{"total":10},"bank":{"iban":"CH44 3199 9123 0008 8901 2"}}', null, null);
+select tests.ok((select number like 'F-____-0002' and qr_reference ~ '^\d{27}$' from public.invoices where id = '44444444-4444-4444-4444-444444444444'),
+  'numérotation sans trou (0002) et référence QR avec un QR-IBAN');
+
+-- avoir
+insert into public.invoices (id, kind, credit_note_for, client_id, snapshot)
+values ('55555555-5555-5555-5555-555555555555', 'credit_note', '33333333-3333-3333-3333-333333333333', '11111111-1111-1111-1111-111111111111', '{}');
+select public.issue_invoice('55555555-5555-5555-5555-555555555555', '{"totals":{"total":150.05}}', null, null);
+select tests.ok((select number like 'A-____-0001' and qr_reference is null from public.invoices where id = '55555555-5555-5555-5555-555555555555'),
+  'avoir : numéro A-AAAA-0001, sans référence de paiement');
+select tests.ok((select status = 'cancelled' from public.invoices where id = '33333333-3333-3333-3333-333333333333'),
+  'avoir émis : la facture d''origine est annulée');
+select tests.ok(tests.fails($$select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', current_date)$$),
+  'facture annulée : plus de changement de statut');
+select tests.ok(tests.fails($$select public.set_invoice_paid('55555555-5555-5555-5555-555555555555', current_date)$$),
+  'un avoir ne se « paie » pas');
+select tests.ok(tests.fails($$insert into public.invoices (kind) values ('credit_note')$$),
+  'un avoir porte forcément sur une facture');
+
+-- brouillon supprimable, événements immuables
+insert into public.invoices (id, snapshot) values ('66666666-6666-6666-6666-666666666666', '{}');
+select tests.ok(tests.affected($$delete from public.invoices where id = '66666666-6666-6666-6666-666666666666'$$) = 1,
+  'brouillon de facture supprimable');
+select tests.ok(tests.affected($$update public.invoice_events set message = 'x'$$) = 0
+                and tests.affected($$delete from public.invoice_events$$) = 0,
+  'historique des factures : ni modification ni suppression');
+
+-- inconnu connecté et visiteur
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select tests.ok(tests.visible('select * from public.invoices') = 0, 'non-membre : aucune facture visible');
+select tests.ok(tests.fails($$insert into public.invoices (snapshot) values ('{}')$$), 'non-membre : création refusée');
+select tests.ok(tests.fails($$select public.issue_invoice('44444444-4444-4444-4444-444444444444', '{}', null, null)$$),
+  'non-membre : émission refusée');
+reset role;
+set local role anon;
+select tests.ok(tests.visible('select * from public.invoices') = -1 and tests.visible('select * from public.invoice_events') = -1,
+  'visiteur (anon) : factures inaccessibles');
 rollback;
