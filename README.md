@@ -101,6 +101,7 @@ supabase/
   functions/      Edge Functions (Deno) : reminders + règles partagées (_shared)
   config.jsonc    configuration de la stack locale (npm run db:start)
   seed.sql        comptes et données de test, base locale uniquement
+  install_all.sql toutes les migrations en un fichier (généré : npm run db:bundle)
   setup_owner.sql ajout du patron dans members (à lancer une fois)
   cron_reminders.sql tâche quotidienne de relance auto (facultatif)
   tests/          simulation Supabase + tests RLS pour PostgreSQL local
@@ -135,7 +136,8 @@ Un logo spécifique au PDF peut aussi être choisi dans Paramètres.
 1. Créer un projet en **région UE** (Francfort ou Zurich si proposé).
 2. Lancer les migrations de `supabase/migrations/`, dans l'ordre :
    - avec la CLI : `supabase link --project-ref <ref>` puis `supabase db push` ;
-   - ou en copiant chaque fichier dans **SQL Editor** → Run.
+   - ou en copiant **`supabase/install_all.sql`** (toutes les migrations en un fichier) dans **SQL Editor** → Run.
+     Ce fichier est généré par `npm run db:bundle` : le regénérer après chaque nouvelle migration.
 
    Elles peuvent être relancées sans erreur. Si une ancienne table `quotes(data jsonb)` existe, elle est
    **renommée** `quotes_legacy` (rien n'est supprimé).

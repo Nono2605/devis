@@ -16,7 +16,8 @@
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
     "db:status": "supabase status",
-    "db:env": "node scripts/dev-env.mjs"
+    "db:env": "node scripts/dev-env.mjs",
+    "db:bundle": "node scripts/bundle-migrations.mjs"
   },
   "dependencies": {
     "@fontsource/archivo": "^5.3.1",

@@ -1,0 +1,455 @@
+-- FICHIER GÉNÉRÉ par « npm run db:bundle » : ne pas modifier à la main.
+-- Toutes les migrations, dans l'ordre. À coller en une fois dans Supabase → SQL Editor → Run.
+-- Peut être relancé sans erreur.
+
+-- ===== 20261220090000_schema.sql =====
+-- Phase 1 : schéma structuré (clients, devis, lignes, événements, photos, paramètres, compteurs).
+-- Relançable sans erreur. Aucune donnée n'est supprimée.
+
+create extension if not exists pgcrypto;
+
+-- Ancienne version : une table quotes(data jsonb). Si elle existe, on la renomme
+-- (sans rien supprimer) pour laisser la place au nouveau schéma.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'quotes' and column_name = 'data'
+  ) and not exists (
+    select 1 from information_schema.tables where table_schema = 'public' and table_name = 'quotes_legacy'
+  ) then
+    alter table public.quotes rename to quotes_legacy;
+  end if;
+end $$;
+
+create table if not exists public.members (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  role text not null default 'staff' check (role in ('owner', 'staff')),
+  name text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.settings (
+  id int primary key default 1 check (id = 1),
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+insert into public.settings (id) values (1) on conflict (id) do nothing;
+
+create table if not exists public.counters (
+  key text primary key,
+  year int not null,
+  value int not null default 0
+);
+
+create table if not exists public.clients (
+  id uuid primary key default gen_random_uuid(),
+  name text not null default '',
+  phone text not null default '',
+  -- chiffres seuls, pour retrouver « 079 123 45 67 » en tapant « 0791234 »
+  phone_digits text generated always as (regexp_replace(phone, '\D', '', 'g')) stored,
+  email text not null default '',
+  address text not null default '',
+  notes text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid default auth.uid() references auth.users (id) on delete set null
+);
+
+create table if not exists public.quotes (
+  id uuid primary key default gen_random_uuid(),
+  number text not null unique,
+  client_id uuid references public.clients (id) on delete restrict,
+  status text not null default 'brouillon'
+    check (status in ('brouillon', 'envoye', 'relance', 'accepte', 'refuse', 'annule')),
+  origin_address text not null default '',
+  origin_floor text not null default '',
+  origin_elevator boolean not null default false,
+  dest_address text not null default '',
+  dest_floor text not null default '',
+  dest_elevator boolean not null default false,
+  move_date date,
+  volume text not null default '',
+  notes text not null default '',
+  discount numeric(10, 2) not null default 0,
+  vat_rate numeric(4, 2),
+  total_ht numeric(10, 2) not null default 0,
+  total_vat numeric(10, 2) not null default 0,
+  total numeric(10, 2) not null default 0,
+  valid_until date,
+  sent_at timestamptz,
+  accepted_at timestamptz,
+  refused_at timestamptz,
+  cancelled_at timestamptz,
+  public_token text unique,
+  source text not null default 'manual' check (source in ('manual', 'site', 'whatsapp')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid default auth.uid() references auth.users (id) on delete set null
+);
+
+create table if not exists public.quote_lines (
+  id uuid primary key default gen_random_uuid(),
+  quote_id uuid not null references public.quotes (id) on delete cascade,
+  position int not null default 0,
+  description text not null default '',
+  quantity numeric(10, 2) not null default 0,
+  unit text not null default '',
+  unit_price numeric(10, 2) not null default 0
+);
+
+create table if not exists public.quote_events (
+  id bigserial primary key,
+  quote_id uuid not null references public.quotes (id) on delete cascade,
+  type text not null check (type in (
+    'created', 'edited', 'sent', 'reminder', 'accepted', 'refused',
+    'cancelled', 'reopened', 'invoiced', 'note'
+  )),
+  channel text check (channel in ('whatsapp', 'email', 'share', 'phone')),
+  message text,
+  meta jsonb,
+  created_at timestamptz not null default now(),
+  created_by uuid default auth.uid() references auth.users (id) on delete set null
+);
+
+create table if not exists public.quote_photos (
+  id uuid primary key default gen_random_uuid(),
+  quote_id uuid not null references public.quotes (id) on delete cascade,
+  storage_path text not null,
+  caption text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists quotes_status_idx on public.quotes (status);
+create index if not exists quotes_client_id_idx on public.quotes (client_id);
+create index if not exists quotes_updated_at_idx on public.quotes (updated_at desc);
+create index if not exists clients_name_idx on public.clients (lower(name));
+create index if not exists clients_phone_idx on public.clients (phone);
+create index if not exists clients_phone_digits_idx on public.clients (phone_digits);
+create index if not exists quote_lines_quote_idx on public.quote_lines (quote_id, position);
+create index if not exists quote_events_quote_idx on public.quote_events (quote_id, created_at);
+create index if not exists quote_photos_quote_idx on public.quote_photos (quote_id);
+
+-- updated_at automatique
+create or replace function public.touch_updated_at() returns trigger
+language plpgsql as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+
+drop trigger if exists clients_touch on public.clients;
+create trigger clients_touch before update on public.clients
+  for each row execute function public.touch_updated_at();
+drop trigger if exists quotes_touch on public.quotes;
+create trigger quotes_touch before update on public.quotes
+  for each row execute function public.touch_updated_at();
+drop trigger if exists settings_touch on public.settings;
+create trigger settings_touch before update on public.settings
+  for each row execute function public.touch_updated_at();
+
+-- ===== 20261220090100_rls.sql =====
+-- Phase 1 : sécurité. Seuls les membres (table members) lisent et écrivent.
+-- members et settings ne sont modifiables que par un owner. Relançable.
+
+create or replace function public.is_member() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.members where user_id = auth.uid())
+$$;
+
+create or replace function public.is_owner() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.members where user_id = auth.uid() and role = 'owner')
+$$;
+
+alter table public.members enable row level security;
+alter table public.settings enable row level security;
+alter table public.counters enable row level security;
+alter table public.clients enable row level security;
+alter table public.quotes enable row level security;
+alter table public.quote_lines enable row level security;
+alter table public.quote_events enable row level security;
+alter table public.quote_photos enable row level security;
+
+-- members
+drop policy if exists members_select on public.members;
+create policy members_select on public.members for select to authenticated using (public.is_member());
+drop policy if exists members_owner_insert on public.members;
+create policy members_owner_insert on public.members for insert to authenticated with check (public.is_owner());
+drop policy if exists members_owner_update on public.members;
+create policy members_owner_update on public.members for update to authenticated
+  using (public.is_owner()) with check (public.is_owner());
+drop policy if exists members_owner_delete on public.members;
+create policy members_owner_delete on public.members for delete to authenticated using (public.is_owner());
+
+-- settings : lecture membres, écriture owner
+drop policy if exists settings_select on public.settings;
+create policy settings_select on public.settings for select to authenticated using (public.is_member());
+drop policy if exists settings_owner_update on public.settings;
+create policy settings_owner_update on public.settings for update to authenticated
+  using (public.is_owner()) with check (public.is_owner());
+drop policy if exists settings_owner_insert on public.settings;
+create policy settings_owner_insert on public.settings for insert to authenticated with check (public.is_owner());
+
+-- counters : lecture seule ; l'incrément passe par next_number()
+drop policy if exists counters_select on public.counters;
+create policy counters_select on public.counters for select to authenticated using (public.is_member());
+
+-- clients : membres (pas de suppression pour l'instant)
+drop policy if exists clients_select on public.clients;
+create policy clients_select on public.clients for select to authenticated using (public.is_member());
+drop policy if exists clients_insert on public.clients;
+create policy clients_insert on public.clients for insert to authenticated with check (public.is_member());
+drop policy if exists clients_update on public.clients;
+create policy clients_update on public.clients for update to authenticated
+  using (public.is_member()) with check (public.is_member());
+
+-- quotes : suppression seulement d'un brouillon jamais envoyé
+drop policy if exists quotes_select on public.quotes;
+create policy quotes_select on public.quotes for select to authenticated using (public.is_member());
+drop policy if exists quotes_insert on public.quotes;
+create policy quotes_insert on public.quotes for insert to authenticated with check (public.is_member());
+drop policy if exists quotes_update on public.quotes;
+create policy quotes_update on public.quotes for update to authenticated
+  using (public.is_member()) with check (public.is_member());
+drop policy if exists quotes_delete_draft on public.quotes;
+create policy quotes_delete_draft on public.quotes for delete to authenticated
+  using (public.is_member() and status = 'brouillon' and sent_at is null);
+
+-- quote_lines
+drop policy if exists quote_lines_all on public.quote_lines;
+create policy quote_lines_all on public.quote_lines for all to authenticated
+  using (public.is_member()) with check (public.is_member());
+
+-- quote_events : ajout et lecture seulement, jamais de modification ni de suppression
+drop policy if exists quote_events_select on public.quote_events;
+create policy quote_events_select on public.quote_events for select to authenticated using (public.is_member());
+drop policy if exists quote_events_insert on public.quote_events;
+create policy quote_events_insert on public.quote_events for insert to authenticated
+  with check (public.is_member() and created_by = auth.uid());
+
+-- quote_photos
+drop policy if exists quote_photos_all on public.quote_photos;
+create policy quote_photos_all on public.quote_photos for all to authenticated
+  using (public.is_member()) with check (public.is_member());
+
+-- Rien pour les visiteurs non connectés
+revoke all on all tables in schema public from anon;
+
+-- ===== 20261220090200_functions.sql =====
+-- Phase 1 : numérotation atomique, création et enregistrement des devis. Relançable.
+
+-- next_number('quote') → D-2027-001 ; next_number('invoice') → F-2027-0001.
+-- Repart à 1 chaque année (heure de Zurich). Atomique : la ligne du compteur est
+-- verrouillée par l'upsert jusqu'à la fin de la transaction, donc pas de doublon ;
+-- si la transaction échoue, l'incrément est annulé (pas de trou).
+create or replace function public.next_number(p_key text) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  y int := extract(year from (now() at time zone 'Europe/Zurich'))::int;
+  v int;
+  width int;
+  prefix text;
+begin
+  if not public.is_member() then
+    raise exception 'Accès refusé' using errcode = '42501';
+  end if;
+  case p_key
+    when 'quote' then prefix := 'D'; width := 3;
+    when 'invoice' then prefix := 'F'; width := 4;
+    else raise exception 'Compteur inconnu : %', p_key;
+  end case;
+
+  insert into public.counters as c (key, year, value) values (p_key, y, 1)
+  on conflict (key) do update
+    set value = case when c.year = excluded.year then c.value + 1 else 1 end,
+        year = excluded.year
+  returning value into v;
+
+  return format('%s-%s-%s', prefix, y, lpad(v::text, greatest(width, length(v::text)), '0'));
+end $$;
+
+-- Recale un compteur sur le plus grand numéro existant de l'année (après un import).
+create or replace function public.sync_quote_counter() returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  y int := extract(year from (now() at time zone 'Europe/Zurich'))::int;
+  m int;
+begin
+  if not public.is_member() then
+    raise exception 'Accès refusé' using errcode = '42501';
+  end if;
+  select coalesce(max(substring(number from '^D-\d{4}-(\d+)$')::int), 0) into m
+  from public.quotes where number like format('D-%s-%%', y);
+  insert into public.counters as c (key, year, value) values ('quote', y, m)
+  on conflict (key) do update
+    set value = greatest(case when c.year = excluded.year then c.value else 0 end, excluded.value),
+        year = excluded.year;
+end $$;
+
+-- Crée un devis numéroté + l'événement « created », en une transaction.
+-- security invoker : la RLS s'applique.
+create or replace function public.create_quote(p jsonb default '{}'::jsonb) returns public.quotes
+language plpgsql security invoker set search_path = public as $$
+declare
+  q public.quotes;
+begin
+  insert into public.quotes (number, client_id, vat_rate, valid_until, source)
+  values (
+    public.next_number('quote'),
+    nullif(p->>'client_id', '')::uuid,
+    nullif(p->>'vat_rate', '')::numeric,
+    nullif(p->>'valid_until', '')::date,
+    coalesce(nullif(p->>'source', ''), 'manual')
+  )
+  returning * into q;
+  insert into public.quote_events (quote_id, type) values (q.id, 'created');
+  return q;
+end $$;
+
+-- Enregistre un devis et ses lignes en une transaction (lignes absentes supprimées).
+create or replace function public.save_quote(p jsonb) returns public.quotes
+language plpgsql security invoker set search_path = public as $$
+declare
+  q public.quotes;
+  lines jsonb := coalesce(p->'lines', '[]'::jsonb);
+begin
+  update public.quotes set
+    client_id = nullif(p->>'client_id', '')::uuid,
+    status = p->>'status',
+    origin_address = coalesce(p->>'origin_address', ''),
+    origin_floor = coalesce(p->>'origin_floor', ''),
+    origin_elevator = coalesce((p->>'origin_elevator')::boolean, false),
+    dest_address = coalesce(p->>'dest_address', ''),
+    dest_floor = coalesce(p->>'dest_floor', ''),
+    dest_elevator = coalesce((p->>'dest_elevator')::boolean, false),
+    move_date = nullif(p->>'move_date', '')::date,
+    volume = coalesce(p->>'volume', ''),
+    notes = coalesce(p->>'notes', ''),
+    discount = coalesce((p->>'discount')::numeric, 0),
+    vat_rate = nullif(p->>'vat_rate', '')::numeric,
+    total_ht = coalesce((p->>'total_ht')::numeric, 0),
+    total_vat = coalesce((p->>'total_vat')::numeric, 0),
+    total = coalesce((p->>'total')::numeric, 0),
+    valid_until = nullif(p->>'valid_until', '')::date,
+    sent_at = nullif(p->>'sent_at', '')::timestamptz,
+    accepted_at = nullif(p->>'accepted_at', '')::timestamptz,
+    refused_at = nullif(p->>'refused_at', '')::timestamptz,
+    cancelled_at = nullif(p->>'cancelled_at', '')::timestamptz
+  where id = (p->>'id')::uuid
+  returning * into q;
+
+  if not found then
+    raise exception 'Devis introuvable' using errcode = 'P0002';
+  end if;
+
+  delete from public.quote_lines ql
+  where ql.quote_id = q.id
+    and ql.id not in (select (l->>'id')::uuid from jsonb_array_elements(lines) l where l ? 'id');
+
+  insert into public.quote_lines (id, quote_id, position, description, quantity, unit, unit_price)
+  select
+    coalesce(nullif(l->>'id', '')::uuid, gen_random_uuid()),
+    q.id,
+    (ord - 1)::int,
+    coalesce(l->>'description', ''),
+    coalesce((l->>'quantity')::numeric, 0),
+    coalesce(l->>'unit', ''),
+    coalesce((l->>'unit_price')::numeric, 0)
+  from jsonb_array_elements(lines) with ordinality as t(l, ord)
+  on conflict (id) do update set
+    position = excluded.position,
+    description = excluded.description,
+    quantity = excluded.quantity,
+    unit = excluded.unit,
+    unit_price = excluded.unit_price
+  where public.quote_lines.quote_id = q.id;
+
+  return q;
+end $$;
+
+revoke execute on function public.next_number(text) from public, anon;
+revoke execute on function public.sync_quote_counter() from public, anon;
+revoke execute on function public.create_quote(jsonb) from public, anon;
+revoke execute on function public.save_quote(jsonb) from public, anon;
+grant execute on function public.next_number(text) to authenticated;
+grant execute on function public.sync_quote_counter() to authenticated;
+grant execute on function public.create_quote(jsonb) to authenticated;
+grant execute on function public.save_quote(jsonb) to authenticated;
+
+-- ===== 20261220120000_reminders.sql =====
+-- Phase 2 : options de relance par devis. Ajout de colonnes seulement (rien n'est modifié ni supprimé).
+-- Relançable.
+
+alter table public.quotes add column if not exists no_reminder boolean not null default false;
+alter table public.quotes add column if not exists auto_reminder boolean not null default false;
+
+-- Devis à examiner par la relance automatique
+create index if not exists quotes_auto_reminder_idx on public.quotes (status)
+  where auto_reminder and not no_reminder;
+
+-- save_quote : prend en compte les deux nouvelles options (le reste est inchangé)
+create or replace function public.save_quote(p jsonb) returns public.quotes
+language plpgsql security invoker set search_path = public as $$
+declare
+  q public.quotes;
+  lines jsonb := coalesce(p->'lines', '[]'::jsonb);
+begin
+  update public.quotes set
+    client_id = nullif(p->>'client_id', '')::uuid,
+    status = p->>'status',
+    origin_address = coalesce(p->>'origin_address', ''),
+    origin_floor = coalesce(p->>'origin_floor', ''),
+    origin_elevator = coalesce((p->>'origin_elevator')::boolean, false),
+    dest_address = coalesce(p->>'dest_address', ''),
+    dest_floor = coalesce(p->>'dest_floor', ''),
+    dest_elevator = coalesce((p->>'dest_elevator')::boolean, false),
+    move_date = nullif(p->>'move_date', '')::date,
+    volume = coalesce(p->>'volume', ''),
+    notes = coalesce(p->>'notes', ''),
+    discount = coalesce((p->>'discount')::numeric, 0),
+    vat_rate = nullif(p->>'vat_rate', '')::numeric,
+    total_ht = coalesce((p->>'total_ht')::numeric, 0),
+    total_vat = coalesce((p->>'total_vat')::numeric, 0),
+    total = coalesce((p->>'total')::numeric, 0),
+    valid_until = nullif(p->>'valid_until', '')::date,
+    sent_at = nullif(p->>'sent_at', '')::timestamptz,
+    accepted_at = nullif(p->>'accepted_at', '')::timestamptz,
+    refused_at = nullif(p->>'refused_at', '')::timestamptz,
+    cancelled_at = nullif(p->>'cancelled_at', '')::timestamptz,
+    no_reminder = coalesce((p->>'no_reminder')::boolean, no_reminder),
+    auto_reminder = coalesce((p->>'auto_reminder')::boolean, auto_reminder)
+  where id = (p->>'id')::uuid
+  returning * into q;
+
+  if not found then
+    raise exception 'Devis introuvable' using errcode = 'P0002';
+  end if;
+
+  delete from public.quote_lines ql
+  where ql.quote_id = q.id
+    and ql.id not in (select (l->>'id')::uuid from jsonb_array_elements(lines) l where l ? 'id');
+
+  insert into public.quote_lines (id, quote_id, position, description, quantity, unit, unit_price)
+  select
+    coalesce(nullif(l->>'id', '')::uuid, gen_random_uuid()),
+    q.id,
+    (ord - 1)::int,
+    coalesce(l->>'description', ''),
+    coalesce((l->>'quantity')::numeric, 0),
+    coalesce(l->>'unit', ''),
+    coalesce((l->>'unit_price')::numeric, 0)
+  from jsonb_array_elements(lines) with ordinality as t(l, ord)
+  on conflict (id) do update set
+    position = excluded.position,
+    description = excluded.description,
+    quantity = excluded.quantity,
+    unit = excluded.unit,
+    unit_price = excluded.unit_price
+  where public.quote_lines.quote_id = q.id;
+
+  return q;
+end $$;
+
+revoke execute on function public.save_quote(jsonb) from public, anon;
+grant execute on function public.save_quote(jsonb) to authenticated;
