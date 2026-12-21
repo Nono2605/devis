@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSession } from '../App'
 import { BackLink, Header } from '../components/Header'
 import { Icon } from '../components/Icons'
@@ -10,7 +10,7 @@ import { formatDateTime } from '../lib/format'
 import { whatsappUrl } from '../lib/phone'
 import { REQUEST_STATUS, requestSections, requestSource } from '../lib/requests'
 import { navigate } from '../router'
-import type { QuoteRequest, RequestStatus } from '../types'
+import type { Quote, QuoteRequest, RequestStatus } from '../types'
 
 /** Les détails de la demande, section par section (aussi affichés pendant la saisie du devis). */
 export function RequestFields({ request }: { request: QuoteRequest }) {
@@ -41,6 +41,23 @@ export default function RequestDetail({ id }: { id: string }) {
   const { data: request, loading, error, reload } = useRequest(id)
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
+  // devis lié à la demande : brouillon à reprendre ou devis à voir
+  const [linked, setLinked] = useState<Quote | null>(null)
+  const quoteId = request?.quoteId ?? null
+  useEffect(() => {
+    let active = true
+    if (!quoteId) {
+      setLinked(null)
+      return
+    }
+    data
+      .getQuote(quoteId)
+      .then((q) => active && setLinked(q))
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [quoteId])
 
   async function setStatus(status: RequestStatus) {
     setBusy(true)
@@ -100,12 +117,19 @@ export default function RequestDetail({ id }: { id: string }) {
 
         {problem && <ErrorBox message={problem} />}
 
-        {request.status === 'devis' && request.quoteId ? (
+        {request.quoteId && linked?.status === 'brouillon' ? (
+          <a
+            href={`#/devis/nouveau?demande=${encodeURIComponent(request.id)}`}
+            className="flex min-h-12 items-center gap-3 rounded-2xl bg-terre/10 px-4 py-3 font-semibold text-terre ring-1 ring-terre/25"
+          >
+            <Icon name="quote" size={20} /> <span className="flex-1">Reprendre le brouillon {linked.number}</span> <Icon name="chevron" size={18} />
+          </a>
+        ) : request.quoteId && linked ? (
           <a
             href={`#/devis/${encodeURIComponent(request.quoteId)}`}
             className="flex min-h-12 items-center gap-3 rounded-2xl bg-vert/10 px-4 py-3 font-semibold text-vert ring-1 ring-vert/20"
           >
-            <Icon name="quote" size={20} /> <span className="flex-1">Voir le devis créé</span> <Icon name="chevron" size={18} />
+            <Icon name="quote" size={20} /> <span className="flex-1">Voir le devis {linked.number}</span> <Icon name="chevron" size={18} />
           </a>
         ) : (
           <Button className="w-full" disabled={busy} onClick={() => navigate(`/devis/nouveau?demande=${encodeURIComponent(request.id)}`)}>

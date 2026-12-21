@@ -46,6 +46,8 @@ interface Draft {
   step: number
   /** Demande du site à l'origine du devis */
   requestId?: string
+  /** Devis déjà enregistré dans la base (créé depuis une demande) : enregistré au fur et à mesure */
+  saved?: boolean
 }
 
 function readDraft(): Draft | null {
@@ -73,6 +75,64 @@ async function requestClient(r: QuoteRequest): Promise<Client> {
   return matchClient(candidates, r) ?? (await data.createClient({ name: r.name, phone: r.phone, email: r.email }))
 }
 
+/** Contenu saisi dans l'assistant, appliqué au devis enregistré */
+function withContent(target: Quote, q: Quote, clientId: string | null, fromRequest: boolean): Quote {
+  return {
+    ...target,
+    clientId,
+    origin: q.origin,
+    destination: q.destination,
+    moveDate: q.moveDate,
+    moveTime: q.moveTime,
+    volume: q.volume,
+    notes: q.notes,
+    lines: filledLines(q),
+    discount: q.discount,
+    vatRate: q.vatRate,
+    validUntil: q.validUntil,
+    source: fromRequest ? 'site' : target.source,
+  }
+}
+
+/**
+ * Devis depuis une demande : enregistré tout de suite en brouillon et lié à la demande
+ * (supprimé seulement par « Abandonner »). Rouvert ensuite depuis la demande pour continuer.
+ */
+// une seule création à la fois par demande (l'écran peut se charger plusieurs fois de suite)
+const pendingDrafts = new Map<string, Promise<Draft | 'opened'>>()
+
+function requestDraft(requestId: string, settings: Settings, local: Draft | null): Promise<Draft | 'opened'> {
+  const running = pendingDrafts.get(requestId)
+  if (running) return running
+  const p = loadRequestDraft(requestId, settings, local).finally(() => pendingDrafts.delete(requestId))
+  pendingDrafts.set(requestId, p)
+  return p
+}
+
+async function loadRequestDraft(requestId: string, settings: Settings, local: Draft | null): Promise<Draft | 'opened'> {
+  const request = await data.getRequest(requestId)
+  if (!request) throw new Error('Demande introuvable')
+  if (request.quoteId) {
+    const existing = await data.getQuote(request.quoteId)
+    if (existing && existing.status !== 'brouillon') {
+      navigate(`/devis/${existing.id}`)
+      return 'opened'
+    }
+    if (existing) {
+      const client = existing.clientId ? await data.getClient(existing.clientId) : null
+      const step = local?.requestId === requestId && local.quote.id === existing.id ? local.step : 1
+      return { quote: existing, client, step, requestId, saved: true }
+    }
+  }
+  const client = await requestClient(request)
+  const filled = prefillQuote(newQuote(settings), request, settings.cartons)
+  const created = await data.createQuote({ clientId: client.id })
+  const quote = withContent(created, filled, client.id, true)
+  await data.saveQuote(quote)
+  await data.setRequestStatus(requestId, 'devis', created.id)
+  return { quote, client, step: 1, requestId, saved: true }
+}
+
 /** Nouveau devis : commence par une ligne « Main d’œuvre » (en heures) */
 function newQuote(settings: Settings): Quote {
   return { ...blankQuote(uid(), '', settings), lines: [labourLine(settings.catalog)] }
@@ -90,24 +150,14 @@ export default function NewQuote({ clientId, requestId = null }: { clientId: str
       try {
         const saved = readDraft()
         if (requestId) {
-          // devis depuis une demande du site : reprise si c'est la même demande, sinon pré-rempli
-          if (saved?.requestId === requestId) {
-            if (active) setStart({ draft: saved, resumed: true })
-            return
-          }
-          const request = await data.getRequest(requestId)
-          if (!request) throw new Error('Demande introuvable')
-          if (request.status === 'devis' && request.quoteId) {
-            navigate(`/devis/${request.quoteId}`)
-            return
-          }
-          const client = await requestClient(request)
-          const quote = prefillQuote(newQuote(settings), request, settings.cartons)
-          if (active) setStart({ draft: { quote: { ...quote, clientId: client.id }, client, step: 1, requestId }, resumed: false })
+          // devis depuis une demande : enregistré d'office (ou repris s'il existe déjà en brouillon)
+          const draft = await requestDraft(requestId, settings, saved)
+          if (draft !== 'opened' && active) setStart({ draft, resumed: draft.quote.id === saved?.quote.id })
           return
         }
         // une saisie en cours est reprise, sauf si on part d'une autre fiche client
-        if (saved && (!clientId || saved.client?.id === clientId)) {
+        // (le brouillon d'une demande, déjà enregistré, se reprend depuis la demande)
+        if (saved && !saved.saved && (!clientId || saved.client?.id === clientId)) {
           if (active) setStart({ draft: saved, resumed: saved.step > 0 || !!saved.client })
           return
         }
@@ -153,14 +203,33 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState('')
   const requestId = initial.requestId
+  const stored = !!initial.saved
+  const saveTimer = useRef<number | undefined>(undefined)
   const [request, setRequest] = useState<QuoteRequest | null>(null)
   const clientTimer = useRef<number | undefined>(undefined)
   const top = useRef<HTMLDivElement>(null)
 
   // garde la saisie sur l'appareil (reprise si on quitte l'écran)
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ quote, client, step, requestId } satisfies Draft))
-  }, [quote, client, step, requestId])
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ quote, client, step, requestId, saved: stored } satisfies Draft))
+  }, [quote, client, step, requestId, stored])
+
+  // devis déjà dans la base (créé depuis une demande) : enregistré au fur et à mesure
+  const firstSave = useRef(true)
+  useEffect(() => {
+    if (!stored) return
+    if (firstSave.current) {
+      firstSave.current = false
+      return
+    }
+    window.clearTimeout(saveTimer.current)
+    saveTimer.current = window.setTimeout(() => {
+      data.saveQuote(withContent(quote, quote, client?.id ?? null, !!requestId)).catch((e: unknown) => {
+        setProblem(e instanceof Error ? e.message : 'Enregistrement du brouillon impossible')
+      })
+    }, 800)
+  }, [stored, quote, client, requestId])
+  useEffect(() => () => window.clearTimeout(saveTimer.current), [])
 
   useEffect(() => {
     if (!requestId) return
@@ -236,22 +305,9 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
     try {
       window.clearTimeout(clientTimer.current)
       if (client) await data.updateClient(client)
-      const created = await data.createQuote({ clientId: client?.id ?? null })
-      await data.saveQuote({
-        ...created,
-        clientId: client?.id ?? null,
-        origin: quote.origin,
-        destination: quote.destination,
-        moveDate: quote.moveDate,
-        moveTime: quote.moveTime,
-        volume: quote.volume,
-        notes: quote.notes,
-        lines: filledLines(quote),
-        discount: quote.discount,
-        vatRate: quote.vatRate,
-        validUntil: quote.validUntil,
-        source: requestId ? 'site' : created.source,
-      })
+      window.clearTimeout(saveTimer.current)
+      const created = stored ? quote : await data.createQuote({ clientId: client?.id ?? null })
+      await data.saveQuote(withContent(created, quote, client?.id ?? null, !!requestId))
       // la demande passe à « devis créé » ; un échec ici ne doit pas bloquer le devis, déjà créé
       if (requestId) await data.setRequestStatus(requestId, 'devis', created.id).catch(() => undefined)
       clearDraft()
@@ -262,10 +318,22 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
     }
   }
 
-  function abandon() {
-    if (!confirm('Abandonner ce devis ? La saisie sera perdue.')) return
+  async function abandon() {
+    if (stored) {
+      if (!confirm('Abandonner ce devis ? Le brouillon sera supprimé et la demande redeviendra « Nouvelle ».')) return
+      window.clearTimeout(saveTimer.current)
+      setBusy('Suppression…')
+      try {
+        await data.deleteQuote(quote.id)
+        if (requestId) await data.setRequestStatus(requestId, 'nouvelle', null).catch(() => undefined)
+      } catch (e) {
+        setProblem(e instanceof Error ? e.message : 'Suppression impossible')
+        setBusy('')
+        return
+      }
+    } else if (!confirm('Abandonner ce devis ? La saisie sera perdue.')) return
     clearDraft()
-    navigate(backTarget().replace(/^#/, '') || '/devis')
+    navigate(requestId ? `/demandes/${requestId}` : backTarget().replace(/^#/, '') || '/devis')
   }
 
   const current = STEPS[step] ?? STEPS[0]
@@ -285,7 +353,7 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
         subtitle={`Étape ${step + 1} sur ${STEPS.length} · ${current.label}`}
         left={back}
         right={
-          <button type="button" onClick={abandon} className="min-h-11 shrink-0 rounded-xl px-3 text-sm font-semibold text-creme/80 hover:bg-vert-2">
+          <button type="button" onClick={() => void abandon()} className="min-h-11 shrink-0 rounded-xl px-3 text-sm font-semibold text-creme/80 hover:bg-vert-2">
             Abandonner
           </button>
         }
@@ -322,6 +390,13 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
               <Icon name="close" size={18} />
             </button>
           </div>
+        )}
+
+        {stored && (
+          <p className="rounded-2xl bg-vert/5 px-3 py-2 text-sm text-encre/70 ring-1 ring-vert/15">
+            Brouillon {quote.number} enregistré au fur et à mesure et lié à la demande : vous pouvez le reprendre depuis la demande ou
+            la liste des devis. « Abandonner » le supprime.
+          </p>
         )}
 
         <h2 className="px-1 pt-1 font-titre text-2xl text-vert">{current.label}</h2>
