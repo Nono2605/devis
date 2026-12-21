@@ -364,3 +364,55 @@ reset role;
 set local role anon;
 select tests.ok(tests.visible('select * from public.work_entries') = -1, 'visiteur (anon) : heures inaccessibles');
 rollback;
+
+------------------------------------------------------------------ devis verrouillé par une facture payée
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte","volume":"20 m3",
+  "lines":[{"id":"66666666-6666-6666-6666-666666666666","description":"Déménageurs","quantity":2,"unit":"h","unit_price":100}]}');
+insert into public.invoices (id, quote_id, client_id, snapshot)
+values ('33333333-3333-3333-3333-33333333333a', '22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111', '{}');
+select public.issue_invoice('33333333-3333-3333-3333-33333333333a', '{"totals":{"total":200}}', null, null);
+select tests.ok(not tests.fails($$select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte","volume":"25 m3",
+  "lines":[{"id":"66666666-6666-6666-6666-666666666666","description":"Déménageurs","quantity":2,"unit":"h","unit_price":100}]}')$$),
+  'facture émise non payée : le devis reste modifiable');
+select public.set_invoice_paid('33333333-3333-3333-3333-33333333333a', current_date);
+select tests.ok(public.quote_lock('22222222-2222-2222-2222-222222222222') like 'F-%', 'facture payée : devis verrouillé');
+do $$ begin
+  perform public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte","volume":"31 m3"}');
+  raise exception 'pas de refus';
+exception when others then
+  if sqlerrm not like 'Devis verrouillé%' then raise exception 'mauvais refus : %', sqlerrm; end if;
+  raise notice 'ok — verrouillé : refus avec le bon message';
+end $$;
+select tests.ok(tests.fails($$select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte","volume":"30 m3",
+  "lines":[{"id":"66666666-6666-6666-6666-666666666666","description":"Déménageurs","quantity":2,"unit":"h","unit_price":100}]}')$$),
+  'verrouillé : modification du devis refusée');
+select tests.ok(tests.fails($$select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"envoye","volume":"25 m3",
+  "lines":[{"id":"66666666-6666-6666-6666-666666666666","description":"Déménageurs","quantity":2,"unit":"h","unit_price":100}]}')$$),
+  'verrouillé : rouvrir le devis refusé');
+select tests.ok(tests.fails($$select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte","volume":"25 m3",
+  "lines":[{"id":"66666666-6666-6666-6666-666666666666","description":"Déménageurs","quantity":3,"unit":"h","unit_price":100}]}')$$),
+  'verrouillé : modification d''une ligne refusée');
+select tests.ok(tests.fails($$update public.quote_lines set unit_price = 1 where id = '66666666-6666-6666-6666-666666666666'$$)
+            and tests.fails($$delete from public.quote_lines where id = '66666666-6666-6666-6666-666666666666'$$)
+            and tests.fails($$insert into public.quote_lines (quote_id, position, description) values ('22222222-2222-2222-2222-222222222222', 5, 'x')$$),
+  'verrouillé : lignes ni modifiées, ni supprimées, ni ajoutées en direct');
+select tests.ok(not tests.fails($$select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte","volume":"25 m3",
+  "lines":[{"id":"66666666-6666-6666-6666-666666666666","description":"Déménageurs","quantity":2,"unit":"h","unit_price":100}]}')$$),
+  'verrouillé : un enregistrement sans changement passe');
+select tests.ok(not tests.fails($$insert into public.quote_events (quote_id, type, message) values ('22222222-2222-2222-2222-222222222222', 'note', 'ok')$$),
+  'verrouillé : l''historique du devis reste alimenté');
+-- annulation par un avoir : déverrouillé
+insert into public.invoices (id, kind, credit_note_for, client_id, snapshot)
+values ('55555555-5555-5555-5555-55555555555a', 'credit_note', '33333333-3333-3333-3333-33333333333a', '11111111-1111-1111-1111-111111111111', '{}');
+select public.issue_invoice('55555555-5555-5555-5555-55555555555a', '{"totals":{"total":200}}', null, null);
+select tests.ok(public.quote_lock('22222222-2222-2222-2222-222222222222') is null
+            and not tests.fails($$select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte","volume":"30 m3",
+  "lines":[{"id":"66666666-6666-6666-6666-666666666666","description":"Déménageurs","quantity":3,"unit":"h","unit_price":100}]}')$$),
+  'facture annulée par un avoir : le devis se modifie à nouveau');
+reset role;
+set local role anon;
+select tests.ok(tests.fails($$select public.quote_lock('22222222-2222-2222-2222-222222222222')$$), 'visiteur (anon) : quote_lock inaccessible');
+rollback;
