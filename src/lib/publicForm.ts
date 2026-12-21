@@ -13,6 +13,13 @@ export type LinkInfo = { status: 'ok'; name: string; phone: string; email: strin
 
 export const FLOORS = ['Rez-de-chaussée', '1', '2', '3', '4', '5e et +']
 export const ELEVATORS = ['Aucun', 'Petit (2–4 personnes)', 'Grand (monte-charge)']
+/** Choix des menus déroulants (nombres) du formulaire client */
+const range = (from: number, to: number, step = 1) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => String(from + i * step))
+export const ROOMS = [...range(1, 8, 0.5).map((n) => n), '8 et plus']
+export const SURFACES = [...range(10, 200, 10), '250', '300', 'Plus de 300']
+export const FURNITURE_COUNTS = [...range(1, 20), '25', '30', '40', '50', 'Plus de 50']
+export const CARTON_COUNTS = [...range(1, 20), '25', '30', '40', '50', 'Plus de 50']
+
 export const PARKING = ['Devant l’entrée', 'À moins de 50 m', 'Plus de 50 m / accès difficile']
 export const SERVICES = ['Déménagement', 'Transport de marchandise', 'Débarras', 'Aménagement d’intérieur']
 export const FURNITURE_OPTIONS = ['Démontage au départ', 'Remontage à l’arrivée', 'Emballage par nos soins']

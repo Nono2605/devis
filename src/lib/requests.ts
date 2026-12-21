@@ -136,7 +136,10 @@ export function dateFromForm(v: string | undefined): string {
 export function volumeFromForm(data: Record<string, string>): string {
   const rooms = data.Nombre_pieces?.trim()
   const surface = data.Surface_m2?.trim()
-  return [rooms ? (/^\d+([.,]5)?$/.test(rooms) ? `${rooms} pièces` : rooms) : '', surface ? (/^\d+$/.test(surface) ? `${surface} m²` : surface) : '']
+  const roomsText = !rooms ? '' : /^\d+([.,]5)?$/.test(rooms) ? `${rooms} pièces` : /^\d+ et plus$/.test(rooms) ? rooms.replace(' et plus', ' pièces et plus') : rooms
+  // « 90 » ou « Plus de 300 » (menu du formulaire) → m² ; texte libre (site) tel quel
+  const surfaceText = !surface ? '' : /^(plus de )?\d+$/i.test(surface) ? `${surface.replace(/^Plus/, 'plus')} m²` : surface
+  return [roomsText, surfaceText]
     .filter(Boolean)
     .join(' · ')
 }

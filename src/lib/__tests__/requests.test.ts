@@ -100,6 +100,7 @@ describe('devis pré-rempli depuis une demande', () => {
     expect(dateFromForm('début mars')).toBe('')
     expect(volumeFromForm({ Nombre_pieces: '4.5', Surface_m2: '90' })).toBe('4.5 pièces · 90 m²')
     expect(volumeFromForm({ Surface_m2: 'environ 80' })).toBe('environ 80')
+    expect(volumeFromForm({ Nombre_pieces: '8 et plus', Surface_m2: 'Plus de 300' })).toBe('8 pièces et plus · plus de 300 m²')
   })
 
   it('adresses en champs séparés (formulaire envoyé) : NPA, ville, pays', () => {

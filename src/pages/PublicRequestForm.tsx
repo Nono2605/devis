@@ -3,14 +3,18 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Icon } from '../components/Icons'
 import { Button, Field, TextArea } from '../components/ui'
 import {
+  CARTON_COUNTS,
   CARTONS,
   ELEVATORS,
   FITTING_OPTIONS,
   FLOORS,
+  FURNITURE_COUNTS,
   FURNITURE_OPTIONS,
   linkInfo,
   PARKING,
+  ROOMS,
   SERVICES,
+  SURFACES,
   submitLinkForm,
   type LinkInfo,
 } from '../lib/publicForm'
@@ -166,7 +170,7 @@ function PlaceInputs({
 }
 
 /** Nombres de cartons S, M, L ; « ? » affiche les dimensions de la taille sous les champs */
-function CartonsFields({ input }: { input: (k: string) => { value: string; onChange: (e: { target: { value: string } }) => void } }) {
+function CartonsFields({ v, set }: { v: (k: string) => string; set: (k: string) => (value: string) => void }) {
   const [help, setHelp] = useState<string | null>(null)
   const shown = CARTONS.find((c) => c.key === help)
   return (
@@ -189,13 +193,17 @@ function CartonsFields({ input }: { input: (k: string) => { value: string; onCha
                 <span className="flex h-6 w-6 items-center justify-center rounded-full border border-current text-sm font-bold">?</span>
               </button>
             </div>
-            <input
+            <select
               id={c.key}
-              inputMode="numeric"
-              placeholder="0"
-              {...input(c.key)}
-              className="min-h-11 w-full rounded-xl border border-vert/20 bg-creme-2 px-3 text-[16px] outline-none focus:border-vert"
-            />
+              value={v(c.key)}
+              onChange={(e) => set(c.key)(e.target.value)}
+              className="min-h-11 w-full rounded-xl border border-vert/20 bg-creme-2 px-2 text-[16px] outline-none focus:border-vert"
+            >
+              <option value="">0</option>
+              {CARTON_COUNTS.map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
           </div>
         ))}
       </div>
@@ -425,10 +433,10 @@ function RequestForm({
         <Section title="Volume">
           <Choice label="Logement" options={['Appartement', 'Maison']} value={v('Type_logement')} onChange={set('Type_logement')} />
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Nombre de pièces" inputMode="decimal" {...input('Nombre_pieces')} />
-            <Field label="Surface (m²)" inputMode="numeric" {...input('Surface_m2')} />
+            <Select label="Nombre de pièces" options={ROOMS} value={v('Nombre_pieces')} onChange={set('Nombre_pieces')} />
+            <Select label="Surface (m²)" options={SURFACES} value={v('Surface_m2')} onChange={set('Surface_m2')} />
           </div>
-          <Field label="Nombre de meubles (environ)" inputMode="numeric" {...input('Nombre_meubles')} />
+          <Select label="Nombre de meubles (environ)" options={FURNITURE_COUNTS} value={v('Nombre_meubles')} onChange={set('Nombre_meubles')} />
           <TextArea label="Meubles et objets lourds ou fragiles" placeholder="ex. piano, armoire 3 portes, frigo américain…" {...input('Descriptif_meubles')} />
           <label className="flex min-h-11 items-center gap-3 rounded-xl px-2 hover:bg-creme">
             <input
@@ -439,7 +447,7 @@ function RequestForm({
             />
             <span className="font-medium">Besoin de cartons</span>
           </label>
-          {v('Besoin_cartons') === 'Oui' && <CartonsFields input={input} />}
+          {v('Besoin_cartons') === 'Oui' && <CartonsFields v={v} set={set} />}
         </Section>
       )}
 
