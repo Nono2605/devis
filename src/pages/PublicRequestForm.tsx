@@ -1,3 +1,4 @@
+import { COUNTRIES } from '../lib/address'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Icon } from '../components/Icons'
 import { Button, Field, TextArea } from '../components/ui'
@@ -126,6 +127,43 @@ function Select({ label, options, value, onChange }: { label: string; options: s
   )
 }
 
+const COUNTRY_NAMES = COUNTRIES.map(([, name]) => name)
+
+/** Rue et numéro, NPA, ville, pays (Suisse si rien n'est choisi) */
+function PlaceInputs({
+  side,
+  input,
+  v,
+  set,
+}: {
+  side: 'depart' | 'arrivee'
+  input: (k: string) => { value: string; onChange: (e: { target: { value: string } }) => void }
+  v: (k: string) => string
+  set: (k: string) => (value: string) => void
+}) {
+  return (
+    <>
+      <Field label="Rue et numéro" placeholder="ex. Rue du Rhône 12" autoComplete="address-line1" {...input(`Adresse_${side}`)} />
+      <div className="grid grid-cols-[7rem_1fr] gap-3">
+        <Field label="NPA" inputMode="numeric" placeholder="1204" autoComplete="postal-code" {...input(`NPA_${side}`)} />
+        <Field label="Ville" placeholder="Genève" autoComplete="address-level2" {...input(`Ville_${side}`)} />
+      </div>
+      <label className="block">
+        <span className="mb-1 block text-sm font-medium text-encre/70">Pays</span>
+        <select
+          value={v(`Pays_${side}`) || 'Suisse'}
+          onChange={(e) => set(`Pays_${side}`)(e.target.value === 'Suisse' ? '' : e.target.value)}
+          className="min-h-11 w-full rounded-xl border border-vert/20 bg-creme-2 px-3 text-[16px] outline-none focus:border-vert"
+        >
+          {COUNTRY_NAMES.map((o) => (
+            <option key={o}>{o}</option>
+          ))}
+        </select>
+      </label>
+    </>
+  )
+}
+
 function Checks({ label, options, value, onChange }: { label: string; options: string[]; value: string[]; onChange: (v: string[]) => void }) {
   return (
     <fieldset>
@@ -232,7 +270,8 @@ function RequestForm({
     setBusy(true)
     const fields: Record<string, string> = {}
     for (const [k, value] of Object.entries(f)) if (value.trim()) fields[k] = value.trim()
-    if (!moving) for (const k of ['Adresse_arrivee', 'Etage_arrivee', 'Ascenseur_arrivee']) delete fields[k]
+    if (!moving)
+      for (const k of ['Adresse_arrivee', 'NPA_arrivee', 'Ville_arrivee', 'Pays_arrivee', 'Etage_arrivee', 'Ascenseur_arrivee']) delete fields[k]
     if (furniture.length) fields.Meubles = furniture.join(', ')
     if (fitting.length) fields.Amenagement = fitting.join(', ')
     const problem = await submitLinkForm(token, fields)
@@ -312,7 +351,7 @@ function RequestForm({
 
       {current.key === 'depart' && (
         <Section title={moving ? 'Adresse de départ' : 'Adresse'}>
-          <Field label="Adresse" autoComplete="street-address" {...input('Adresse_depart')} />
+          <PlaceInputs side="depart" input={input} v={v} set={set} />
           <div className="grid grid-cols-2 gap-3">
             <Select label="Étage" options={FLOORS} value={v('Etage_depart')} onChange={set('Etage_depart')} />
             <Select label="Ascenseur" options={ELEVATORS} value={v('Ascenseur_depart')} onChange={set('Ascenseur_depart')} />
@@ -323,7 +362,7 @@ function RequestForm({
 
       {current.key === 'arrivee' && (
         <Section title="Adresse d’arrivée">
-          <Field label="Adresse" {...input('Adresse_arrivee')} />
+          <PlaceInputs side="arrivee" input={input} v={v} set={set} />
           <div className="grid grid-cols-2 gap-3">
             <Select label="Étage" options={FLOORS} value={v('Etage_arrivee')} onChange={set('Etage_arrivee')} />
             <Select label="Ascenseur" options={ELEVATORS} value={v('Ascenseur_arrivee')} onChange={set('Ascenseur_arrivee')} />

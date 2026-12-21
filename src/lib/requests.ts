@@ -2,6 +2,7 @@
  * Demandes du site : présentation lisible des champs du formulaire et pré-remplissage du devis.
  * Les noms de champs sont ceux de ginier-co.ch/devis.html ; un champ inconnu s'affiche quand même (« Autres »).
  */
+import { countryCode, shortPlace, type PostalAddress } from './address'
 import type { Client, Quote, QuoteRequest, RequestStatus } from '../types'
 
 export const REQUEST_STATUS: Record<RequestStatus, { label: string; tone: string }> = {
@@ -29,9 +30,15 @@ export const REQUEST_SECTIONS: RequestSection[] = [
     title: 'Adresses et accès',
     fields: [
       { key: 'Adresse_depart', label: 'Départ' },
+      { key: 'NPA_depart', label: 'NPA au départ' },
+      { key: 'Ville_depart', label: 'Ville au départ' },
+      { key: 'Pays_depart', label: 'Pays au départ' },
       { key: 'Etage_depart', label: 'Étage au départ' },
       { key: 'Ascenseur_depart', label: 'Ascenseur au départ' },
       { key: 'Adresse_arrivee', label: 'Arrivée' },
+      { key: 'NPA_arrivee', label: 'NPA à l’arrivée' },
+      { key: 'Ville_arrivee', label: 'Ville à l’arrivée' },
+      { key: 'Pays_arrivee', label: 'Pays à l’arrivée' },
       { key: 'Etage_arrivee', label: 'Étage à l’arrivée' },
       { key: 'Ascenseur_arrivee', label: 'Ascenseur à l’arrivée' },
       { key: 'Stationnement', label: 'Stationnement du camion' },
@@ -87,8 +94,8 @@ export function requestSections(r: QuoteRequest): ShownSection[] {
 
 /** Résumé d'une ligne pour la liste : prestation et trajet. */
 export function requestSummary(r: QuoteRequest): string {
-  const from = r.data.Adresse_depart?.trim()
-  const to = r.data.Adresse_arrivee?.trim()
+  const from = shortPlace(placeFromForm(r.data, 'depart'))
+  const to = shortPlace(placeFromForm(r.data, 'arrivee'))
   const route = from && to ? `${from} → ${to}` : from || to || ''
   return [r.data.Prestation?.trim(), route].filter(Boolean).join(' · ')
 }
@@ -133,6 +140,16 @@ export function volumeFromForm(data: Record<string, string>): string {
     .join(' · ')
 }
 
+/** Adresse d'un formulaire : champs séparés (formulaire envoyé) ou adresse seule (site). */
+export function placeFromForm(d: Record<string, string>, side: 'depart' | 'arrivee'): PostalAddress {
+  return {
+    address: d[`Adresse_${side}`]?.trim() ?? '',
+    zip: d[`NPA_${side}`]?.trim() ?? '',
+    city: d[`Ville_${side}`]?.trim() ?? '',
+    country: countryCode(d[`Pays_${side}`]),
+  }
+}
+
 /**
  * Remplit le devis à partir de la demande : adresses, étages, ascenseurs, date, volume.
  * Les détails (meubles, précisions…) ne vont PAS dans les remarques du devis, qui sont imprimées
@@ -143,9 +160,9 @@ export function prefillQuote(q: Quote, r: QuoteRequest): Quote {
   return {
     ...q,
     source: 'site',
-    origin: { address: d.Adresse_depart?.trim() ?? '', floor: floorFromForm(d.Etage_depart), elevator: elevatorFromForm(d.Ascenseur_depart) },
+    origin: { ...placeFromForm(d, 'depart'), floor: floorFromForm(d.Etage_depart), elevator: elevatorFromForm(d.Ascenseur_depart) },
     destination: {
-      address: d.Adresse_arrivee?.trim() ?? '',
+      ...placeFromForm(d, 'arrivee'),
       floor: floorFromForm(d.Etage_arrivee),
       elevator: elevatorFromForm(d.Ascenseur_arrivee),
     },

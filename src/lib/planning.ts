@@ -1,4 +1,5 @@
 /** Planning des déménagements et fichier calendrier (.ics). Logique pure, testée. */
+import { formatAddress, hasAddress } from './address'
 import type { Client, Quote, QuoteLine, QuoteSummary } from '../types'
 import { formatCHF } from './format'
 import { formatMinutes, toMinutes } from './hours'
@@ -144,9 +145,10 @@ export interface MoveEvent {
 }
 
 function place(label: string, p: Quote['origin']): string {
-  if (!p.address) return ''
+  const text = formatAddress(p)
+  if (!text) return ''
   const extra = [p.floor ? `étage ${p.floor}` : '', p.elevator ? 'ascenseur' : p.floor ? 'sans ascenseur' : ''].filter(Boolean).join(', ')
-  return `${label} : ${p.address}${extra ? ` (${extra})` : ''}`
+  return `${label} : ${text}${extra ? ` (${extra})` : ''}`
 }
 
 /** Texte de l'événement : client, contact, adresses, volume, montant, remarques */
@@ -181,9 +183,10 @@ export function teamMessage(
   const minutes = quoteDuration(q.lines)
   const end = endTime(start, minutes ?? DEFAULT_DURATION)
   const where = (label: string, p: Quote['origin']) => {
-    if (!p.address) return ''
+    const text = formatAddress(p)
+    if (!text) return ''
     const extra = [p.floor ? `étage ${p.floor}` : '', p.elevator ? 'ascenseur' : p.floor ? 'sans ascenseur' : ''].filter(Boolean).join(', ')
-    return `📍 ${label} : ${p.address}${extra ? ` (${extra})` : ''}\n${mapsUrl(p.address)}`
+    return `📍 ${label} : ${text}${extra ? ` (${extra})` : ''}\n${mapsUrl(text)}`
   }
   const first = employeeName.trim().split(/\s+/)[0] ?? ''
   return [
@@ -229,7 +232,7 @@ export function movesToIcs(events: MoveEvent[], now: Date = new Date()): string 
       `DTSTART;TZID=Europe/Zurich:${localStamp(q.moveDate, start)}`,
       `DTEND;TZID=Europe/Zurich:${localStamp(end.date, end.time)}`,
       `SUMMARY:${escapeText(eventTitle(q, ev.client))}`,
-      ...(q.origin.address ? [`LOCATION:${escapeText(q.origin.address)}`] : []),
+      ...(hasAddress(q.origin) ? [`LOCATION:${escapeText(formatAddress(q.origin))}`] : []),
       `DESCRIPTION:${escapeText(eventDescription(ev))}`,
       ...(ev.url ? [`URL:${ev.url}`] : []),
       'BEGIN:VALARM',
@@ -246,7 +249,7 @@ export function movesToIcs(events: MoveEvent[], now: Date = new Date()): string 
 
 /** Lien Google Maps / Plans pour une adresse */
 export function mapsUrl(address: string): string {
-  return `https://maps.apple.com/?q=${encodeURIComponent(address)}`
+  return `https://maps.apple.com/?q=${encodeURIComponent(address.replace(/\s*\n\s*/g, ', '))}`
 }
 
 export function dayLabel(isoDate: string): string {

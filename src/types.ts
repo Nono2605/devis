@@ -60,7 +60,12 @@ export interface Client {
   name: string
   phone: string
   email: string
+  /** Adresse de facturation : rue et numéro */
   address: string
+  zip: string
+  city: string
+  /** Code ISO, CH par défaut */
+  country: string
   notes: string
   createdAt: string
   updatedAt: string
@@ -100,7 +105,12 @@ export interface RequestLink {
 }
 
 export interface Place {
+  /** Rue et numéro */
   address: string
+  zip: string
+  city: string
+  /** Code ISO, CH par défaut */
+  country: string
   floor: string
   elevator: boolean
 }
@@ -255,7 +265,11 @@ export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
 /** Client tel qu'il figure sur la facture (copié à la création, figé à l'émission). */
 export interface InvoiceClient {
   name: string
+  /** Rue et numéro (texte libre complet sur les factures d'avant les adresses structurées) */
   address: string
+  zip: string
+  city: string
+  country: string
   phone: string
   email: string
 }

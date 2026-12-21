@@ -1,3 +1,4 @@
+import { formatAddress, hasAddress } from '../lib/address'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ClientPicker } from '../components/ClientPicker'
 import { BackLink, Header } from '../components/Header'
@@ -583,7 +584,7 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
                       </a>
                     )}
                   </div>
-                  {client.address ? <p className="text-encre/70">{client.address}</p> : null}
+                  {hasAddress(client) ? <p className="text-encre/70">{formatAddress(client)}</p> : null}
                   {!client.phone && !client.email && <p><Missing>ni téléphone ni e-mail</Missing></p>}
                 </div>
               ) : (
@@ -638,8 +639,8 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
                     key={k}
                     label={k === 'origin' ? 'Départ' : 'Arrivée'}
                     value={
-                      quote[k].address.trim() ? (
-                        <a href={mapsUrl(quote[k].address)} target="_blank" rel="noreferrer" className="text-vert underline decoration-vert/30 underline-offset-2">
+                      hasAddress(quote[k]) ? (
+                        <a href={mapsUrl(formatAddress(quote[k]))} target="_blank" rel="noreferrer" className="text-vert underline decoration-vert/30 underline-offset-2">
                           {placeText(quote[k])}
                         </a>
                       ) : (

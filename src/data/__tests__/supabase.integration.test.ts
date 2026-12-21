@@ -71,7 +71,7 @@ describe.skipIf(!URL)('Supabase (intégration)', () => {
 
     await store.saveQuote({
       ...q,
-      origin: { address: 'Rue du Rhône 1', floor: '3', elevator: true },
+      origin: { address: 'Rue du Rhône 1', zip: '1204', city: 'Genève', country: 'CH', floor: '3', elevator: true },
       moveDate: '2027-04-01',
       lines: [
         { id: crypto.randomUUID(), description: 'Déménageurs', quantity: 6, unit: 'h', unitPrice: 165 },
@@ -81,7 +81,7 @@ describe.skipIf(!URL)('Supabase (intégration)', () => {
     })
     const loaded = await store.getQuote(q.id)
     expect(loaded?.lines.map((l) => l.description)).toEqual(['Déménageurs', 'Camion'])
-    expect(loaded?.origin).toEqual({ address: 'Rue du Rhône 1', floor: '3', elevator: true })
+    expect(loaded?.origin).toEqual({ address: 'Rue du Rhône 1', zip: '1204', city: 'Genève', country: 'CH', floor: '3', elevator: true })
     expect(loaded?.moveDate).toBe('2027-04-01')
 
     // total recalculé et stocké (990 + 180 − 10 = 1160, arrondis à 0.05)

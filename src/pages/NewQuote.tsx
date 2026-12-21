@@ -1,3 +1,4 @@
+import { formatAddress, hasAddress } from '../lib/address'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ClientPicker } from '../components/ClientPicker'
 import { BackLink, Header } from '../components/Header'
@@ -461,8 +462,8 @@ function Summary({
   const start = quote.moveTime || DEFAULT_START
   const warnings = [
     !quote.moveDate && 'Date du déménagement non indiquée.',
-    !quote.origin.address.trim() && 'Adresse de départ non indiquée.',
-    !quote.destination.address.trim() && 'Adresse d’arrivée non indiquée.',
+    !hasAddress(quote.origin) && 'Adresse de départ non indiquée.',
+    !hasAddress(quote.destination) && 'Adresse d’arrivée non indiquée.',
     client && !client.phone.trim() && !client.email.trim() && 'Le client n’a ni téléphone ni e-mail : envoi par partage du PDF seulement.',
   ].filter((w): w is string => !!w)
 
@@ -485,7 +486,7 @@ function Summary({
             <p className="font-semibold">{client.name || 'Sans nom'}</p>
             {client.phone && <p>{client.phone}</p>}
             {client.email && <p>{client.email}</p>}
-            {client.address && <p className="text-encre/60">{client.address}</p>}
+            {hasAddress(client) && <p className="text-encre/60">{formatAddress(client)}</p>}
           </div>
         ) : (
           <p className="text-sm text-encre/60">Aucun client.</p>

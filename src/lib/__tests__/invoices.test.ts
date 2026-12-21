@@ -14,6 +14,8 @@ import {
   issueProblems,
   parseSwissAddress,
   qrBillData,
+  normalizeSnapshot,
+  qrDebtor,
 } from '../invoices'
 import { nextNumber } from '../numbering'
 
@@ -30,8 +32,8 @@ const quote: Quote = {
   number: 'D-2026-007',
   status: 'accepte',
   clientId: 'c1',
-  origin: { address: 'Rue A 1, Genève', floor: '', elevator: false },
-  destination: { address: 'Rue B 2, Lancy', floor: '', elevator: false },
+  origin: { address: 'Rue A 1', zip: '1204', city: 'Genève', country: 'CH', floor: '', elevator: false },
+  destination: { address: 'Rue B 2', zip: '1212', city: 'Lancy', country: 'CH', floor: '', elevator: false },
   moveDate: '2027-01-14',
   moveTime: '',
   moveEndTime: '',
@@ -50,7 +52,7 @@ const quote: Quote = {
   createdAt: '',
   updatedAt: '',
 }
-const client = { id: 'c1', name: 'Mme Dupont', phone: '', email: '', address: 'Rue de Test 12b, 1204 Genève', notes: '', createdAt: '', updatedAt: '' }
+const client = { id: 'c1', name: 'Mme Dupont', phone: '', email: '', address: 'Rue de Test 12b, 1204 Genève', zip: '', city: '', country: 'CH', notes: '', createdAt: '', updatedAt: '' }
 
 function issued(over: Partial<Invoice> = {}): Invoice {
   const snapshot = finalizeSnapshot(draftFromQuote(quote, client, settings), client, settings)
@@ -123,7 +125,7 @@ describe('brouillon et émission', () => {
     const s = draftFromQuote(quote, client, settings)
     expect(s.lines).toHaveLength(1)
     expect(s.quoteNumber).toBe('D-2026-007')
-    expect(s.subject).toBe('Déménagement du 14.01.2027 · Rue A 1, Genève → Rue B 2, Lancy')
+    expect(s.subject).toBe('Déménagement du 14.01.2027 · Genève → Lancy')
     expect(Math.round(s.totals.total * 100) % 5).toBe(0)
     expect(s.totals.total).toBe(466.6) // 431.65 + TVA 34.95
   })
@@ -167,6 +169,25 @@ describe('bulletin QR', () => {
     const snapshot = finalizeSnapshot(draftFromQuote(quote, client, s2), client, s2)
     const inv = issued({ snapshot, qrReference: invoiceReference('F-2026-0001', QR_IBAN) })
     expect(() => new SwissQRBill(qrBillData(inv)!, { language: 'FR' }).toString()).not.toThrow()
+  })
+  it('débiteur : adresse structurée, y compris à l’étranger', () => {
+    const fr = { ...client, address: 'Rue de la Gare 5', zip: '74100', city: 'Annemasse', country: 'FR' }
+    const s = finalizeSnapshot(draftFromQuote(quote, fr, settings), fr, settings)
+    expect(s.client).toMatchObject({ address: 'Rue de la Gare 5', zip: '74100', city: 'Annemasse', country: 'FR' })
+    const d = qrBillData(issued({ snapshot: s }))
+    expect(d?.debtor).toMatchObject({ address: 'Rue de la Gare', buildingNumber: '5', zip: '74100', city: 'Annemasse', country: 'FR' })
+    expect(() => new SwissQRBill(d!, { language: 'FR' }).toString()).not.toThrow()
+  })
+  it('débiteur : ancienne adresse sur une ligne, sinon aucun', () => {
+    expect(qrDebtor({ name: 'A', phone: '', email: '', address: 'Rue X 3, 1205 Genève', zip: '', city: '', country: 'CH' })).toMatchObject({
+      street: 'Rue X',
+      zip: '1205',
+      country: 'CH',
+    })
+    expect(qrDebtor({ name: 'A', phone: '', email: '', address: 'Rue X 3', zip: '', city: 'Genève', country: 'CH' })).toBeNull()
+  })
+  it('instantané ancien sans NPA ni ville : complété', () => {
+    expect(normalizeSnapshot({ client: { name: 'A', address: 'Rue 1', phone: '', email: '' } }).client).toMatchObject({ zip: '', city: '', country: 'CH' })
   })
   it('pas de bulletin pour un avoir', () => {
     expect(qrBillData(issued({ kind: 'credit_note' }))).toBeNull()

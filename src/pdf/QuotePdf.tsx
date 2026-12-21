@@ -1,3 +1,4 @@
+import { addressLines } from '../lib/address'
 import { Document, Page, Text, View } from '@react-pdf/renderer'
 import { formatDate } from '../lib/format'
 import { computeTotals } from '../lib/totals'
@@ -5,7 +6,8 @@ import type { Client, Place, Quote, Settings } from '../types'
 import { Brand, LinesTable, s, TotalsBlock } from './common'
 
 function placeText(p: Place): string {
-  const parts = [p.address.trim() || '—']
+  const lines = addressLines(p)
+  const parts = [lines.length ? lines.join('\n') : '—']
   if (p.floor.trim()) parts.push(`Étage : ${p.floor.trim()}`)
   parts.push(p.elevator ? 'Avec ascenseur' : 'Sans ascenseur')
   return parts.join('\n')
@@ -31,7 +33,9 @@ export function QuotePdf({ quote, client, settings }: { quote: Quote; client: Cl
           <View style={s.box}>
             <Text style={s.boxTitle}>Client</Text>
             <Text style={{ fontWeight: 600 }}>{client?.name || '—'}</Text>
-            {client?.address ? <Text>{client?.address}</Text> : null}
+            {addressLines(client).map((l) => (
+              <Text key={l}>{l}</Text>
+            ))}
             {client?.phone ? <Text>{client?.phone}</Text> : null}
             {client?.email ? <Text>{client?.email}</Text> : null}
           </View>

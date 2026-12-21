@@ -40,7 +40,7 @@ export function Card({ title, children, actions }: { title?: string; children: R
   )
 }
 
-const inputClass =
+export const inputClass =
   'w-full min-h-11 rounded-xl border border-vert/20 bg-creme-2 px-3 py-2 text-[16px] outline-none focus:border-vert focus:ring-2 focus:ring-vert/20'
 
 export function Field({

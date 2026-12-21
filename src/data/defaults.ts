@@ -1,6 +1,6 @@
 import { addDays, toISODate } from '../lib/format'
 import { uid } from '../lib/id'
-import type { Client, Employee, Quote, QuoteLine, Settings } from '../types'
+import type { Client, Employee, Place, Quote, QuoteLine, Settings } from '../types'
 
 /**
  * Conditions types d'un déménagement (modèle modifiable dans Paramètres).
@@ -83,8 +83,8 @@ export function blankQuote(id: string, number: string, settings: Settings): Quot
     number,
     status: 'brouillon',
     clientId: null,
-    origin: { address: '', floor: '', elevator: false },
-    destination: { address: '', floor: '', elevator: false },
+    origin: blankPlace(),
+    destination: blankPlace(),
     moveDate: '',
     moveTime: '',
     moveEndTime: '',
@@ -101,6 +101,10 @@ export function blankQuote(id: string, number: string, settings: Settings): Quot
   }
 }
 
+export function blankPlace(partial: Partial<Place> = {}): Place {
+  return { address: '', zip: '', city: '', country: 'CH', floor: '', elevator: false, ...partial }
+}
+
 export function blankClient(partial: Partial<Client> = {}): Client {
   const iso = new Date().toISOString()
   return {
@@ -109,6 +113,9 @@ export function blankClient(partial: Partial<Client> = {}): Client {
     phone: '',
     email: '',
     address: '',
+    zip: '',
+    city: '',
+    country: 'CH',
     notes: '',
     createdAt: iso,
     updatedAt: iso,

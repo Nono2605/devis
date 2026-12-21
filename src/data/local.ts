@@ -2,6 +2,7 @@
  * Mode démo : données dans le stockage local du navigateur (cet appareil seulement).
  * Utilisé en développement quand Supabase n'est pas configuré.
  */
+import { formatAddress, postal } from '../lib/address'
 import { uid } from '../lib/id'
 import { byDateDesc, entryProblem } from '../lib/hours'
 import { invoiceReference, quoteLockInvoice, invoicesBlockingReopen } from '../lib/invoices'
@@ -74,8 +75,8 @@ function summarize(q: Quote, clients: Map<string, Client>, events: QuoteEvent[])
     clientName: client?.name ?? '',
     clientPhone: client?.phone ?? '',
     clientEmail: client?.email ?? '',
-    originAddress: q.origin.address,
-    destAddress: q.destination.address,
+    originAddress: formatAddress(q.origin),
+    destAddress: formatAddress(q.destination),
     moveDate: q.moveDate,
     moveTime: q.moveTime ?? '',
     moveEndTime: q.moveEndTime ?? '',
@@ -93,8 +94,14 @@ function summarize(q: Quote, clients: Map<string, Client>, events: QuoteEvent[])
 }
 
 export function createLocalStore(): DataStore {
-  const quotes = () => read<Quote>(LOCAL_KEYS.quotes)
-  const clients = () => read<Client>(LOCAL_KEYS.clients)
+  // données d'avant les adresses structurées : NPA, ville, pays complétés
+  const quotes = () =>
+    read<Quote>(LOCAL_KEYS.quotes).map((q) => ({
+      ...q,
+      origin: { ...q.origin, ...postal(q.origin) },
+      destination: { ...q.destination, ...postal(q.destination) },
+    }))
+  const clients = () => read<Client>(LOCAL_KEYS.clients).map((c) => ({ ...c, ...postal(c) }))
   const events = () => read<QuoteEvent>(LOCAL_KEYS.events)
   const invoices = () => read<Invoice>(LOCAL_KEYS.invoices)
   const invoiceEvents = () => read<InvoiceEvent>(LOCAL_KEYS.invoiceEvents)

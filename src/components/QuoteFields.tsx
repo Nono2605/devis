@@ -1,3 +1,5 @@
+import { formatAddress } from '../lib/address'
+import { AddressFields } from './AddressFields'
 import type { ReactNode } from 'react'
 import { formatCHF } from '../lib/format'
 import { computeTotals } from '../lib/totals'
@@ -9,7 +11,7 @@ export function PlaceFields({ title, place, onChange }: { title: string; place: 
   return (
     <fieldset className="space-y-2 rounded-xl bg-creme-2 p-3">
       <legend className="px-1 text-sm font-semibold text-vert">{title}</legend>
-      <Field label="Adresse" value={place.address} onChange={(e) => onChange({ address: e.target.value })} />
+      <AddressFields value={place} onChange={onChange} />
       <Field
         label="Étage"
         value={place.floor}
@@ -21,11 +23,12 @@ export function PlaceFields({ title, place, onChange }: { title: string; place: 
   )
 }
 
-/** « Rue du Rhône 12 (étage 3, ascenseur) » ; vide sans adresse */
+/** « Rue du Rhône 12, 1204 Genève (étage 3, ascenseur) » ; vide sans adresse */
 export function placeText(p: Place): string {
-  if (!p.address.trim()) return ''
+  const text = formatAddress(p)
+  if (!text) return ''
   const extra = [p.floor ? `étage ${p.floor}` : '', p.elevator ? 'ascenseur' : p.floor ? 'sans ascenseur' : ''].filter(Boolean).join(', ')
-  return `${p.address}${extra ? ` (${extra})` : ''}`
+  return `${text}${extra ? ` (${extra})` : ''}`
 }
 
 export function InfoLine({ label, value }: { label: string; value: ReactNode }) {

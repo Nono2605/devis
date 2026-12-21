@@ -2,6 +2,7 @@
  * Règles des factures (pures, testées) : contenu d'un brouillon, contrôles avant émission,
  * référence de paiement, données du bulletin QR, états, export CSV.
  */
+import { postal, shortPlace } from './address'
 import type { Data as QrData } from 'swissqrbill/types'
 import { isIBANValid } from 'swissqrbill/utils'
 import { addDays, formatCHF, formatDate } from './format'
@@ -76,10 +77,30 @@ export function parseSwissAddress(
 export function invoiceClient(client: Client | null): InvoiceClient {
   return {
     name: client?.name ?? '',
-    address: client?.address ?? '',
+    ...postal(client),
     phone: client?.phone ?? '',
     email: client?.email ?? '',
   }
+}
+
+/** Débiteur du bulletin QR : champs structurés, sinon adresse libre (anciennes fiches). */
+export function qrDebtor(
+  c: InvoiceClient,
+): { street: string; buildingNumber: string; zip: string; city: string; country: string } | null {
+  const p = postal(c)
+  if (p.zip.trim() && p.city.trim() && p.address.trim()) {
+    const street = p.address.trim().split(/\n/)[0]?.trim() ?? ''
+    const s = /^(.*?\D)\s+(\d+\s?[a-zA-Z]?)$/.exec(street)
+    return {
+      street: (s?.[1] ?? street).trim(),
+      buildingNumber: (s?.[2] ?? '').replace(/\s/g, ''),
+      zip: p.zip.trim(),
+      city: p.city.trim(),
+      country: p.country,
+    }
+  }
+  const parsed = parseSwissAddress(p.address)
+  return parsed ? { ...parsed, country: 'CH' } : null
 }
 
 /** Snapshot lu en base ou dans un fichier : complète les champs manquants. */
@@ -91,7 +112,7 @@ export function normalizeSnapshot(raw: unknown): InvoiceSnapshot {
     discount: Number(r.discount) || 0,
     vatRate: r.vatRate === null || r.vatRate === undefined ? null : Number(r.vatRate),
     notes: r.notes ?? '',
-    client: { name: '', address: '', phone: '', email: '', ...(r.client ?? {}) },
+    client: { name: '', phone: '', email: '', ...(r.client ?? {}), ...postal(r.client) },
     company: { name: '', address: '', phone: '', email: '', website: '', ide: '', ...(r.company ?? {}) },
     bank: { iban: '', holder: '', street: '', buildingNumber: '', zip: '', city: '', country: 'CH', ...(r.bank ?? {}) },
     footer: r.footer ?? '',
@@ -117,7 +138,7 @@ function copyLines(lines: InvoiceSnapshot['lines']) {
 
 /** Brouillon pré-rempli depuis un devis accepté (lignes modifiables : heures réelles…). */
 export function draftFromQuote(quote: Quote, client: Client | null, settings: Settings): InvoiceSnapshot {
-  const route = [quote.origin.address, quote.destination.address].filter(Boolean).join(' → ')
+  const route = [shortPlace(quote.origin), shortPlace(quote.destination)].filter(Boolean).join(' → ')
   const subject = ['Déménagement', quote.moveDate ? `du ${formatDate(quote.moveDate)}` : '', route ? `· ${route}` : '']
     .filter(Boolean)
     .join(' ')
@@ -225,7 +246,7 @@ export const INVOICE_STATE_LABELS: Record<InvoiceState, string> = {
 export function qrBillData(inv: Invoice): QrData | null {
   const s = inv.snapshot
   if (inv.kind !== 'invoice' || !s.bank.iban) return null
-  const debtor = parseSwissAddress(s.client.address)
+  const debtor = qrDebtor(s.client)
   const data: QrData = {
     currency: 'CHF',
     amount: s.totals.total,
@@ -248,7 +269,7 @@ export function qrBillData(inv: Invoice): QrData | null {
       ...(debtor.buildingNumber ? { buildingNumber: debtor.buildingNumber } : {}),
       zip: debtor.zip,
       city: debtor.city,
-      country: 'CH',
+      country: debtor.country,
     }
   }
   return data

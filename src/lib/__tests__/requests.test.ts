@@ -102,6 +102,22 @@ describe('devis pré-rempli depuis une demande', () => {
     expect(volumeFromForm({ Surface_m2: 'environ 80' })).toBe('environ 80')
   })
 
+  it('adresses en champs séparés (formulaire envoyé) : NPA, ville, pays', () => {
+    const r = request({
+      Adresse_depart: 'Rue du Rhône 1',
+      NPA_depart: '1204',
+      Ville_depart: 'Genève',
+      Adresse_arrivee: 'Grand-Rue 3',
+      NPA_arrivee: '74100',
+      Ville_arrivee: 'Annemasse',
+      Pays_arrivee: 'France',
+    })
+    const q = prefillQuote(blankQuote('q1', '', DEFAULT_SETTINGS), r)
+    expect(q.origin).toMatchObject({ address: 'Rue du Rhône 1', zip: '1204', city: 'Genève', country: 'CH' })
+    expect(q.destination).toMatchObject({ address: 'Grand-Rue 3', zip: '74100', city: 'Annemasse', country: 'FR' })
+    expect(requestSummary(r)).toBe('Genève → Annemasse')
+  })
+
   it('remplit adresses, accès, date et volume, sans rien mettre dans les remarques du client', () => {
     const r = request({
       Adresse_depart: 'Rue du Rhône 1, Genève',
@@ -115,8 +131,8 @@ describe('devis pré-rempli depuis une demande', () => {
       Precisions: 'Piano au 2e',
     })
     const q = prefillQuote(blankQuote('q1', '', DEFAULT_SETTINGS), r)
-    expect(q.origin).toEqual({ address: 'Rue du Rhône 1, Genève', floor: 'rez', elevator: false })
-    expect(q.destination).toEqual({ address: 'Lausanne', floor: '5+', elevator: true })
+    expect(q.origin).toEqual({ address: 'Rue du Rhône 1, Genève', zip: '', city: '', country: 'CH', floor: 'rez', elevator: false })
+    expect(q.destination).toEqual({ address: 'Lausanne', zip: '', city: '', country: 'CH', floor: '5+', elevator: true })
     expect(q.moveDate).toBe('2027-03-15')
     expect(q.volume).toBe('3 pièces')
     expect(q.source).toBe('site')
@@ -124,7 +140,7 @@ describe('devis pré-rempli depuis une demande', () => {
   })
 
   it('retrouve le client par téléphone (formats différents) ou e-mail', () => {
-    const c = (id: string, phone: string, email = ''): Client => ({ id, name: id, phone, email, address: '', notes: '', createdAt: '', updatedAt: '' })
+    const c = (id: string, phone: string, email = ''): Client => ({ id, name: id, phone, email, address: '', zip: '', city: '', country: 'CH', notes: '', createdAt: '', updatedAt: '' })
     const r = request({})
     expect(matchClient([c('a', '022 000 00 00'), c('b', '079 123 45 67')], r)?.id).toBe('b')
     expect(matchClient([c('a', '', 'MARTIN@example.ch ')], r)?.id).toBe('a')

@@ -1,3 +1,4 @@
+import { addressLines } from '../lib/address'
 import { Document, Line, Page, Svg, Text, View } from '@react-pdf/renderer'
 import { formatReference } from 'swissqrbill/utils'
 import { invoiceTitle, qrBillData } from '../lib/invoices'
@@ -67,7 +68,9 @@ export function InvoicePdf({ invoice: inv, settings }: { invoice: Invoice; setti
           <View style={s.box}>
             <Text style={s.boxTitle}>Client</Text>
             <Text style={{ fontWeight: 600 }}>{snap.client.name || '—'}</Text>
-            {snap.client.address ? <Text>{snap.client.address}</Text> : null}
+            {addressLines(snap.client).map((l) => (
+              <Text key={l}>{l}</Text>
+            ))}
             {snap.client.phone ? <Text>{snap.client.phone}</Text> : null}
             {snap.client.email ? <Text>{snap.client.email}</Text> : null}
           </View>

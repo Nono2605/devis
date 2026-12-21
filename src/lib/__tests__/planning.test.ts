@@ -4,8 +4,8 @@ import { endTime, monthGrid, movesToIcs, plannedMoves, quoteDuration, teamMessag
 
 const quote: Quote = {
   id: 'q-1', number: 'D-2027-004', status: 'accepte', clientId: 'c1',
-  origin: { address: 'Rue A 1, 1204 Genève', floor: '3', elevator: false },
-  destination: { address: 'Chemin B 2, 1212 Lancy', floor: '', elevator: false },
+  origin: { address: 'Rue A 1, 1204 Genève', zip: '', city: '', country: 'CH', floor: '3', elevator: false },
+  destination: { address: 'Chemin B 2, 1212 Lancy', zip: '', city: '', country: 'CH', floor: '', elevator: false },
   moveDate: '2027-07-14', moveTime: '', moveEndTime: '', volume: '25 m³', notes: 'Piano; attention',
   lines: [], discount: 0, vatRate: null, validUntil: '', source: 'manual', noReminder: false, autoReminder: false, createdAt: '', updatedAt: '',
 }
@@ -76,8 +76,8 @@ describe('message WhatsApp pour l’équipe', () => {
     moveDate: '2027-01-14',
     moveTime: '09:30',
     lines: [{ quantity: 5, unit: 'h' }, { quantity: 1, unit: 'forfait' }] as Quote['lines'],
-    origin: { address: 'Rue du Rhône 12, 1204 Genève', floor: '3', elevator: true },
-    destination: { address: 'Route de Chêne 5, 1208 Genève', floor: '', elevator: false },
+    origin: { address: 'Rue du Rhône 12, 1204 Genève', zip: '', city: '', country: 'CH', floor: '3', elevator: true },
+    destination: { address: 'Route de Chêne 5, 1208 Genève', zip: '', city: '', country: 'CH', floor: '', elevator: false },
     volume: '20 m³',
     notes: 'Piano au salon',
   }

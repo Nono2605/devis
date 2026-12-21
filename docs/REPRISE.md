@@ -34,7 +34,8 @@ Ajouts hors plan, faits : dépenses (photos des tickets, remboursements, marge),
 heures de l'équipe (déduites du devis), export comptable (CSV + ZIP), menu latéral, nouveau devis par étapes,
 fiches devis/facture lisibles avec « Modifier » par partie, verrou du devis après paiement, réouverture d'un devis
 facturé par avoir, message WhatsApp à l'équipe (sans prix), notifications push du matin (devis à relancer, factures
-en retard) et des nouvelles demandes, nouveau client créé seulement à l'enregistrement.
+en retard) et des nouvelles demandes, nouveau client créé seulement à l'enregistrement, adresses structurées (rue, NPA, ville, pays) dans les devis, clients,
+factures (bulletin QR) et formulaire par lien.
 
 ## Ce qui est installé en production
 
@@ -50,7 +51,9 @@ en retard) et des nouvelles demandes, nouveau client créé seulement à l'enreg
    fonction `demande`
    (fichier `supabase/dashboard/demande.ts`, renommer avant déploiement, JWT désactivé), puis l'extrait dans
    `site.js` du site (avec le client). Ensuite retirer le bandeau « À venir » de `src/pages/RequestList.tsx`.
-3. Supabase en offre Pro pour l'usage réel (sauvegardes, pas de mise en pause).
+3. Adresses structurées (v0.12) : lancer `20261230090000_structured_address.sql` dans le SQL Editor (ajout de
+   colonnes seulement). Avant, l'app fonctionne mais NPA, ville et pays ne sont pas enregistrés.
+4. Supabase en offre Pro pour l'usage réel (sauvegardes, pas de mise en pause).
 
 ## Règles à respecter (extrait de PLAN.md et des échanges)
 

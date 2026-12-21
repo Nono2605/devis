@@ -103,3 +103,10 @@ du client). L'app crée un lien personnel `https://<adresse de l'app>/#/formulai
 
 Le lien utilise l'adresse de l'app (Vercel). Pour une adresse plus parlante, ajouter un domaine comme
 `devis.ginier-co.ch` (Vercel → Domains, puis un CNAME chez Infomaniak).
+
+## Adresses
+
+Le formulaire envoyé par lien demande la rue et le numéro, le NPA, la ville et le pays (`NPA_depart`,
+`Ville_depart`, `Pays_depart`, idem `_arrivee` ; pays vide = Suisse). Le formulaire du site peut garder son champ
+`Adresse_depart` unique : l'adresse entière va alors dans « Rue et numéro » du devis. S'il ajoute un jour ces champs
+séparés avec les mêmes noms, ils sont repris automatiquement.

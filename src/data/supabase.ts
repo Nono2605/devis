@@ -3,6 +3,7 @@
  * est converti ici vers les types de l'app ; rien d'autre ne parle à Supabase.
  */
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
+import { formatAddress, postal } from '../lib/address'
 import { normalizeSnapshot } from '../lib/invoices'
 import { computeTotals } from '../lib/totals'
 import type {
@@ -41,6 +42,10 @@ interface ClientRow {
   phone: string
   email: string
   address: string
+  /** absents tant que la migration des adresses n'est pas lancée */
+  zip?: string
+  city?: string
+  country?: string
   notes: string
   created_at: string
   updated_at: string
@@ -66,6 +71,12 @@ interface QuoteRow {
   dest_address: string
   dest_floor: string
   dest_elevator: boolean
+  origin_zip?: string
+  origin_city?: string
+  origin_country?: string
+  dest_zip?: string
+  dest_city?: string
+  dest_country?: string
   move_date: string | null
   move_time: string | null
   move_end_time: string | null
@@ -105,6 +116,12 @@ interface SummaryRow {
   client_id: string | null
   origin_address: string
   dest_address: string
+  origin_zip?: string
+  origin_city?: string
+  origin_country?: string
+  dest_zip?: string
+  dest_city?: string
+  dest_country?: string
   move_date: string | null
   move_time: string | null
   move_end_time: string | null
@@ -120,10 +137,20 @@ interface SummaryRow {
   quote_events: { type: EventType; created_at: string }[]
 }
 
-const SUMMARY_SELECT =
-  'id, number, status, client_id, origin_address, dest_address, move_date, move_time, move_end_time, total, sent_at, accepted_at, ' +
-  'refused_at, no_reminder, auto_reminder, created_at, updated_at, ' +
-  'client:clients(name, phone, email), quote_events(type, created_at)'
+// (toutes les colonnes : marche aussi avant la migration des adresses structurées)
+const SUMMARY_SELECT = '*, client:clients(name, phone, email), quote_events(type, created_at)'
+
+function originOf(r: QuoteRow | SummaryRow) {
+  return postal({ address: r.origin_address, zip: r.origin_zip, city: r.origin_city, country: r.origin_country })
+}
+function destOf(r: QuoteRow | SummaryRow) {
+  return postal({ address: r.dest_address, zip: r.dest_zip, city: r.dest_city, country: r.dest_country })
+}
+
+/** Colonne inconnue de la base (migration pas encore lancée) */
+function missingColumn(e: PostgrestError | null): boolean {
+  return !!e && (e.code === 'PGRST204' || e.code === '42703')
+}
 
 /** « 09:30:00 » → « 09:30 » */
 function hhmm(t: string | null | undefined): string {
@@ -140,7 +167,7 @@ function toClient(r: ClientRow): Client {
     name: r.name,
     phone: r.phone,
     email: r.email,
-    address: r.address,
+    ...postal({ address: r.address, zip: r.zip, city: r.city, country: r.country }),
     notes: r.notes,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -162,8 +189,8 @@ function toQuote(r: QuoteRow): Quote {
     number: r.number,
     status: r.status,
     clientId: r.client_id,
-    origin: { address: r.origin_address, floor: r.origin_floor, elevator: r.origin_elevator },
-    destination: { address: r.dest_address, floor: r.dest_floor, elevator: r.dest_elevator },
+    origin: { ...originOf(r), floor: r.origin_floor, elevator: r.origin_elevator },
+    destination: { ...destOf(r), floor: r.dest_floor, elevator: r.dest_elevator },
     moveDate: r.move_date ?? '',
     moveTime: hhmm(r.move_time),
     moveEndTime: hhmm(r.move_end_time),
@@ -209,8 +236,8 @@ function toSummary(r: SummaryRow): QuoteSummary {
     clientName: r.client?.name ?? '',
     clientPhone: r.client?.phone ?? '',
     clientEmail: r.client?.email ?? '',
-    originAddress: r.origin_address,
-    destAddress: r.dest_address,
+    originAddress: formatAddress(originOf(r)),
+    destAddress: formatAddress(destOf(r)),
     moveDate: r.move_date ?? '',
     moveTime: hhmm(r.move_time),
     moveEndTime: hhmm(r.move_end_time),
@@ -240,6 +267,12 @@ function quotePayload(q: Quote) {
     dest_address: q.destination.address,
     dest_floor: q.destination.floor,
     dest_elevator: q.destination.elevator,
+    origin_zip: q.origin.zip ?? '',
+    origin_city: q.origin.city ?? '',
+    origin_country: q.origin.country || 'CH',
+    dest_zip: q.destination.zip ?? '',
+    dest_city: q.destination.city ?? '',
+    dest_country: q.destination.country || 'CH',
     move_date: q.moveDate,
     move_time: q.moveTime ?? '',
     move_end_time: q.moveEndTime ?? '',
@@ -641,30 +674,29 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
     },
 
     async createClient(data) {
-      const row = must(
-        await sb
-          .from('clients')
-          .insert({
-            ...(data.id ? { id: data.id } : {}),
-            name: data.name ?? '',
-            phone: data.phone ?? '',
-            email: data.email ?? '',
-            address: data.address ?? '',
-            notes: data.notes ?? '',
-            ...(data.createdAt ? { created_at: data.createdAt } : {}),
-          })
-          .select()
-          .single(),
-        'Création du client',
-      ) as ClientRow
-      return toClient(row)
+      const base = {
+        ...(data.id ? { id: data.id } : {}),
+        name: data.name ?? '',
+        phone: data.phone ?? '',
+        email: data.email ?? '',
+        address: data.address ?? '',
+        notes: data.notes ?? '',
+        ...(data.createdAt ? { created_at: data.createdAt } : {}),
+      }
+      const place = { zip: data.zip ?? '', city: data.city ?? '', country: data.country || 'CH' }
+      let res = await sb.from('clients').insert({ ...base, ...place }).select().single()
+      // base pas encore mise à jour (colonnes NPA, ville, pays absentes) : sans elles
+      if (missingColumn(res.error)) res = await sb.from('clients').insert(base).select().single()
+      return toClient(must(res, 'Création du client') as ClientRow)
     },
 
     async updateClient(c) {
-      const res = await sb
+      const base = { name: c.name, phone: c.phone, email: c.email, address: c.address, notes: c.notes }
+      let res = await sb
         .from('clients')
-        .update({ name: c.name, phone: c.phone, email: c.email, address: c.address, notes: c.notes })
+        .update({ ...base, zip: c.zip ?? '', city: c.city ?? '', country: c.country || 'CH' })
         .eq('id', c.id)
+      if (missingColumn(res.error)) res = await sb.from('clients').update(base).eq('id', c.id)
       if (res.error) fail(res.error, 'Enregistrement du client')
     },
 

@@ -1,3 +1,4 @@
+import { addressLines } from '../lib/address'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatReference } from 'swissqrbill/utils'
 import { ClientPicker } from '../components/ClientPicker'
@@ -23,6 +24,7 @@ import {
   invoiceTitle,
   invoiceVariables,
   issueProblems,
+  qrDebtor,
   recompute,
 } from '../lib/invoices'
 import { fillTemplate } from '../lib/messages'
@@ -304,9 +306,9 @@ function DraftEditor({ initial, onIssued }: { initial: Loaded; onIssued: () => P
           edit={<ClientPicker client={client} onSelect={selectClient} onEdit={editClient} />}
         >
           {snap.client.name.trim() ? <ClientSummary snap={snap} /> : <p className="text-sm"><Missing>Aucun client choisi</Missing></p>}
-          {!isCredit && client && !client.address.trim() && (
+          {!isCredit && snap.client.name.trim() && !qrDebtor(snap.client) && (
             <p className="mt-2 text-xs text-encre/60">
-              Sans adresse (ex. « Rue de la Paix 3, 1204 Genève »), la case « Payable par » du bulletin QR reste vide.
+              Sans adresse complète (rue, NPA et ville), la case « Payable par » du bulletin QR reste vide.
             </p>
           )}
         </EditableSection>
@@ -652,7 +654,9 @@ function ClientSummary({ snap }: { snap: InvoiceSnapshot }) {
   return (
     <div className="text-sm">
       <div className="font-semibold">{snap.client.name || '—'}</div>
-      {snap.client.address && <div>{snap.client.address}</div>}
+      {addressLines(snap.client).map((l) => (
+        <div key={l}>{l}</div>
+      ))}
     </div>
   )
 }

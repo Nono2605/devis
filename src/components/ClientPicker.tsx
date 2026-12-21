@@ -1,3 +1,4 @@
+import { AddressFields } from './AddressFields'
 import { useEffect, useState } from 'react'
 import { data } from '../data'
 import { useClients, useDebounced } from '../data/hooks'
@@ -55,13 +56,30 @@ export function NewClientForm({
   }, [phone, email])
 
   async function save() {
-    const c = { ...draft, name: draft.name.trim(), phone: draft.phone.trim(), email: draft.email.trim(), address: draft.address.trim() }
+    const c = {
+      ...draft,
+      name: draft.name.trim(),
+      phone: draft.phone.trim(),
+      email: draft.email.trim(),
+      address: draft.address.trim(),
+      zip: draft.zip.trim(),
+      city: draft.city.trim(),
+    }
     if (!c.name) return setError('Indiquez le nom du client.')
     if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) return setError('E-mail invalide.')
     setBusy(true)
     setError('')
     try {
-      const created = await data.createClient({ name: c.name, phone: c.phone, email: c.email, address: c.address, notes: c.notes })
+      const created = await data.createClient({
+        name: c.name,
+        phone: c.phone,
+        email: c.email,
+        address: c.address,
+        zip: c.zip,
+        city: c.city,
+        country: c.country,
+        notes: c.notes,
+      })
       onSaved(created)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Création impossible')
@@ -111,7 +129,10 @@ export function ClientFields({ client, onChange, withNotes = false }: { client: 
       <Field label="Nom" value={client.name} onChange={(e) => set('name', e.target.value)} autoComplete="off" />
       <Field label="Téléphone" type="tel" value={client.phone} onChange={(e) => set('phone', e.target.value)} />
       <Field label="E-mail" type="email" value={client.email} onChange={(e) => set('email', e.target.value)} />
-      <Field label="Adresse de facturation" value={client.address} onChange={(e) => set('address', e.target.value)} />
+      <fieldset className="space-y-2 rounded-xl bg-creme-2 p-3 sm:col-span-2">
+        <legend className="px-1 text-sm font-semibold text-vert">Adresse de facturation</legend>
+        <AddressFields value={client} onChange={(a) => onChange({ ...client, ...a })} />
+      </fieldset>
       {withNotes && (
         <TextArea
           label="Notes internes"

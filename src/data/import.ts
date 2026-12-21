@@ -6,7 +6,7 @@
  */
 import { uid } from '../lib/id'
 import type { Client, EventType, Quote, QuoteEvent, QuoteStatus } from '../types'
-import { blankClient, emptyLine, mergeSettings } from './defaults'
+import { blankClient, blankPlace, emptyLine, mergeSettings } from './defaults'
 import type { DataStore } from './types'
 
 const STATUSES: QuoteStatus[] = ['brouillon', 'envoye', 'relance', 'accepte', 'refuse', 'annule']
@@ -57,8 +57,22 @@ function parseQuote(raw: Obj, clientId: string | null): Quote {
     number: str(raw.number),
     status,
     clientId,
-    origin: { address: str(origin.address), floor: str(origin.floor), elevator: origin.elevator === true },
-    destination: { address: str(dest.address), floor: str(dest.floor), elevator: dest.elevator === true },
+    origin: blankPlace({
+      address: str(origin.address),
+      zip: str(origin.zip),
+      city: str(origin.city),
+      country: str(origin.country) || 'CH',
+      floor: str(origin.floor),
+      elevator: origin.elevator === true,
+    }),
+    destination: blankPlace({
+      address: str(dest.address),
+      zip: str(dest.zip),
+      city: str(dest.city),
+      country: str(dest.country) || 'CH',
+      floor: str(dest.floor),
+      elevator: dest.elevator === true,
+    }),
     moveDate: date(raw.moveDate),
     moveTime: time(raw.moveTime),
     moveEndTime: time(raw.moveEndTime),
@@ -112,6 +126,9 @@ export function parseImportFile(data: unknown): ParsedImport {
         phone: str(c.phone),
         email: str(c.email),
         address: str(c.address),
+        zip: str(c.zip),
+        city: str(c.city),
+        country: str(c.country) || 'CH',
         notes: str(c.notes),
         createdAt: iso(c.createdAt) ?? new Date().toISOString(),
       })
