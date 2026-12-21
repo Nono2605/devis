@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 import { Icon } from './Icons'
+import { MenuButton } from './SideNav'
 
 /**
- * Barre du haut. Écran principal : titre seul. Sous-écran : flèche retour (`back`) + titre.
+ * Barre du haut. Écran principal : bouton ☰ du menu + titre. Sous-écran : flèche retour (`back`) + titre.
  * `left` remplace la flèche (bouton retour personnalisé).
  */
 export function Header({
@@ -21,7 +22,7 @@ export function Header({
   return (
     <header className="pt-safe sticky top-0 z-30 bg-vert text-creme-2 shadow-sm">
       <div className="mx-auto flex min-h-14 max-w-3xl items-center gap-1 px-2">
-        {left ?? (back ? <BackLink href={back} /> : <span className="w-2" />)}
+        {left ?? (back ? <BackLink href={back} /> : <MenuButton />)}
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-titre text-lg leading-tight">{title}</h1>
           {subtitle && <p className="truncate text-xs text-creme/70">{subtitle}</p>}

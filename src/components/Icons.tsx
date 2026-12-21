@@ -7,6 +7,8 @@ export type IconName =
   | 'invoice'
   | 'wallet'
   | 'more'
+  | 'menu'
+  | 'close'
   | 'users'
   | 'settings'
   | 'building'
@@ -59,6 +61,8 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M16 13.5h.01" strokeWidth="2.6" />
     </>
   ),
+  menu: <path d="M4 6.5h16M4 12h16M4 17.5h16" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
   more: (
     <>
       <rect x="4" y="4" width="6.5" height="6.5" rx="1.8" />

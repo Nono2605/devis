@@ -39,5 +39,11 @@ textarea {
   padding-bottom: env(safe-area-inset-bottom);
 }
 .bottom-safe {
-  bottom: calc(env(safe-area-inset-bottom) + 76px);
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+}
+/* Grand écran : le menu latéral occupe 18rem à gauche */
+@media (min-width: 1024px) {
+  .bottom-safe {
+    left: 18rem;
+  }
 }

@@ -50,7 +50,6 @@ export default function HoursList() {
     <>
       <Header
         title="Heures"
-        back="#/plus"
         right={
           <HeaderAction onClick={() => navigate('/heures/nouveau')}>
             <Icon name="plus" size={18} /> Saisir
@@ -139,7 +138,7 @@ export default function HoursList() {
             <p className="font-semibold text-vert">Notez ici les heures de l’équipe.</p>
             <p className="mt-1 text-sm text-encre/60">
               Une saisie par personne et par jour (ou plusieurs employés d’un coup pour un même déménagement). Les totaux par semaine et par
-              mois s’affichent ici, et l’export CSV est dans Plus → Export comptable.
+              mois s’affichent ici, et l’export CSV est dans Export comptable (menu).
             </p>
           </div>
         )}

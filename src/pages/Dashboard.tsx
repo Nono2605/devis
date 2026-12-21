@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useSession } from '../App'
 import { Icon, type IconName } from '../components/Icons'
 import { ErrorBox } from '../components/QuoteCard'
+import { MenuButton } from '../components/SideNav'
 import { data } from '../data'
 import { useExpenses, useInvoices, useQuotes, useSettings } from '../data/hooks'
 import { today } from '../components/InvoiceBits'
@@ -73,8 +74,11 @@ export default function Dashboard() {
     <>
       <header className="pt-safe relative overflow-hidden bg-vert text-creme-2">
         <img src="/mascotte-creme.svg" alt="" className="pointer-events-none absolute -right-6 -bottom-10 h-40 w-40 opacity-25" />
-        <div className="relative mx-auto max-w-3xl px-4 pt-4 pb-14">
-          <img src="/logo-creme.svg" alt="Ginier & Co" className="h-8 w-auto" />
+        <div className="relative mx-auto max-w-3xl px-4 pt-2 pb-14">
+          <div className="-ml-2 flex items-center gap-1">
+            <MenuButton />
+            <img src="/logo-creme.svg" alt="Ginier & Co" className="h-8 w-auto lg:ml-2" />
+          </div>
           <p className="mt-4 text-sm text-creme/75 first-letter:uppercase">{dateLabel}</p>
           <h1 className="font-titre text-2xl">Bonjour {firstName}</h1>
         </div>

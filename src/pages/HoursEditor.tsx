@@ -169,7 +169,7 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
                         Ajouter l’équipe
                       </a>
                     ) : (
-                      'Le patron peut ajouter l’équipe dans Plus → Équipe.'
+                      'Le patron peut ajouter l’équipe dans Réglages → Équipe.'
                     )}
                   </p>
                 )}

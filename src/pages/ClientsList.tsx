@@ -26,7 +26,6 @@ export default function ClientsList() {
     <>
       <Header
         title="Clients"
-        back="#/plus"
         right={
           <HeaderAction onClick={() => void onNew()}>
             <Icon name="plus" size={18} /> Nouveau

@@ -21,7 +21,7 @@ import ExpenseEditor from './pages/ExpenseEditor'
 import Planning from './pages/Planning'
 import HoursList from './pages/HoursList'
 import HoursEditor from './pages/HoursEditor'
-import { Icon, type IconName } from './components/Icons'
+import { SideNavLayout } from './components/SideNav'
 import { useRoute } from './router'
 import type { Member } from './types'
 
@@ -79,7 +79,8 @@ function Main() {
   )
 
   return (
-    <div className="min-h-dvh pb-24">
+    <SideNavLayout route={route} badges={{ toRemind, overdue }}>
+    <div className="min-h-dvh pb-safe">
       {dataMode === 'demo' && (
         <div className="pt-safe bg-amber-300 px-3 py-1 text-center text-xs font-semibold text-amber-950">
           Mode démo : données sur cet appareil uniquement (Supabase non configuré)
@@ -100,59 +101,7 @@ function Main() {
       {route.name === 'planning' && <Planning />}
       {route.name === 'hours' && <HoursList />}
       {route.name === 'hoursEntry' && <HoursEditor key={route.id} id={route.id} />}
-
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-vert/10 bg-white/95 backdrop-blur" aria-label="Navigation principale">
-        <div className="mx-auto flex max-w-3xl px-1">
-          <NavItem href="#/" active={route.name === 'home'} label="Accueil" icon="home" badge={toRemind} />
-          <NavItem href="#/devis" active={route.name === 'list' || route.name === 'quote'} label="Devis" icon="quote" />
-          <NavItem
-            href="#/factures"
-            active={route.name === 'invoices' || route.name === 'invoice'}
-            label="Factures"
-            icon="invoice"
-            badge={overdue}
-          />
-          <NavItem href="#/depenses" active={route.name === 'expenses' || route.name === 'expense'} label="Dépenses" icon="wallet" />
-          <NavItem
-            href="#/plus"
-            active={['more', 'settings', 'export', 'clients', 'client', 'planning', 'hours', 'hoursEntry'].includes(route.name)}
-            label="Plus"
-            icon="more"
-          />
-        </div>
-      </nav>
     </div>
-  )
-}
-
-function NavItem({
-  href,
-  active,
-  label,
-  icon,
-  badge,
-}: {
-  href: string
-  active: boolean
-  label: string
-  icon: IconName
-  badge?: number
-}) {
-  return (
-    <a
-      href={href}
-      aria-current={active ? 'page' : undefined}
-      className={`relative flex min-h-15 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${active ? 'font-bold text-vert' : 'font-medium text-encre/55'}`}
-    >
-      <span className={`flex h-8 w-14 items-center justify-center rounded-full transition ${active ? 'bg-vert/10' : ''}`}>
-        <Icon name={icon} size={22} strokeWidth={active ? 2.1 : 1.8} />
-      </span>
-      {label}
-      {badge ? (
-        <span className="absolute top-1 left-1/2 ml-3 min-w-5 rounded-full bg-terre px-1.5 text-center text-[11px] leading-5 font-bold text-white">
-          {badge}
-        </span>
-      ) : null}
-    </a>
+    </SideNavLayout>
   )
 }

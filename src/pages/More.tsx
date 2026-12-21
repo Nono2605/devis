@@ -4,7 +4,7 @@ import { Icon, type IconName } from '../components/Icons'
 import { dataMode } from '../data'
 import { signOut } from '../data/auth'
 
-/** Onglet « Plus » : clients, export comptable, réglages, compte. */
+/** Réglages : compte et paramètres par thème (le reste est dans le menu latéral). */
 export default function MorePage() {
   const session = useSession()
   const isOwner = session.member.role === 'owner'
@@ -12,7 +12,7 @@ export default function MorePage() {
 
   return (
     <>
-      <Header title="Plus" />
+      <Header title="Réglages" />
       <main className="mx-auto max-w-3xl space-y-5 p-3 pb-6">
         <section className="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-vert/10">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-vert font-titre text-lg text-creme-2">
@@ -36,17 +36,7 @@ export default function MorePage() {
           )}
         </section>
 
-        <Group title="Équipe et planning">
-          <Row href="#/planning" icon="calendar" tone="vert" label="Planning" detail="Déménagements acceptés, export vers le calendrier" />
-          <Row href="#/heures" icon="clock" tone="terre" label="Heures" detail="Heures de l’équipe, totaux par semaine et par mois" />
-        </Group>
-
-        <Group title="Gestion">
-          <Row href="#/clients" icon="users" tone="vert" label="Clients" detail="Fiches, historique, devis et factures" />
-          <Row href="#/export" icon="download" tone="ciel" label="Export comptable" detail="Factures, dépenses, photos des tickets, heures" />
-        </Group>
-
-        <Group title={isOwner ? 'Réglages' : 'Réglages (lecture seule)'}>
+        <Group title={isOwner ? 'Paramètres' : 'Paramètres (lecture seule)'}>
           <Row href="#/parametres/entreprise" icon="building" tone="vert" label="Entreprise et TVA" detail="Coordonnées, logo du PDF, TVA" />
           <Row href="#/parametres/devis" icon="quote" tone="vert" label="Devis et relances" detail="Validité, relances, catalogue, messages, conditions" />
           <Row href="#/parametres/facturation" icon="card" tone="ciel" label="Facturation" detail="IBAN, bulletin QR, délai, messages" />

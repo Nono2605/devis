@@ -105,7 +105,7 @@ export default function ExportPage() {
 
   return (
     <>
-      <Header title="Export comptable" back="#/plus" />
+      <Header title="Export comptable" />
       <main className="mx-auto max-w-3xl space-y-3 p-3">
         <Card title="Période">
           <div className="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1">

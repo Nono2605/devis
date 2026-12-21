@@ -57,7 +57,6 @@ export default function Planning() {
     <>
       <Header
         title="Planning"
-        back="#/plus"
         right={
           <HeaderAction onClick={() => void exportAll()} label="Ajouter tous les déménagements à venir au calendrier">
             <Icon name="calendar" size={18} /> {busy ? '…' : 'Tout au calendrier'}
