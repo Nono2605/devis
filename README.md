@@ -5,7 +5,7 @@ Web app installable (PWA) pour créer, envoyer et suivre les devis de **Ginier &
 
 Le plan de développement complet, par phases, est dans [`PLAN.md`](PLAN.md).
 
-## État actuel (phases 0 à 3, plus dépenses)
+## État actuel (phases 0 à 3, plus dépenses, planning et heures)
 
 - **Connexion** par e-mail et mot de passe (inscription désactivée côté Supabase), session persistante. Accès réservé aux membres (`members` : rôle `owner` ou `staff`).
 - **Données dans Supabase** (Postgres) : clients, devis, lignes et historique, synchronisés entre l'iPhone et l'ordinateur. L'app recharge les données quand on y revient.
@@ -27,8 +27,11 @@ Le plan de développement complet, par phases, est dans [`PLAN.md`](PLAN.md).
 - **Navigation** : barre du bas Accueil · Devis · Factures · Dépenses · Plus, une couleur par espace (vert pour les devis, bleu pour les factures, terre pour les dépenses). « Plus » regroupe les clients, l'export comptable, les réglages par thème et le compte.
 - **Accueil** : actions rapides (+ Devis, + Facture, + Ticket), « À faire » (relances, factures en retard, dépenses à rembourser), le mois en cours (devis acceptés, encaissé, dépensé) et le suivi (devis en attente, impayés, taux d'acceptation).
 - **Dépenses** : photo du ticket (appareil photo ou galerie, réduite à 1600 px en JPEG, stockage privé `receipts`), montant TTC au centime (un ticket n'est pas arrondi à 0.05), date, fournisseur, catégorie, mode de paiement, TVA facultative, déménagement concerné, remarque. « Payé de ma poche » → à rembourser, puis « Déjà remboursé ». Total du mois par catégorie. Dans un devis : dépenses liées et marge (avant salaires). Suppression par le patron ou la personne qui a saisi le ticket.
-- **Export comptable** (Plus → Export comptable) : période au choix, CSV des factures, CSV des dépenses, et ZIP des photos des tickets (nommées date_catégorie_fournisseur_montant.jpg, avec la liste des dépenses).
-- **Paramètres** (modifiables par le patron seulement) : entreprise, logo, TVA, délais, catalogue, messages, conditions, **catégories de dépenses**, **facturation** (IBAN ou QR-IBAN, titulaire et adresse du compte, délai de paiement, pied de facture, messages d'envoi et de rappel). Export et import JSON (l'import accepte aussi les fichiers de l'ancienne version).
+- **Planning** (Plus → Planning) : calendrier du mois avec les devis acceptés à leur date (option : aussi les devis en attente). Heure du rendez-vous et fin prévue facultatives dans le devis ; sans heure, le planning compte 08:00. Pour chaque déménagement : client, téléphone et e-mail cliquables, adresses de départ et d'arrivée (lien vers Plans), étage et ascenseur, volume, remarques. Les 3 prochains apparaissent à l'accueil.
+- **Ajout au calendrier du téléphone** : fichier `.ics` par déménagement (bouton dans le devis accepté ou dans le planning), ou tous les déménagements à venir d'un coup. L'événement contient les adresses, le contact du client, le volume, le montant et un lien vers le devis ; fin = fin prévue, sinon 4 h après le début ; rappel 12 h avant. Le fichier ne se met pas à jour tout seul : si l'heure change, il faut l'ajouter à nouveau.
+- **Heures de l'équipe** (Plus → Heures, ou + Heures à l'accueil) : date, début, fin, pause non payée, déménagement concerné, remarque. Plusieurs employés d'un coup pour la même journée. Totaux par employé à la semaine (numéro ISO) ou au mois, heures du déménagement dans le devis. La liste des employés se gère dans Plus → Équipe (patron). Modification et suppression par le patron ou la personne qui a saisi. Aucun taux horaire n'est appliqué.
+- **Export comptable** (Plus → Export comptable) : période au choix, CSV des factures, CSV des dépenses, CSV des heures (heures décimales et total par employé, pour la paie), et ZIP des photos des tickets (nommées date_catégorie_fournisseur_montant.jpg, avec la liste des dépenses).
+- **Paramètres** (modifiables par le patron seulement) : entreprise, logo, TVA, délais, catalogue, messages, conditions, **catégories de dépenses**, **équipe**, **facturation** (IBAN ou QR-IBAN, titulaire et adresse du compte, délai de paiement, pied de facture, messages d'envoi et de rappel). Export et import JSON (l'import accepte aussi les fichiers de l'ancienne version).
 
 Sans Supabase configuré, `npm run dev` démarre en **mode démo** (données dans le navigateur, bandeau jaune).
 En production, l'app refuse de démarrer sans les variables Supabase.
@@ -168,7 +171,8 @@ Le script a besoin de Playwright et de Chromium. Un autre logo pour le PDF peut 
 
 **Mise à jour d'une base existante** : lancer seulement les nouvelles migrations dans SQL Editor, dans l'ordre
 (phase 3 : `20261221090000_invoices.sql` ; dépenses : `20261222090000_expenses.sql`, qui crée aussi le stockage
-privé `receipts` des photos de tickets), ou `supabase db push`. Relancer
+privé `receipts` des photos de tickets ; planning et heures : `20261223090000_planning_hours.sql`, qui ajoute
+l'heure du rendez-vous aux devis et crée la table `work_entries`), ou `supabase db push`. Relancer
 `install_all.sql` en entier fonctionne aussi : toutes les migrations sont relançables sans erreur et ne suppriment rien.
 
 L'offre gratuite suffit pour tester. Pour l'usage réel, il faut l'offre Pro : un projet gratuit est mis
