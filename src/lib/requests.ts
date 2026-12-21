@@ -215,6 +215,33 @@ export function matchClient(clients: Client[], r: { phone: string; email: string
   )
 }
 
+/** Fiche client tirée de la demande : nom, téléphone, e-mail et adresse (celle du départ, où il habite) */
+export function requestClientInfo(r: QuoteRequest): Pick<Client, 'name' | 'phone' | 'email' | 'address' | 'zip' | 'city' | 'country'> {
+  const home = placeFromForm(r.data, 'depart')
+  return {
+    name: r.name.trim() || r.data.Nom?.trim() || '',
+    phone: r.phone.trim(),
+    email: r.email.trim(),
+    ...(home.address || home.city ? home : { address: '', zip: '', city: '', country: 'CH' }),
+  }
+}
+
+/** Client existant complété avec la demande : seuls les champs vides sont remplis (le même objet si rien ne change) */
+export function completeClient(c: Client, info: ReturnType<typeof requestClientInfo>): Client {
+  const next = { ...c }
+  if (!c.name.trim() && info.name) next.name = info.name
+  if (!c.phone.trim() && info.phone) next.phone = info.phone
+  if (!c.email.trim() && info.email) next.email = info.email
+  if (!c.address.trim() && !c.zip.trim() && !c.city.trim() && (info.address || info.city)) {
+    next.address = info.address
+    next.zip = info.zip
+    next.city = info.city
+    next.country = info.country
+  }
+  const changed = (['name', 'phone', 'email', 'address', 'zip', 'city', 'country'] as const).some((k) => next[k] !== c[k])
+  return changed ? next : c
+}
+
 /** D'où vient la demande */
 export function requestSource(r: QuoteRequest): string {
   return r.source === 'lien' ? 'Formulaire envoyé' : 'Site'

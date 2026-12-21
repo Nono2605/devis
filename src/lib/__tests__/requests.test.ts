@@ -189,3 +189,23 @@ describe('état d’une demande', () => {
   })
 })
 
+
+import { completeClient, requestClientInfo } from '../requests'
+
+describe('client tiré de la demande', () => {
+  const now = new Date().toISOString()
+  const r: QuoteRequest = {
+    id: 'r', createdAt: now, updatedAt: now, status: 'nouvelle', name: 'Mme Martin', phone: '079 123 45 67', email: 'm@ex.ch',
+    desiredDate: '', quoteId: null, source: 'lien',
+    data: { Adresse_depart: 'Rue A 1', NPA_depart: '1204', Ville_depart: 'Genève' },
+  }
+  it('nouvelle fiche : nom, contact et adresse de départ', () => {
+    expect(requestClientInfo(r)).toEqual({ name: 'Mme Martin', phone: '079 123 45 67', email: 'm@ex.ch', address: 'Rue A 1', zip: '1204', city: 'Genève', country: 'CH' })
+  })
+  it('client connu : complète les champs vides sans rien écraser', () => {
+    const c: Client = { id: 'c', name: 'Martin', phone: '0791234567', email: '', address: '', zip: '', city: '', country: 'CH', notes: '', createdAt: '', updatedAt: '' }
+    expect(completeClient(c, requestClientInfo(r))).toMatchObject({ name: 'Martin', phone: '0791234567', email: 'm@ex.ch', address: 'Rue A 1', city: 'Genève' })
+    const full = { ...c, email: 'a@b.ch', address: 'Autre 2', city: 'Lancy' }
+    expect(completeClient(full, requestClientInfo(r))).toBe(full)
+  })
+})

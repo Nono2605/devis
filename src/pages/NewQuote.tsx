@@ -19,7 +19,7 @@ import { DEFAULT_START, endTime, quoteDuration } from '../lib/planning'
 import { computeTotals } from '../lib/totals'
 import { downloadBlob, generateQuotePdf } from '../pdf/generate'
 import { backTarget, navigate } from '../router'
-import { matchClient, prefillQuote } from '../lib/requests'
+import { completeClient, matchClient, prefillQuote, requestClientInfo } from '../lib/requests'
 import { RequestFields } from './RequestDetail'
 import type { Client, Place, Quote, QuoteRequest, Settings } from '../types'
 
@@ -72,7 +72,13 @@ async function requestClient(r: QuoteRequest): Promise<Client> {
     ...(r.phone.replace(/\D/g, '').length >= 6 ? await data.listClients(r.phone) : []),
     ...(r.email ? await data.listClients(r.email) : []),
   ]
-  return matchClient(candidates, r) ?? (await data.createClient({ name: r.name, phone: r.phone, email: r.email }))
+  const fromRequest = requestClientInfo(r)
+  const found = matchClient(candidates, r)
+  if (!found) return data.createClient(fromRequest)
+  // client déjà connu : on complète ce qui manque sur sa fiche, sans rien écraser
+  const completed = completeClient(found, fromRequest)
+  if (completed !== found) await data.updateClient(completed)
+  return completed
 }
 
 /** Contenu saisi dans l'assistant, appliqué au devis enregistré */
