@@ -145,7 +145,7 @@ export function SideNavLayout({
     { href: '#/heures', label: 'Heures', icon: 'clock', tone: 'terre', match: ['hours', 'hoursEntry'] },
   ]
   const manage: Item[] = [
-    { href: '#/clients', label: 'Clients', icon: 'users', tone: 'vert', match: ['clients', 'client'] },
+    { href: '#/clients', label: 'Clients', icon: 'users', tone: 'vert', match: ['clients', 'client', 'newClient'] },
     { href: '#/export', label: 'Export comptable', icon: 'download', tone: 'ciel', match: ['export'] },
     { href: '#/plus', label: 'Réglages', icon: 'settings', tone: 'vert', match: ['more', 'settings'] },
   ]

@@ -7,6 +7,7 @@ export type Route =
   | { name: 'newQuote'; clientId: string | null; requestId: string | null }
   | { name: 'clients' }
   | { name: 'client'; id: string }
+  | { name: 'newClient' }
   | { name: 'settings'; section: SettingsSection }
   | { name: 'more' }
   | { name: 'export' }
@@ -37,6 +38,7 @@ export function parseHash(hash: string): Route {
   if (quote?.[1])
     return { name: 'quote', id: decodeURIComponent(quote[1]), ...(quote[2] ? { action: quote[2] as QuoteAction } : {}) }
   if (path === '/devis') return { name: 'list' }
+  if (path === '/clients/nouveau') return { name: 'newClient' }
   const client = /^\/clients\/([^/]+)$/.exec(path)
   if (client?.[1]) return { name: 'client', id: decodeURIComponent(client[1]) }
   if (path === '/clients') return { name: 'clients' }

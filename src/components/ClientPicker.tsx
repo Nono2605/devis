@@ -1,8 +1,107 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { data } from '../data'
 import { useClients, useDebounced } from '../data/hooks'
+import { blankClient } from '../data/defaults'
+import { matchClient } from '../lib/requests'
 import type { Client } from '../types'
 import { Button, Field, TextArea } from './ui'
+
+/** Pré-remplit la fiche d'après ce qui a été tapé dans la recherche (nom, téléphone ou e-mail). */
+export function clientFromSearch(q: string): Client {
+  const s = q.trim()
+  if (s.includes('@')) return blankClient({ email: s })
+  if (/^[+\d][\d\s.\-/()]{5,}$/.test(s)) return blankClient({ phone: s })
+  return blankClient({ name: s })
+}
+
+/**
+ * Nouveau client : rien n'est créé tant qu'on n'a pas touché « Enregistrer le client » (nom obligatoire),
+ * pour ne pas laisser de fiches vides. Signale un client existant avec le même téléphone ou e-mail.
+ */
+export function NewClientForm({
+  initial,
+  onSaved,
+  onCancel,
+  withNotes = false,
+  saveLabel = 'Enregistrer le client',
+}: {
+  initial: Client
+  onSaved: (c: Client) => void
+  onCancel: () => void
+  withNotes?: boolean
+  saveLabel?: string
+}) {
+  const [draft, setDraft] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [twin, setTwin] = useState<Client | null>(null)
+  const phone = useDebounced(draft.phone.trim(), 400)
+  const email = useDebounced(draft.email.trim(), 400)
+
+  // même téléphone ou même e-mail qu'un client déjà enregistré ?
+  useEffect(() => {
+    let active = true
+    const queries = [phone.replace(/\D/g, '').length >= 6 ? phone : '', email.includes('@') ? email : ''].filter(Boolean)
+    if (!queries.length) {
+      setTwin(null)
+      return
+    }
+    Promise.all(queries.map((q) => data.listClients(q)))
+      .then((lists) => active && setTwin(matchClient(lists.flat(), { phone, email })))
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [phone, email])
+
+  async function save() {
+    const c = { ...draft, name: draft.name.trim(), phone: draft.phone.trim(), email: draft.email.trim(), address: draft.address.trim() }
+    if (!c.name) return setError('Indiquez le nom du client.')
+    if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) return setError('E-mail invalide.')
+    setBusy(true)
+    setError('')
+    try {
+      const created = await data.createClient({ name: c.name, phone: c.phone, email: c.email, address: c.address, notes: c.notes })
+      onSaved(created)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Création impossible')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form
+      className="rounded-xl bg-creme-2/60 p-3 ring-1 ring-vert/15"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save()
+      }}
+    >
+      <p className="mb-3 font-semibold text-vert">Nouveau client</p>
+      <ClientFields client={draft} onChange={setDraft} withNotes={withNotes} />
+      {twin && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-950 ring-1 ring-amber-200">
+          <span className="min-w-0 flex-1">
+            Déjà enregistré : <strong>{twin.name || 'Sans nom'}</strong> ({[twin.phone, twin.email].filter(Boolean).join(' · ')})
+          </span>
+          <Button variant="secondary" onClick={() => onSaved(twin)}>
+            Utiliser ce client
+          </Button>
+        </div>
+      )}
+      {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+      <div className="mt-3 flex gap-2">
+        <Button variant="secondary" onClick={onCancel} disabled={busy}>
+          Annuler
+        </Button>
+        <Button type="submit" className="flex-1" disabled={busy || !draft.name.trim()}>
+          {busy ? 'Enregistrement…' : saveLabel}
+        </Button>
+      </div>
+      {!draft.name.trim() && <p className="mt-1 text-xs text-encre/50">Le nom est obligatoire.</p>}
+    </form>
+  )
+}
 
 /** Champs modifiables d'un client (enregistrés par le parent). */
 export function ClientFields({ client, onChange, withNotes = false }: { client: Client; onChange: (c: Client) => void; withNotes?: boolean }) {
@@ -40,8 +139,7 @@ export function ClientPicker({
   onEdit: (c: Client) => void
 }) {
   const [search, setSearch] = useState('')
-  const [creating, setCreating] = useState(false)
-  const [error, setError] = useState('')
+  const [creating, setCreating] = useState<Client | null>(null)
   const debounced = useDebounced(search.trim(), 250)
   const { data: results, loading } = useClients(debounced)
 
@@ -65,22 +163,20 @@ export function ClientPicker({
     )
   }
 
-  async function create() {
-    setCreating(true)
-    setError('')
-    try {
-      const q = search.trim()
-      const isPhone = /^[+\d][\d\s.\-/()]{5,}$/.test(q)
-      const isEmail = q.includes('@')
-      const c = await data.createClient(isPhone ? { phone: q } : isEmail ? { email: q } : { name: q })
-      setSearch('')
-      onSelect(c)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Création impossible')
-    } finally {
-      setCreating(false)
-    }
-  }
+  const create = () => setCreating(clientFromSearch(search))
+
+  if (creating)
+    return (
+      <NewClientForm
+        initial={creating}
+        onCancel={() => setCreating(null)}
+        onSaved={(c) => {
+          setCreating(null)
+          setSearch('')
+          onSelect(c)
+        }}
+      />
+    )
 
   const show = debounced.length > 0
   return (
@@ -112,7 +208,6 @@ export function ClientPicker({
           <li>
             <button
               type="button"
-              disabled={creating}
               onClick={create}
               className="flex min-h-12 w-full items-center bg-creme px-3 text-left font-semibold text-vert disabled:opacity-50"
             >
@@ -122,11 +217,10 @@ export function ClientPicker({
         </ul>
       )}
       {!show && (
-        <Button variant="secondary" className="mt-2" onClick={create} disabled={creating}>
+        <Button variant="secondary" className="mt-2" onClick={create}>
           + Nouveau client
         </Button>
       )}
-      {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
     </div>
   )
 }

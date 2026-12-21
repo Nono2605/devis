@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Header, HeaderAction } from '../components/Header'
+import { NewClientForm } from '../components/ClientPicker'
+import { BackLink, Header, HeaderAction } from '../components/Header'
+import { blankClient } from '../data/defaults'
 import { Icon } from '../components/Icons'
 import { ErrorBox } from '../components/QuoteCard'
 import { SearchField } from '../components/ui'
-import { data } from '../data'
 import { useClients, useDebounced } from '../data/hooks'
 import { navigate } from '../router'
 
@@ -11,30 +12,19 @@ export default function ClientsList() {
   const [search, setSearch] = useState('')
   const debounced = useDebounced(search.trim(), 250)
   const { data: clients, loading, error, reload } = useClients(debounced)
-  const [createError, setCreateError] = useState('')
-
-  async function onNew() {
-    try {
-      const c = await data.createClient({})
-      navigate(`/clients/${c.id}`)
-    } catch (e) {
-      setCreateError(e instanceof Error ? e.message : 'Création impossible')
-    }
-  }
 
   return (
     <>
       <Header
         title="Clients"
         right={
-          <HeaderAction onClick={() => void onNew()}>
+          <HeaderAction onClick={() => navigate('/clients/nouveau')}>
             <Icon name="plus" size={18} /> Nouveau
           </HeaderAction>
         }
       />
       <main className="mx-auto max-w-3xl space-y-3 p-3">
         {error && <ErrorBox message={error} onRetry={reload} />}
-        {createError && <ErrorBox message={createError} />}
         <SearchField value={search} onChange={setSearch} placeholder="Rechercher (nom, téléphone, e-mail)" />
         {loading && clients.length === 0 ? (
           <p className="p-6 text-center text-encre/50">Chargement…</p>
@@ -61,6 +51,25 @@ export default function ClientsList() {
             ))}
           </ul>
         )}
+      </main>
+    </>
+  )
+}
+
+/** Nouveau client : la fiche n'est créée qu'à l'enregistrement. */
+export function NewClientPage() {
+  return (
+    <>
+      <Header title="Nouveau client" left={<BackLink href="#/clients" />} />
+      <main className="mx-auto max-w-3xl p-3">
+        <div className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-vert/10">
+          <NewClientForm
+            initial={blankClient()}
+            withNotes
+            onCancel={() => navigate('/clients')}
+            onSaved={(c) => navigate(`/clients/${c.id}`)}
+          />
+        </div>
       </main>
     </>
   )

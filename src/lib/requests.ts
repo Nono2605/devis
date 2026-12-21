@@ -159,8 +159,8 @@ const phoneDigits = (p: string) => {
   return digits.replace(/^(00)?41/, '').replace(/^0/, '')
 }
 
-/** Client existant ayant le même téléphone ou le même e-mail que la demande. */
-export function matchClient(clients: Client[], r: QuoteRequest): Client | null {
+/** Client existant ayant le même téléphone (formats différents admis) ou le même e-mail. */
+export function matchClient(clients: Client[], r: { phone: string; email: string }): Client | null {
   const phone = phoneDigits(r.phone)
   const email = r.email.trim().toLowerCase()
   return (
