@@ -1,7 +1,7 @@
 {
   "name": "devis-ginier",
   "private": true,
-  "version": "0.8.2",
+  "version": "0.9.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,8 @@
     "test:api": "scripts/test-api.sh",
     "check:rls": "node --env-file-if-exists=.env.local scripts/check-rls.mjs",
     "test:functions": "scripts/test-functions.sh",
+    "test:notify": "scripts/test-notify.sh",
+    "push:keys": "node scripts/push-keys.mjs",
     "db:start": "supabase start && node scripts/dev-env.mjs",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
@@ -35,6 +37,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "http_ece": "^1.2.3",
     "supabase": "^3.7.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",

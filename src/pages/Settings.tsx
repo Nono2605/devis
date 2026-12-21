@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Header } from '../components/Header'
+import { PushCard } from '../components/PushCard'
 import { Icon } from '../components/Icons'
 import { NumberInput } from '../components/NumberInput'
 import { Button, Card, Field, TextArea, Toggle } from '../components/ui'
@@ -24,6 +25,7 @@ export const SECTION_TITLES: Record<SettingsSection, string> = {
   facturation: 'Facturation',
   depenses: 'Dépenses',
   equipe: 'Équipe',
+  notifications: 'Notifications',
   sauvegarde: 'Sauvegarde et import',
 }
 
@@ -142,7 +144,7 @@ function SettingsForm({ initial, section }: { initial: Settings; section: Settin
         right={<span className="pr-2 text-xs text-creme/80">{status}</span>}
       />
       <main className="mx-auto max-w-3xl space-y-3 p-3">
-        {!isOwner && section !== 'sauvegarde' && (
+        {!isOwner && section !== 'sauvegarde' && section !== 'notifications' && (
           <p className="rounded-2xl bg-amber-100 p-3 text-sm text-amber-900">
             Seul le patron peut modifier les paramètres. Ils sont affichés en lecture seule.
           </p>
@@ -313,6 +315,8 @@ function SettingsForm({ initial, section }: { initial: Settings; section: Settin
         )}
 
         </fieldset>
+
+        {section === 'notifications' && <PushCard />}
 
         {section === 'sauvegarde' && (
         <>

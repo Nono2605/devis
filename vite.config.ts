@@ -34,6 +34,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+        // notifications push (réception et ouverture de l'app au toucher)
+        importScripts: ['push-sw.js'],
       },
     }),
   ],

@@ -42,7 +42,7 @@ end $$;
 grant execute on all functions in schema tests to anon, authenticated;
 
 -- Jeu de données (en superutilisateur, RLS ignorée)
-truncate public.work_entries, public.expenses, public.invoice_events, public.invoices, public.quote_events, public.quote_lines, public.quote_photos, public.quotes, public.clients,
+truncate public.push_subscriptions, public.push_log, public.work_entries, public.expenses, public.invoice_events, public.invoices, public.quote_events, public.quote_lines, public.quote_photos, public.quotes, public.clients,
   public.members, public.counters restart identity cascade;
 delete from storage.objects;
 delete from auth.users;
@@ -422,4 +422,38 @@ select tests.ok(public.quote_lock('22222222-2222-2222-2222-222222222222') is nul
 reset role;
 set local role anon;
 select tests.ok(tests.fails($$select public.quote_lock('22222222-2222-2222-2222-222222222222')$$), 'visiteur (anon) : quote_lock inaccessible');
+rollback;
+
+------------------------------------------------------------------ notifications push
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select tests.ok(not tests.fails($$select public.save_push_subscription('https://push.example/abc', 'cle', 'auth', 'iPhone', true, false)$$),
+  'employé : abonne son appareil');
+select tests.ok((select quotes and not invoices and user_id = '00000000-0000-0000-0000-00000000000b' from public.push_subscriptions),
+  'push : préférences et propriétaire enregistrés');
+select tests.ok(tests.fails($$select public.save_push_subscription('http://push.example/x', 'cle', 'auth', '', true, true)$$),
+  'push : adresse non https refusée');
+select tests.ok(tests.fails($$insert into public.push_subscriptions (user_id, endpoint, p256dh, auth)
+  values ('00000000-0000-0000-0000-00000000000a', 'https://push.example/autre', 'k', 'a')$$),
+  'employé : ne peut pas abonner un autre compte');
+select tests.ok(tests.visible('select * from public.push_log') = 0, 'push_log : invisible pour les membres');
+select tests.ok(tests.fails($$insert into public.push_log (item_key) values ('x')$$), 'push_log : écriture refusée aux membres');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select tests.ok(tests.visible('select * from public.push_subscriptions') = 0, 'patron : ne voit pas les appareils des autres');
+select tests.ok(tests.affected($$delete from public.push_subscriptions$$) = 0, 'patron : ne supprime pas les appareils des autres');
+-- même appareil, autre compte : l'abonnement passe au compte connecté
+select public.save_push_subscription('https://push.example/abc', 'cle2', 'auth2', 'iPhone', true, true);
+select tests.ok(tests.visible('select * from public.push_subscriptions') = 1, 'push : appareil repris par le compte connecté');
+select tests.ok(tests.affected($$update public.push_subscriptions set invoices = false$$) = 1
+            and tests.affected($$delete from public.push_subscriptions$$) = 1, 'push : modifie et supprime son appareil');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select tests.ok(tests.fails($$select public.save_push_subscription('https://push.example/nm', 'cle', 'auth', '', true, true)$$),
+  'non-membre : abonnement refusé');
+reset role;
+set local role anon;
+select tests.ok(tests.visible('select * from public.push_subscriptions') = -1 or tests.visible('select * from public.push_subscriptions') = 0,
+  'visiteur (anon) : aucun abonnement visible');
+select tests.ok(tests.fails($$select public.save_push_subscription('https://push.example/an', 'cle', 'auth', '', true, true)$$),
+  'visiteur (anon) : abonnement refusé');
 rollback;

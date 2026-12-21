@@ -20,7 +20,7 @@ export type Route =
 
 export type QuoteAction = 'relancer' | 'envoyer'
 
-export const SETTINGS_SECTIONS = ['entreprise', 'devis', 'facturation', 'depenses', 'equipe', 'sauvegarde'] as const
+export const SETTINGS_SECTIONS = ['entreprise', 'devis', 'facturation', 'depenses', 'equipe', 'notifications', 'sauvegarde'] as const
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 
 export function parseHash(hash: string): Route {

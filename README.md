@@ -19,6 +19,7 @@ Le plan de développement complet, par phases, est dans [`PLAN.md`](PLAN.md).
 - **Tableau de bord** (accueil) : devis en attente (nombre et CHF), taux d'acceptation sur 30 et 90 jours (acceptés / envoyés), chiffre accepté du mois, liste « À relancer » avec un bouton qui ouvre directement la relance préparée. Badge sur l'onglet Accueil.
 - **Relances** : message préparé et modifiable, par WhatsApp, e-mail ou partage du PDF, enregistré dans l'historique. Nombre de relances visible partout. Option « Ne plus relancer » par devis.
 - **Relance automatique par e-mail** : retirée de l'interface (v0.8.2). La fonction `reminders` et ses colonnes restent dans le code et la base, mais l'app coupe le réglage : aucun e-mail automatique ne part. Les relances se font à la main depuis le devis.
+- **Notifications push** (Réglages → Notifications, à activer sur chaque appareil) : chaque matin, « Devis à relancer » (mêmes règles que la liste « À relancer ») et « Facture en retard » (échéance dépassée, sans rappel de paiement depuis N jours). Un même devis ou une même facture n'est rappelé qu'une fois tous les N jours (« Relancer après »). Toucher la notification ouvre le devis, la facture ou la liste. Choix devis / factures par appareil, bouton « Envoyer un essai ». Sur iPhone : iOS 16.4 au minimum et app ajoutée à l'écran d'accueil. Envoi par l'Edge Function `notify` (Web Push chiffré, sans service payant).
 - **Factures** (phase 3) : depuis un devis accepté (« Créer la facture », ou une autre facture pour un acompte ou un complément) ou à partir de rien. Brouillon modifiable, puis **émission** : numéro `F-AAAA-NNNN` attribué par la base, sans trou, et contenu figé (client, lignes, entreprise, coordonnées bancaires).
 - **Bulletin QR suisse** en bas de la page 1 du PDF (norme SIX, 210 × 105 mm, texte en Helvetica), avec une référence lisible : mois et année d'émission puis numéro de la facture (F-2026-0002 émise en décembre 2026 → `RF16 1226 0002`). **Référence RF** (ISO 11649) avec un IBAN ordinaire : les 2 chiffres après « RF » sont une clé de contrôle obligatoire calculée automatiquement (la banque refuse une référence mal recopiée). **QRR** (27 chiffres) si le compte est un QR-IBAN. Une facture déjà émise garde sa référence.
 - **Factures immuables** : une facture émise ne se modifie plus et ne se supprime jamais (règle dans la base, trigger). Pour corriger : « Annuler par un avoir » (`A-AAAA-NNNN`, la facture passe en « Annulée »), puis « Créer une facture corrigée ». Seuls les brouillons se suppriment.
@@ -56,6 +57,7 @@ Tests de la base (sur un PostgreSQL **local**, jamais sur Supabase) :
 npm run test:db    # migrations (2 passages) + RLS, numérotation, règles métier
 npm run test:api   # couche Supabase de l'app via PostgREST local (binaire postgrest requis)
 npm run test:functions  # Edge Function « reminders » (Deno + PostgREST + faux Resend)
+npm run test:notify     # Edge Function « notify » (Deno + PostgREST + faux service push qui déchiffre)
 ```
 
 Vérification de la RLS sur le **vrai** projet (clé anon, sans session : rien ne doit être lisible) :
@@ -113,12 +115,13 @@ Edge Function de relance en local : créer `supabase/functions/.env` (non versio
 ```
 supabase/
   migrations/     schéma, RLS, fonctions SQL (relançables sans erreur)
-  functions/      Edge Functions (Deno) : reminders + règles partagées (_shared)
+  functions/      Edge Functions (Deno) : notify (notifications push), reminders (retirée) + règles partagées (_shared)
   config.jsonc    configuration de la stack locale (npm run db:start)
   seed.sql        comptes et données de test, base locale uniquement
   install_all.sql toutes les migrations en un fichier (généré : npm run db:bundle)
   setup_owner.sql ajout du patron dans members (à lancer une fois)
-  cron_reminders.sql tâche quotidienne de relance auto (facultatif)
+  cron_notify.sql tâche quotidienne des notifications push
+  cron_reminders.sql ancienne relance auto par e-mail (à ne plus lancer)
   tests/          simulation Supabase + tests RLS pour PostgreSQL local
 src/
   data/       couche de données : interface commune, version Supabase, version démo,
@@ -185,6 +188,41 @@ en pause après une semaine sans activité et n'a pas de sauvegarde automatique.
 L'option n'est plus dans l'app depuis la v0.8.2 et l'app la désactive à l'ouverture des Paramètres.
 Ne déployez pas la fonction `reminders` ni `supabase/cron_reminders.sql`. Si vous l'aviez fait, vous pouvez
 supprimer la tâche planifiée dans Supabase (Database → Cron).
+
+### 1 ter. Notifications push
+
+À faire une fois, avec la [Supabase CLI](https://supabase.com/docs/guides/cli) connectée au projet
+(`npx supabase login` puis `npx supabase link --project-ref <ref>`).
+
+1. Générer les clés (sur votre PC, dans le dossier du projet) :
+
+   ```bash
+   npm run push:keys
+   ```
+
+2. Enregistrer les secrets de la fonction : Supabase → Edge Functions → Secrets (ou `npx supabase secrets set …`) :
+   - `VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY` : les deux lignes affichées à l'étape 1 ;
+   - `VAPID_SUBJECT` : `mailto:` suivi de l'e-mail de l'entreprise (exigé par Apple et Google) ;
+   - `CRON_SECRET` : une longue chaîne aléatoire de votre choix.
+
+   La clé privée reste uniquement dans ces secrets : ni Vercel, ni GitHub.
+3. Déployer la fonction :
+
+   ```bash
+   npx supabase functions deploy notify --no-verify-jwt
+   ```
+
+   `--no-verify-jwt` est voulu : la tâche du matin est protégée par `CRON_SECRET`, et l'essai vérifie le compte connecté.
+4. Lancer la migration `20261226090000_push.sql` (ou `install_all.sql`), puis remplir et lancer
+   `supabase/cron_notify.sql` dans le SQL Editor (tâche chaque matin vers 7 h 45).
+5. Sur l'iPhone, dans l'app ouverte depuis l'écran d'accueil : Réglages → Notifications → « Activer les notifications »,
+   accepter, puis « Envoyer un essai ». Chaque personne active les notifications sur ses propres appareils.
+
+Contrôle sans rien envoyer :
+
+```bash
+curl -X POST "https://<ref>.supabase.co/functions/v1/notify?dry=1" -H "x-cron-secret: <CRON_SECRET>"
+```
 
 ### 2. Vercel
 
