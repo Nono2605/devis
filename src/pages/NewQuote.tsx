@@ -1,3 +1,5 @@
+import { GuardedBack } from '../components/LeaveGuard'
+import { restoreContent, sameContent } from '../lib/dirty'
 import { labourLine } from '../lib/lines'
 import { formatAddress, hasAddress } from '../lib/address'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -344,10 +346,47 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
   }
 
   const current = STEPS[step] ?? STEPS[0]
-  // la flèche quitte l'assistant (la saisie est gardée) ; « Retour » en bas revient à l'étape précédente
+  // la flèche quitte l'assistant et propose d'enregistrer le brouillon ; « Retour » en bas revient à l'étape précédente
   const from = backTarget()
   const exitHref = requestId ? `#/demandes/${requestId}` : from && !from.startsWith('#/devis/nouveau') ? from : '#/devis'
-  const back = <BackLink href={exitHref} />
+  // saisie à garder ? brouillon déjà enregistré : modifié depuis l'ouverture ; sinon : quelque chose a été saisi
+  const startContent = useRef(stored ? initial.quote : newQuote(settings))
+  const dirty = stored
+    ? !sameContent(quote, startContent.current)
+    : (client?.id ?? null) !== (initial.client?.id ?? null) || !sameContent(quote, startContent.current)
+
+  /** « Enregistrer » : le brouillon est créé (ou mis à jour) dans la base, sans passer par les autres étapes */
+  async function saveDraftNow() {
+    window.clearTimeout(saveTimer.current)
+    window.clearTimeout(clientTimer.current)
+    if (client) await data.updateClient(client)
+    const target = stored ? quote : await data.createQuote({ clientId: client?.id ?? null })
+    await data.saveQuote(withContent(target, quote, client?.id ?? null, !!requestId))
+    clearDraft()
+  }
+
+  /** « Ne pas enregistrer » : brouillon d'une demande remis comme à l'ouverture ; sinon la saisie est oubliée */
+  async function discardChanges() {
+    window.clearTimeout(saveTimer.current)
+    if (stored) await data.saveQuote(restoreContent(quote, startContent.current))
+    clearDraft()
+  }
+
+  const back = (
+    <GuardedBack
+      href={exitHref}
+      dirty={dirty}
+      title="Enregistrer le brouillon ?"
+      message={
+        stored
+          ? `Le brouillon ${quote.number} a été modifié.`
+          : 'Le devis sera enregistré en brouillon dans la liste des devis : vous le compléterez plus tard.'
+      }
+      saveLabel="Enregistrer le brouillon"
+      onSave={saveDraftNow}
+      onDiscard={discardChanges}
+    />
+  )
 
   return (
     <>

@@ -1,3 +1,5 @@
+import { GuardedBack } from '../components/LeaveGuard'
+import { restoreContent, sameContent } from '../lib/dirty'
 import { formatAddress, hasAddress } from '../lib/address'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ClientPicker } from '../components/ClientPicker'
@@ -124,6 +126,8 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
   locked.current = !!lock
 
   const latest = useRef(quote)
+  /** Devis à l'ouverture : « Ne pas enregistrer » y revient */
+  const original = useRef(initial.quote)
   const timer = useRef<number | undefined>(undefined)
   const queue = useRef<Promise<void>>(Promise.resolve())
   const editedLogged = useRef(false)
@@ -423,7 +427,24 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
 
   return (
     <>
-      <Header title={quote.number} left={<BackButton />} right={<SaveIndicator state={saveState} />} />
+      <Header
+        title={quote.number}
+        left={
+          <GuardedBack
+            href={backTarget()}
+            dirty={!lock && !sameContent(quote, original.current)}
+            message={`Le devis ${quote.number} a été modifié.`}
+            onSave={persist}
+            onDiscard={async () => {
+              // retour au devis tel qu'il était à l'ouverture
+              latest.current = restoreContent(latest.current, original.current)
+              setQuote(latest.current)
+              await persist()
+            }}
+          />
+        }
+        right={<SaveIndicator state={saveState} />}
+      />
 
       <main className="mx-auto max-w-3xl space-y-3 p-3">
         {saveState === 'error' && (

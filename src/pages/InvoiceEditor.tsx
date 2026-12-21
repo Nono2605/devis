@@ -1,3 +1,4 @@
+import { GuardedBack } from '../components/LeaveGuard'
 import { addressLines } from '../lib/address'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatReference } from 'swissqrbill/utils'
@@ -121,6 +122,8 @@ function DraftEditor({ initial, onIssued }: { initial: Loaded; onIssued: () => P
   const [actionError, setActionError] = useState('')
   const [busy, setBusy] = useState(false)
   const latest = useRef(invoice)
+  /** Brouillon à l'ouverture : « Ne pas enregistrer » y revient */
+  const original = useRef(initial.invoice)
   const timer = useRef<number | undefined>(undefined)
   const queue = useRef<Promise<void>>(Promise.resolve())
   const clientTimer = useRef<number | undefined>(undefined)
@@ -242,7 +245,26 @@ function DraftEditor({ initial, onIssued }: { initial: Loaded; onIssued: () => P
 
   return (
     <>
-      <Header title={`${title} (brouillon)`} left={<BackButton />} right={<SaveIndicator state={saveState} />} />
+      <Header
+        title={`${title} (brouillon)`}
+        left={
+          <GuardedBack
+            href={backTarget()}
+            dirty={
+              invoice.clientId !== original.current.clientId ||
+              JSON.stringify(invoice.snapshot) !== JSON.stringify(original.current.snapshot)
+            }
+            message="Ce brouillon a été modifié."
+            onSave={persist}
+            onDiscard={async () => {
+              latest.current = { ...latest.current, clientId: original.current.clientId, snapshot: original.current.snapshot }
+              setInvoice(latest.current)
+              await persist()
+            }}
+          />
+        }
+        right={<SaveIndicator state={saveState} />}
+      />
       <main className="mx-auto max-w-3xl space-y-3 p-3">
         {saveState === 'error' && (
           <ErrorBox
