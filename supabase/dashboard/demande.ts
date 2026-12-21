@@ -17,6 +17,7 @@ const IGNORED = /* @__PURE__ */ new Set([
 	"subject",
 	"from_name",
 	"redirect",
+	"lien",
 	"g-recaptcha-response",
 	"h-captcha-response"
 ]);
@@ -131,6 +132,10 @@ async function ipHash(ip, salt) {
 function allowedOrigins(env) {
 	const list = (env ?? "").split(",").map((s) => s.trim().replace(/\/$/, "")).filter(Boolean);
 	return list.length ? list : ["https://ginier-co.ch", "https://www.ginier-co.ch"];
+}
+/** Jeton d'un lien de formulaire : 64 caractères hexadécimaux (voir request_links). */
+function isLinkToken(t) {
+	return /^[0-9a-f]{64}$/.test(t);
 }
 // supabase/functions/_shared/webpush.ts
 const enc = new TextEncoder();
@@ -261,6 +266,8 @@ async function sendPush(target, message, keys, opts = {}) {
 * - POST, JSON ou formulaire classique. Pas de jeton : c'est un formulaire public.
 * - Protections : origine du site seulement (navigateurs), case anti-robot, tailles limitées,
 *   5 demandes par heure et par adresse IP (seule une empreinte est gardée), 60 par heure au total.
+* - Lien de formulaire envoyé par l'app (?lien=<jeton>, table request_links) : GET → le lien est-il valable
+*   (et pour qui), POST → la demande, acceptée depuis le formulaire de l'app. Un lien ne sert qu'une fois.
 *
 * Secrets : ceux de « notify » (VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT) pour la notification ;
 * ALLOWED_ORIGINS (facultatif) pour changer les adresses du site autorisées.
@@ -271,10 +278,12 @@ const ALL_PER_HOUR = 60;
 Deno.serve(async (req) => {
 	const origins = allowedOrigins(Deno.env.get("ALLOWED_ORIGINS"));
 	const origin = req.headers.get("Origin")?.replace(/\/$/, "") ?? "";
+	const token = new URL(req.url).searchParams.get("lien") ?? "";
+	const viaLink = token !== "";
 	const cors = {
-		"Access-Control-Allow-Origin": origins.includes(origin) ? origin : origins[0] ?? "",
+		"Access-Control-Allow-Origin": viaLink && origin ? origin : origins.includes(origin) ? origin : origins[0] ?? "",
 		"Access-Control-Allow-Headers": "content-type",
-		"Access-Control-Allow-Methods": "POST, OPTIONS",
+		"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 		Vary: "Origin"
 	};
 	const json = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -285,8 +294,38 @@ Deno.serve(async (req) => {
 		}
 	});
 	if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-	if (req.method !== "POST") return json({ error: "méthode non prise en charge" }, 405);
-	if (origin && !origins.includes(origin)) return json({ error: "origine non autorisée" }, 403);
+	if (viaLink && !isLinkToken(token)) return json({ error: "Lien invalide" }, 404);
+	if (req.method !== "POST" && !(viaLink && req.method === "GET")) return json({ error: "méthode non prise en charge" }, 405);
+	if (!viaLink && origin && !origins.includes(origin)) return json({ error: "origine non autorisée" }, 403);
+	const sb = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", { auth: { persistSession: false } });
+	let link = null;
+	if (viaLink) {
+		const res = await sb.from("request_links").select("id, name, phone, email, expires_at, used_at").eq("token", token).maybeSingle();
+		if (res.error) return json({ error: "Lien indisponible pour le moment" }, 500);
+		link = res.data;
+		if (!link) return json({ error: "Lien invalide" }, 404);
+		if (link.used_at) return json({
+			error: "Ce formulaire a déjà été envoyé. Merci !",
+			used: true
+		}, 410);
+		if (new Date(link.expires_at).getTime() < Date.now()) return json({
+			error: "Ce lien a expiré",
+			expired: true
+		}, 410);
+		if (req.method === "GET") {
+			const company = ((await sb.from("settings").select("data").eq("id", 1).maybeSingle()).data?.data)?.company;
+			return json({
+				ok: true,
+				name: link.name,
+				phone: link.phone,
+				email: link.email,
+				company: {
+					name: company?.name ?? "",
+					phone: company?.phone ?? ""
+				}
+			});
+		}
+	}
 	let payload;
 	try {
 		if ((req.headers.get("Content-Type") ?? "").includes("application/json")) {
@@ -304,7 +343,6 @@ Deno.serve(async (req) => {
 	}
 	const parsed = parseRequest(payload);
 	if (!parsed.ok) return parsed.spam ? json({ ok: true }) : json({ error: parsed.error }, 400);
-	const sb = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", { auth: { persistSession: false } });
 	const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "";
 	const salt = Deno.env.get("IP_SALT") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "ginier";
 	const hash = ip ? await ipHash(ip, salt) : "";
@@ -324,16 +362,29 @@ Deno.serve(async (req) => {
 		if ((mine.count ?? 0) >= PER_IP_PER_HOUR) return json({ error: "Trop de demandes envoyées, réessayez plus tard" }, 429);
 	}
 	const r = parsed.request;
+	if (link) {
+		const claim = await sb.from("request_links").update({ used_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", link.id).is("used_at", null).select("id");
+		if (claim.error) return json({ error: "Enregistrement impossible pour le moment" }, 500);
+		if (!claim.data?.length) return json({
+			error: "Ce formulaire a déjà été envoyé. Merci !",
+			used: true
+		}, 410);
+	}
 	const ins = await sb.from("quote_requests").insert({
 		name: r.name,
 		phone: r.phone,
 		email: r.email,
 		desired_date: r.desiredDate,
 		data: r.data,
-		ip_hash: hash
+		ip_hash: hash,
+		source: link ? "lien" : "site"
 	}).select("id").single();
-	if (ins.error || !ins.data) return json({ error: "Enregistrement impossible pour le moment" }, 500);
+	if (ins.error || !ins.data) {
+		if (link) await sb.from("request_links").update({ used_at: null }).eq("id", link.id);
+		return json({ error: "Enregistrement impossible pour le moment" }, 500);
+	}
 	const id = ins.data.id;
+	if (link) await sb.from("request_links").update({ request_id: id }).eq("id", link.id);
 	const publicKey = Deno.env.get("VAPID_PUBLIC_KEY")?.trim();
 	const privateKey = Deno.env.get("VAPID_PRIVATE_KEY")?.trim();
 	const subject = Deno.env.get("VAPID_SUBJECT")?.trim();

@@ -112,6 +112,33 @@ for _ in 1 2 3 4; do send "$GOOD" >/dev/null; done
 r=$(send "$GOOD"); [[ $r == *"HTTP 429"* && $(rows) == 6 ]] || fail "limite par IP"; echo "✓ 6e demande en une heure depuis la même adresse → 429"
 r=$(IP=192.0.2.44 send "$GOOD"); [[ $r == *"HTTP 200"* ]] || fail "autre adresse"; echo "✓ une autre adresse passe encore"
 
+# ---- lien de formulaire envoyé par l'app (servi depuis l'app : autre origine que le site)
+APP=https://app-ginier.example
+T1=$(printf 'a%.0s' $(seq 1 64)); T2=$(printf 'b%.0s' $(seq 1 64)); T3=$(printf 'c%.0s' $(seq 1 64))
+$PSQL -q -d "$DB" <<SQL
+update public.settings set data = jsonb_build_object('company', jsonb_build_object('name', 'Ginier & Co', 'phone', '022 000 00 00', 'iban', 'CH00 secret'));
+insert into public.request_links (token, name, phone) values ('$T1', 'M. Bouche', '079 222 33 44'), ('$T2', '', '');
+insert into public.request_links (token, expires_at) values ('$T3', now() - interval '1 day');
+SQL
+link() { curl -s -w "\nHTTP %{http_code}" "localhost:8000/?lien=$1" -H "Origin: $APP" -H "x-forwarded-for: 192.0.2.77" "${@:2}"; }
+r=$(curl -s -i -X OPTIONS "localhost:8000/?lien=$T1" -H "Origin: $APP" -H 'Access-Control-Request-Method: POST')
+[[ $r == *"access-control-allow-origin: $APP"* ]] || fail "CORS lien"; echo "✓ lien : le formulaire de l'app est autorisé (CORS)"
+r=$(link "$T1"); [[ $r == *"HTTP 200"* && $r == *'"name":"M. Bouche"'* && $r == *'"Ginier & Co"'* && $r != *iban* && $r != *secret* ]] || fail "GET lien"
+echo "✓ lien valable : pré-remplissage et nom de l'entreprise, rien d'autre"
+r=$(link "$(printf 'd%.0s' $(seq 1 64))"); [[ $r == *"HTTP 404"* ]] || fail "lien inconnu"; echo "✓ lien inconnu → 404"
+r=$(link "pas-un-jeton"); [[ $r == *"HTTP 404"* ]] || fail "jeton mal formé"; echo "✓ jeton mal formé → 404"
+r=$(link "$T3"); [[ $r == *"HTTP 410"* && $r == *expir* ]] || fail "lien expiré"; echo "✓ lien expiré → 410"
+before=$(rows)
+r=$(link "$T1" -X POST -H 'Content-Type: application/json' -d '{"Nom":"M. Bouche","Telephone":"079 222 33 44","Prestation":"Débarras","lien":"x"}')
+[[ $r == *"HTTP 200"* && $(rows) == $((before + 1)) ]] || fail "POST lien"
+[[ $($PSQL -tA -d "$DB" -c "select q.source || '|' || (q.data ? 'lien')::text || '|' || (l.used_at is not null)::text from quote_requests q join request_links l on l.request_id = q.id where l.token = '$T1'") == "lien|false|true" ]] || fail "demande liée"
+echo "✓ formulaire du lien envoyé : demande « lien » enregistrée, lien marqué utilisé"
+r=$(link "$T1" -X POST -H 'Content-Type: application/json' -d '{"Nom":"Encore","Telephone":"0790000000"}')
+[[ $r == *"HTTP 410"* && $(rows) == $((before + 1)) ]] || fail "lien réutilisé"; echo "✓ lien déjà utilisé → 410, rien enregistré"
+r=$(link "$T1"); [[ $r == *"HTTP 410"* && $r == *'"used":true'* ]] || fail "GET lien utilisé"; echo "✓ réouvrir le lien : « déjà envoyé »"
+r=$(curl -s -w "\nHTTP %{http_code}" -X POST localhost:8000 -H "Origin: $APP" -H 'Content-Type: application/json' -d "$GOOD")
+[[ $r == *"HTTP 403"* ]] || fail "app sans lien"; echo "✓ sans lien, l'app (autre origine) ne peut pas envoyer → 403"
+
 r=$(curl -s localhost:54321/rest/v1/quote_requests -H "Authorization: Bearer $(jwt anon)")
 [[ $r != *"Martin"* ]] || fail "lecture anonyme"; echo "✓ visiteur anonyme : demandes illisibles par l'API"
 r=$(curl -s localhost:54321/rest/v1/quote_requests -H "Authorization: Bearer $(jwt authenticated 00000000-0000-0000-0000-00000000000b)")

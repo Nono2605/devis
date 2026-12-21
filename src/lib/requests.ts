@@ -168,3 +168,8 @@ export function matchClient(clients: Client[], r: { phone: string; email: string
     null
   )
 }
+
+/** D'où vient la demande */
+export function requestSource(r: QuoteRequest): string {
+  return r.source === 'lien' ? 'Formulaire envoyé' : 'Site'
+}

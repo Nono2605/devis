@@ -103,7 +103,7 @@ export default function Dashboard() {
                 href={newRequests.length === 1 && newRequests[0] ? `#/demandes/${newRequests[0].id}` : '#/demandes'}
                 icon="inbox"
                 tone="terre"
-                title={newRequests.length === 1 ? `Nouvelle demande : ${newRequests[0]?.name ?? ''}` : `${newRequests.length} nouvelles demandes du site`}
+                title={newRequests.length === 1 ? `Nouvelle demande : ${newRequests[0]?.name ?? ''}` : `${newRequests.length} nouvelles demandes de devis`}
                 detail="Préparer le devis"
               />
             )}

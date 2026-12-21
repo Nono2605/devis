@@ -26,6 +26,7 @@ import type {
   QuoteStatus,
   QuoteRequest,
   QuoteSummary,
+  RequestLink,
   RequestStatus,
   Settings,
 } from '../types'
@@ -411,6 +412,30 @@ function toRequest(r: RequestRow): QuoteRequest {
     source: r.source,
   }
 }
+
+interface LinkRow {
+  id: string
+  token: string
+  created_at: string
+  name: string
+  phone: string
+  email: string
+  expires_at: string
+  used_at: string | null
+  request_id: string | null
+}
+const toLink = (r: LinkRow): RequestLink => ({
+  id: r.id,
+  token: r.token,
+  createdAt: r.created_at,
+  name: r.name,
+  phone: r.phone,
+  email: r.email,
+  expiresAt: r.expires_at,
+  usedAt: r.used_at,
+  requestId: r.request_id,
+})
+const LINK_COLUMNS = 'id, token, created_at, name, phone, email, expires_at, used_at, request_id'
 
 const REQUEST_COLUMNS = 'id, created_at, updated_at, status, name, phone, email, desired_date, data, quote_id, source'
 
@@ -932,6 +957,25 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
       const res = await sb.from('quote_requests').update(patch).eq('id', id).select('id')
       if (res.error) fail(res.error, 'Mise à jour de la demande')
       if ((res.data ?? []).length === 0) throw new DataError('Demande introuvable.')
+    },
+
+    async listRequestLinks() {
+      const res = await sb.from('request_links').select(LINK_COLUMNS).order('created_at', { ascending: false }).limit(200)
+      return (must(res, 'Chargement des liens') as LinkRow[]).map(toLink)
+    },
+
+    async createRequestLink(init) {
+      const res = await sb
+        .from('request_links')
+        .insert({ name: init.name.trim(), phone: init.phone.trim(), email: init.email.trim() })
+        .select(LINK_COLUMNS)
+        .single()
+      return toLink(must(res, 'Création du lien') as LinkRow)
+    },
+
+    async deleteRequestLink(id) {
+      const res = await sb.from('request_links').delete().eq('id', id)
+      if (res.error) fail(res.error, 'Suppression du lien')
     },
 
     async deleteRequest(id) {

@@ -5,13 +5,15 @@
  * - POST, JSON ou formulaire classique. Pas de jeton : c'est un formulaire public.
  * - Protections : origine du site seulement (navigateurs), case anti-robot, tailles limitées,
  *   5 demandes par heure et par adresse IP (seule une empreinte est gardée), 60 par heure au total.
+ * - Lien de formulaire envoyé par l'app (?lien=<jeton>, table request_links) : GET → le lien est-il valable
+ *   (et pour qui), POST → la demande, acceptée depuis le formulaire de l'app. Un lien ne sert qu'une fois.
  *
  * Secrets : ceux de « notify » (VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT) pour la notification ;
  * ALLOWED_ORIGINS (facultatif) pour changer les adresses du site autorisées.
  * Déploiement : supabase functions deploy demande --no-verify-jwt
  */
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { allowedOrigins, ipHash, parseRequest, requestMessage } from '../_shared/requestRules.ts'
+import { allowedOrigins, ipHash, isLinkToken, parseRequest, requestMessage } from '../_shared/requestRules.ts'
 import { sendPush } from '../_shared/webpush.ts'
 
 const PER_IP_PER_HOUR = 5
@@ -20,19 +22,49 @@ const ALL_PER_HOUR = 60
 Deno.serve(async (req) => {
   const origins = allowedOrigins(Deno.env.get('ALLOWED_ORIGINS'))
   const origin = req.headers.get('Origin')?.replace(/\/$/, '') ?? ''
+  // lien personnel : c'est le jeton qui autorise, pas l'adresse de la page (formulaire servi par l'app)
+  const token = new URL(req.url).searchParams.get('lien') ?? ''
+  const viaLink = token !== ''
   const cors: Record<string, string> = {
-    'Access-Control-Allow-Origin': origins.includes(origin) ? origin : (origins[0] ?? ''),
+    'Access-Control-Allow-Origin': viaLink && origin ? origin : origins.includes(origin) ? origin : (origins[0] ?? ''),
     'Access-Control-Allow-Headers': 'content-type',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     Vary: 'Origin',
   }
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } })
 
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
-  if (req.method !== 'POST') return json({ error: 'méthode non prise en charge' }, 405)
-  // un navigateur envoie toujours son origine : une autre page web ne peut pas utiliser ce formulaire
-  if (origin && !origins.includes(origin)) return json({ error: 'origine non autorisée' }, 403)
+  if (viaLink && !isLinkToken(token)) return json({ error: 'Lien invalide' }, 404)
+  if (req.method !== 'POST' && !(viaLink && req.method === 'GET')) return json({ error: 'méthode non prise en charge' }, 405)
+  // un navigateur envoie toujours son origine : une autre page web ne peut pas utiliser le formulaire du site
+  if (!viaLink && origin && !origins.includes(origin)) return json({ error: 'origine non autorisée' }, 403)
+
+  const sb = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', {
+    auth: { persistSession: false },
+  })
+  type Link = { id: string; name: string; phone: string; email: string; expires_at: string; used_at: string | null }
+  let link: Link | null = null
+  if (viaLink) {
+    const res = await sb.from('request_links').select('id, name, phone, email, expires_at, used_at').eq('token', token).maybeSingle()
+    if (res.error) return json({ error: 'Lien indisponible pour le moment' }, 500)
+    link = res.data as Link | null
+    if (!link) return json({ error: 'Lien invalide' }, 404)
+    if (link.used_at) return json({ error: 'Ce formulaire a déjà été envoyé. Merci !', used: true }, 410)
+    if (new Date(link.expires_at).getTime() < Date.now()) return json({ error: 'Ce lien a expiré', expired: true }, 410)
+    if (req.method === 'GET') {
+      // de quoi pré-remplir et afficher le nom de l'entreprise, rien d'autre
+      const settings = await sb.from('settings').select('data').eq('id', 1).maybeSingle()
+      const company = (settings.data?.data as { company?: { name?: string; phone?: string } } | null)?.company
+      return json({
+        ok: true,
+        name: link.name,
+        phone: link.phone,
+        email: link.email,
+        company: { name: company?.name ?? '', phone: company?.phone ?? '' },
+      })
+    }
+  }
 
   let payload: unknown
   try {
@@ -54,9 +86,6 @@ Deno.serve(async (req) => {
   const parsed = parseRequest(payload)
   if (!parsed.ok) return parsed.spam ? json({ ok: true }) : json({ error: parsed.error }, 400)
 
-  const sb = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', {
-    auth: { persistSession: false },
-  })
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip') || ''
   const salt = Deno.env.get('IP_SALT') || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || 'ginier'
   const hash = ip ? await ipHash(ip, salt) : ''
@@ -76,13 +105,31 @@ Deno.serve(async (req) => {
   }
 
   const r = parsed.request
+  if (link) {
+    // le lien est « pris » avant l'enregistrement : deux envois simultanés n'en font qu'un
+    const claim = await sb.from('request_links').update({ used_at: new Date().toISOString() }).eq('id', link.id).is('used_at', null).select('id')
+    if (claim.error) return json({ error: 'Enregistrement impossible pour le moment' }, 500)
+    if (!claim.data?.length) return json({ error: 'Ce formulaire a déjà été envoyé. Merci !', used: true }, 410)
+  }
   const ins = await sb
     .from('quote_requests')
-    .insert({ name: r.name, phone: r.phone, email: r.email, desired_date: r.desiredDate, data: r.data, ip_hash: hash })
+    .insert({
+      name: r.name,
+      phone: r.phone,
+      email: r.email,
+      desired_date: r.desiredDate,
+      data: r.data,
+      ip_hash: hash,
+      source: link ? 'lien' : 'site',
+    })
     .select('id')
     .single()
-  if (ins.error || !ins.data) return json({ error: 'Enregistrement impossible pour le moment' }, 500)
+  if (ins.error || !ins.data) {
+    if (link) await sb.from('request_links').update({ used_at: null }).eq('id', link.id)
+    return json({ error: 'Enregistrement impossible pour le moment' }, 500)
+  }
   const id = (ins.data as { id: string }).id
+  if (link) await sb.from('request_links').update({ request_id: id }).eq('id', link.id)
 
   // notification : un échec ne doit pas faire échouer la demande, déjà enregistrée
   const publicKey = Deno.env.get('VAPID_PUBLIC_KEY')?.trim()

@@ -1,31 +1,41 @@
 import { useMemo, useState } from 'react'
-import { Header } from '../components/Header'
+import { Header, HeaderAction } from '../components/Header'
+import { NewLinkSheet, PendingLinks } from '../components/RequestLinks'
 import { Icon } from '../components/Icons'
 import { ErrorBox } from '../components/QuoteCard'
 import { useRequests } from '../data/hooks'
 import { formatDateTime } from '../lib/format'
-import { REQUEST_STATUS, requestSummary } from '../lib/requests'
+import { REQUEST_STATUS, requestSource, requestSummary } from '../lib/requests'
 
 type Tab = 'nouvelles' | 'toutes'
 
-/** Demandes de devis reçues depuis le formulaire du site. */
+/** Demandes de devis : formulaire du site et formulaires envoyés par lien. */
 export default function RequestList() {
   const { data: requests, loading, error, reload } = useRequests()
   const fresh = useMemo(() => requests.filter((r) => r.status === 'nouvelle'), [requests])
   const [tab, setTab] = useState<Tab>('nouvelles')
   const shown = tab === 'nouvelles' ? fresh : requests
+  const [sending, setSending] = useState(false)
 
   return (
     <>
-      <Header title="Demandes du site" />
+      <Header
+        title="Demandes"
+        right={
+          <HeaderAction onClick={() => setSending(true)}>
+            <Icon name="plus" size={18} /> Formulaire
+          </HeaderAction>
+        }
+      />
+      <NewLinkSheet open={sending} onClose={() => setSending(false)} />
       <main className="mx-auto max-w-3xl space-y-3 p-3">
         {error && <ErrorBox message={error} onRetry={reload} />}
 
         <div className="flex items-start gap-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-950 ring-1 ring-amber-200">
           <span className="shrink-0 rounded-full bg-amber-500 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white">À venir</span>
           <span>
-            Le formulaire de ginier-co.ch n’est pas encore relié à l’app. En attendant, les demandes arrivent toujours par
-            e-mail ; dès que le site sera branché, elles apparaîtront ici avec une notification.
+            Le formulaire de ginier-co.ch n’est pas encore relié à l’app : ses demandes arrivent encore par e-mail. Les formulaires
+            envoyés par lien (+ Formulaire) arrivent déjà ici.
           </span>
         </div>
 
@@ -53,7 +63,7 @@ export default function RequestList() {
                 <Icon name="check" size={20} className="text-vert" /> Aucune demande à traiter.
               </span>
             ) : (
-              'Aucune demande reçue pour l’instant. Elles arrivent ici dès qu’un client remplit le formulaire du site.'
+              'Aucune demande reçue pour l’instant. Elles arrivent ici quand un client remplit le formulaire du site ou un formulaire envoyé par lien.'
             )}
           </div>
         ) : (
@@ -76,7 +86,7 @@ export default function RequestList() {
                       </span>
                       {summary && <span className="block truncate text-sm text-encre/70">{summary}</span>}
                       <span className="block text-xs text-encre/50">
-                        Reçue le {formatDateTime(r.createdAt)}
+                        {requestSource(r)} · {formatDateTime(r.createdAt)}
                         {r.desiredDate ? ` · souhaité : ${r.desiredDate}` : ''}
                       </span>
                     </span>
@@ -87,6 +97,7 @@ export default function RequestList() {
             })}
           </ul>
         )}
+        <PendingLinks />
       </main>
     </>
   )

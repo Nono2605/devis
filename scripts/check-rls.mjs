@@ -10,7 +10,7 @@ if (!url || !key) {
   process.exit(2)
 }
 const sb = createClient(url, key, { auth: { persistSession: false } })
-const tables = ['members', 'settings', 'counters', 'clients', 'quotes', 'quote_lines', 'quote_events', 'quote_photos', 'invoices', 'invoice_events', 'expenses', 'work_entries', 'push_subscriptions', 'push_log', 'quote_requests']
+const tables = ['members', 'settings', 'counters', 'clients', 'quotes', 'quote_lines', 'quote_events', 'quote_photos', 'invoices', 'invoice_events', 'expenses', 'work_entries', 'push_subscriptions', 'push_log', 'quote_requests', 'request_links']
 let ok = true
 for (const t of tables) {
   const { data, error } = await sb.from(t).select('*').limit(5)

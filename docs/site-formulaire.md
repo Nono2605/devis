@@ -10,8 +10,10 @@ part comme avant et sert de copie de secours.
 
 ## 1. Côté Supabase (une fois)
 
-1. **Migration** : lancer `supabase/migrations/20261228090000_requests.sql` dans le SQL Editor
-   (table `quote_requests` et ses règles d'accès ; ajoute aussi le choix « demandes » aux notifications).
+1. **Migrations** : lancer `supabase/migrations/20261228090000_requests.sql` puis
+   `supabase/migrations/20261229090000_request_links.sql` dans le SQL Editor (demandes, liens de formulaire et leurs
+   règles d'accès ; ajoute aussi le choix « demandes » aux notifications).
+   **Une fois ces deux étapes faites, les formulaires envoyés par lien marchent déjà**, sans toucher au site.
 2. **Fonction** : Edge Functions → « Deploy a new function » → « Via Editor ».
    Coller le contenu de [`supabase/dashboard/demande.ts`](../supabase/dashboard/demande.ts).
    **Avant « Deploy function », renommer la fonction en `demande`** (le nom ne se change plus ensuite).
@@ -87,3 +89,17 @@ Les demandes contiennent des données personnelles (nom, téléphone, adresses).
 lisibles seulement par les membres de l'équipe connectés. Pensez à supprimer les demandes dont vous n'avez plus
 besoin, et à vérifier avec votre client que la page de confidentialité du site mentionne ce traitement
 (texte à rédiger par lui : l'app n'en fournit pas).
+
+## Formulaire envoyé par lien (sans le site)
+
+Pour un client venu autrement (bouche à oreille, appel) : Demandes → « + Formulaire » (ou « Formulaire » sur la fiche
+du client). L'app crée un lien personnel `https://<adresse de l'app>/#/formulaire/<jeton>` :
+
+- une seule demande par lien, valable 30 jours ; « Renvoyer » ou retirer dans « Formulaires envoyés, en attente » ;
+- le client n'a besoin d'aucun compte ; il voit le même formulaire que sur le site, avec son nom pré-rempli ;
+- la fonction `demande` vérifie le jeton (64 caractères aléatoires), refuse un lien utilisé, expiré ou retiré,
+  et ne renvoie au formulaire que le prénom/téléphone pré-remplis et le nom de l'entreprise ;
+- la demande arrive dans Demandes (« Formulaire envoyé »), avec la même notification et le même « Créer le devis ».
+
+Le lien utilise l'adresse de l'app (Vercel). Pour une adresse plus parlante, ajouter un domaine comme
+`devis.ginier-co.ch` (Vercel → Domains, puis un CNAME chez Infomaniak).

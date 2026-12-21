@@ -19,6 +19,8 @@ export type Route =
   | { name: 'invoices' }
   | { name: 'invoice'; id: string }
   | { name: 'requests' }
+  /** Formulaire public envoyé à un client (sans connexion) */
+  | { name: 'publicForm'; token: string }
   | { name: 'request'; id: string }
 
 export type QuoteAction = 'relancer' | 'envoyer'
@@ -57,6 +59,8 @@ export function parseHash(hash: string): Route {
   const invoice = /^\/factures\/([^/]+)$/.exec(path)
   if (invoice?.[1]) return { name: 'invoice', id: decodeURIComponent(invoice[1]) }
   if (path === '/factures') return { name: 'invoices' }
+  const form = /^\/formulaire\/([^/?]+)$/.exec(path)
+  if (form?.[1]) return { name: 'publicForm', token: decodeURIComponent(form[1]) }
   const request = /^\/demandes\/([^/]+)$/.exec(path)
   if (request?.[1]) return { name: 'request', id: decodeURIComponent(request[1]) }
   if (path === '/demandes') return { name: 'requests' }

@@ -1,4 +1,4 @@
-# Reprise du projet (état au 21.12.2026, v0.10.1)
+# Reprise du projet (état au 21.12.2026, v0.11.0)
 
 Document de passage entre deux discussions avec Claude Code. À lire avec `PLAN.md` (plan et règles) et `README.md`
 (fonctionnalités détaillées, mise en route, tests).
@@ -27,7 +27,7 @@ Utilisée surtout sur iPhone (app ajoutée à l'écran d'accueil). Interface et 
 | 3. Factures avec QR-facture | ✅ fait (référence RF ou QRR, avoirs, export CSV, une seule facture active par devis) |
 | 4. Photos du devis et estimation IA du volume | ❌ pas commencé (table `quote_photos` prévue en base, aucun écran) |
 | 5. Lien client et acceptation en ligne | ❌ pas commencé |
-| 6. Demandes du site | 🟡 app prête (v0.10.0) ; reste à installer côté Supabase et à brancher le site (voir plus bas). Choix fait : une **demande** à traiter (pas de devis brouillon automatique), « Créer le devis » pré-remplit l'assistant |
+| 6. Demandes du site | 🟡 app prête (v0.10.0), plus formulaire envoyé par lien (v0.11.0, sans le site) ; reste à installer côté Supabase et à brancher le site (voir plus bas). Choix fait : une **demande** à traiter (pas de devis brouillon automatique), « Créer le devis » pré-remplit l'assistant |
 | 7. WhatsApp Business API | ⛔ ne pas commencer sans accord explicite |
 
 Ajouts hors plan, faits : dépenses (photos des tickets, remboursements, marge), planning du mois et fichiers `.ics`,
@@ -46,7 +46,8 @@ en retard) et des nouvelles demandes, nouveau client créé seulement à l'enreg
 
 1. Vider les données de test avant la première vraie facture (commande SQL `truncate …` donnée en discussion ;
    ensuite plus jamais : factures à garder 10 ans). Photos des tickets : Storage → `receipts`.
-2. Demandes du site (`docs/site-formulaire.md`) : migration `20261228090000_requests.sql`, fonction `demande`
+2. Demandes (`docs/site-formulaire.md`) : migrations `20261228090000_requests.sql` et `20261229090000_request_links.sql`,
+   fonction `demande`
    (fichier `supabase/dashboard/demande.ts`, renommer avant déploiement, JWT désactivé), puis l'extrait dans
    `site.js` du site (avec le client). Ensuite retirer le bandeau « À venir » de `src/pages/RequestList.tsx`.
 3. Supabase en offre Pro pour l'usage réel (sauvegardes, pas de mise en pause).

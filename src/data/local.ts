@@ -20,12 +20,13 @@ import type {
   QuoteEvent,
   QuoteRequest,
   QuoteSummary,
+  RequestLink,
   Settings,
 } from '../types'
 import { blankClient, blankQuote, DEFAULT_SETTINGS, mergeSettings } from './defaults'
 import type { ClientEvent, DataStore, ExportFileV2 } from './types'
 
-const K = {
+export const LOCAL_KEYS = {
   quotes: 'ginier.v2.quotes',
   clients: 'ginier.v2.clients',
   events: 'ginier.v2.events',
@@ -35,6 +36,7 @@ const K = {
   receiptPhotos: 'ginier.v2.receiptPhotos',
   workEntries: 'ginier.v2.workEntries',
   requests: 'ginier.v2.requests',
+  requestLinks: 'ginier.v2.requestLinks',
   settings: 'ginier.settings.v1',
 }
 
@@ -91,19 +93,19 @@ function summarize(q: Quote, clients: Map<string, Client>, events: QuoteEvent[])
 }
 
 export function createLocalStore(): DataStore {
-  const quotes = () => read<Quote>(K.quotes)
-  const clients = () => read<Client>(K.clients)
-  const events = () => read<QuoteEvent>(K.events)
-  const invoices = () => read<Invoice>(K.invoices)
-  const invoiceEvents = () => read<InvoiceEvent>(K.invoiceEvents)
-  const expenses = () => read<Expense>(K.expenses)
-  const photos = () => read<{ path: string; dataUrl: string }>(K.receiptPhotos)
+  const quotes = () => read<Quote>(LOCAL_KEYS.quotes)
+  const clients = () => read<Client>(LOCAL_KEYS.clients)
+  const events = () => read<QuoteEvent>(LOCAL_KEYS.events)
+  const invoices = () => read<Invoice>(LOCAL_KEYS.invoices)
+  const invoiceEvents = () => read<InvoiceEvent>(LOCAL_KEYS.invoiceEvents)
+  const expenses = () => read<Expense>(LOCAL_KEYS.expenses)
+  const photos = () => read<{ path: string; dataUrl: string }>(LOCAL_KEYS.receiptPhotos)
   const byNewestExp = (a: Expense, b: Expense) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)
   function checkExpense(e: Expense) {
     if (!(e.amount > 0)) throw new Error('Enregistrement de la dépense : le montant doit être supérieur à 0.')
     if (e.reimbursedAt && e.payment !== 'personal') throw new Error('Enregistrement de la dépense : remboursement seulement pour une dépense payée de sa poche.')
   }
-  const work = () => read<WorkEntry>(K.workEntries)
+  const work = () => read<WorkEntry>(LOCAL_KEYS.workEntries)
   function checkWork(e: WorkEntry) {
     const p = entryProblem(e)
     if (p) throw new Error(`Enregistrement des heures : ${p}`)
@@ -111,7 +113,7 @@ export function createLocalStore(): DataStore {
   const byNewest = (a: Invoice, b: Invoice) => b.createdAt.localeCompare(a.createdAt)
   /** Mêmes règles qu'en base (trigger guard_invoice) */
   function putInvoice(inv: Invoice) {
-    write(K.invoices, invoices().map((i) => (i.id === inv.id ? { ...inv, updatedAt: new Date().toISOString() } : i)))
+    write(LOCAL_KEYS.invoices, invoices().map((i) => (i.id === inv.id ? { ...inv, updatedAt: new Date().toISOString() } : i)))
   }
   function findInvoice(id: string): Invoice {
     const inv = invoices().find((i) => i.id === id)
@@ -150,7 +152,7 @@ export function createLocalStore(): DataStore {
         settings,
       )
       quote.clientId = init?.clientId ?? null
-      write(K.quotes, [quote, ...all])
+      write(LOCAL_KEYS.quotes, [quote, ...all])
       await store.addEvent(quote.id, { type: 'created' })
       return quote
     },
@@ -173,15 +175,15 @@ export function createLocalStore(): DataStore {
           `Devis facturé : la facture ${billed.number ?? ''} est émise. Annulez-la par un avoir avant de rouvrir le devis.`,
         )
       all[idx] = { ...quote, updatedAt: new Date().toISOString() }
-      write(K.quotes, all)
+      write(LOCAL_KEYS.quotes, all)
     },
 
     async deleteQuote(id) {
       const q = quotes().find((x) => x.id === id)
       if (!q) return
       if (q.status !== 'brouillon' || q.sentAt) throw new Error('Seul un brouillon jamais envoyé peut être supprimé.')
-      write(K.quotes, quotes().filter((x) => x.id !== id))
-      write(K.events, events().filter((e) => e.quoteId !== id))
+      write(LOCAL_KEYS.quotes, quotes().filter((x) => x.id !== id))
+      write(LOCAL_KEYS.events, events().filter((e) => e.quoteId !== id))
     },
 
     async listEvents(quoteId) {
@@ -201,7 +203,7 @@ export function createLocalStore(): DataStore {
 
     async addEvent(quoteId, event: NewQuoteEvent) {
       const e: QuoteEvent = { id: uid(), quoteId, at: new Date().toISOString(), userId: null, ...event }
-      write(K.events, [...events(), e])
+      write(LOCAL_KEYS.events, [...events(), e])
       return e
     },
 
@@ -217,13 +219,13 @@ export function createLocalStore(): DataStore {
 
     async createClient(data) {
       const c = blankClient({ ...data, id: data.id ?? uid() })
-      write(K.clients, [...clients(), c])
+      write(LOCAL_KEYS.clients, [...clients(), c])
       return c
     },
 
     async updateClient(client) {
       write(
-        K.clients,
+        LOCAL_KEYS.clients,
         clients().map((c) => (c.id === client.id ? { ...client, updatedAt: new Date().toISOString() } : c)),
       )
     },
@@ -234,7 +236,7 @@ export function createLocalStore(): DataStore {
 
     async getSettings() {
       try {
-        const raw = localStorage.getItem(K.settings)
+        const raw = localStorage.getItem(LOCAL_KEYS.settings)
         return raw ? mergeSettings(JSON.parse(raw)) : DEFAULT_SETTINGS
       } catch {
         return DEFAULT_SETTINGS
@@ -242,14 +244,14 @@ export function createLocalStore(): DataStore {
     },
 
     async saveSettings(settings: Settings) {
-      localStorage.setItem(K.settings, JSON.stringify(settings))
+      localStorage.setItem(LOCAL_KEYS.settings, JSON.stringify(settings))
     },
 
     async importQuote(quote, evts) {
       const all = quotes()
       if (all.some((q) => q.id === quote.id || q.number === quote.number)) return false
-      write(K.quotes, [...all, quote])
-      write(K.events, [...events(), ...evts])
+      write(LOCAL_KEYS.quotes, [...all, quote])
+      write(LOCAL_KEYS.events, [...events(), ...evts])
       return true
     },
 
@@ -289,7 +291,7 @@ export function createLocalStore(): DataStore {
         createdAt: iso,
         updatedAt: iso,
       }
-      write(K.invoices, [inv, ...invoices()])
+      write(LOCAL_KEYS.invoices, [inv, ...invoices()])
       await store.addInvoiceEvent(inv.id, { type: 'created' })
       return inv
     },
@@ -302,8 +304,8 @@ export function createLocalStore(): DataStore {
 
     async deleteInvoiceDraft(id) {
       if (findInvoice(id).status !== 'draft') throw new Error('Une facture émise ne peut pas être supprimée.')
-      write(K.invoices, invoices().filter((i) => i.id !== id))
-      write(K.invoiceEvents, invoiceEvents().filter((e) => e.invoiceId !== id))
+      write(LOCAL_KEYS.invoices, invoices().filter((i) => i.id !== id))
+      write(LOCAL_KEYS.invoiceEvents, invoiceEvents().filter((e) => e.invoiceId !== id))
     },
 
     async issueInvoice(id, snapshot, issueDate, dueDate) {
@@ -358,7 +360,7 @@ export function createLocalStore(): DataStore {
 
     async addInvoiceEvent(invoiceId, event: NewInvoiceEvent) {
       const e: InvoiceEvent = { id: uid(), invoiceId, at: new Date().toISOString(), userId: null, ...event }
-      write(K.invoiceEvents, [...invoiceEvents(), e])
+      write(LOCAL_KEYS.invoiceEvents, [...invoiceEvents(), e])
       return e
     },
 
@@ -400,7 +402,7 @@ export function createLocalStore(): DataStore {
         updatedAt: now,
       }
       checkExpense(e)
-      write(K.expenses, [...expenses(), e])
+      write(LOCAL_KEYS.expenses, [...expenses(), e])
       return e
     },
 
@@ -409,12 +411,12 @@ export function createLocalStore(): DataStore {
       checkExpense(next)
       const all = expenses()
       if (!all.some((x) => x.id === e.id)) throw new Error('Dépense introuvable')
-      write(K.expenses, all.map((x) => (x.id === e.id ? { ...next, updatedAt: new Date().toISOString() } : x)))
+      write(LOCAL_KEYS.expenses, all.map((x) => (x.id === e.id ? { ...next, updatedAt: new Date().toISOString() } : x)))
     },
 
     async deleteExpense(id) {
       const e = expenses().find((x) => x.id === id)
-      write(K.expenses, expenses().filter((x) => x.id !== id))
+      write(LOCAL_KEYS.expenses, expenses().filter((x) => x.id !== id))
       if (e?.photoPath) await store.removeExpensePhoto(e.photoPath)
     },
 
@@ -424,7 +426,7 @@ export function createLocalStore(): DataStore {
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
       const path = `${expenseId}/${Date.now().toString(36)}.jpg`
       try {
-        write(K.receiptPhotos, [...photos(), { path, dataUrl: `data:image/jpeg;base64,${btoa(bin)}` }])
+        write(LOCAL_KEYS.receiptPhotos, [...photos(), { path, dataUrl: `data:image/jpeg;base64,${btoa(bin)}` }])
       } catch {
         throw new Error('Envoi de la photo : stockage du navigateur plein (mode démo).')
       }
@@ -432,7 +434,7 @@ export function createLocalStore(): DataStore {
     },
 
     async removeExpensePhoto(path) {
-      write(K.receiptPhotos, photos().filter((p) => p.path !== path))
+      write(LOCAL_KEYS.receiptPhotos, photos().filter((p) => p.path !== path))
     },
 
     async expensePhotoUrl(path) {
@@ -476,7 +478,7 @@ export function createLocalStore(): DataStore {
         checkWork(e)
         return e
       })
-      write(K.workEntries, [...work(), ...created])
+      write(LOCAL_KEYS.workEntries, [...work(), ...created])
       return created
     },
 
@@ -484,34 +486,57 @@ export function createLocalStore(): DataStore {
       checkWork(e)
       const all = work()
       if (!all.some((x) => x.id === e.id)) throw new Error('Saisie introuvable')
-      write(K.workEntries, all.map((x) => (x.id === e.id ? { ...e, updatedAt: new Date().toISOString() } : x)))
+      write(LOCAL_KEYS.workEntries, all.map((x) => (x.id === e.id ? { ...e, updatedAt: new Date().toISOString() } : x)))
     },
 
     async deleteWorkEntry(id) {
-      write(K.workEntries, work().filter((x) => x.id !== id))
+      write(LOCAL_KEYS.workEntries, work().filter((x) => x.id !== id))
     },
 
     async listRequests() {
-      return read<QuoteRequest>(K.requests).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      return read<QuoteRequest>(LOCAL_KEYS.requests).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     },
     async getRequest(id) {
-      return read<QuoteRequest>(K.requests).find((r) => r.id === id) ?? null
+      return read<QuoteRequest>(LOCAL_KEYS.requests).find((r) => r.id === id) ?? null
     },
     async getQuoteRequest(quoteId) {
-      return read<QuoteRequest>(K.requests).find((r) => r.quoteId === quoteId) ?? null
+      return read<QuoteRequest>(LOCAL_KEYS.requests).find((r) => r.quoteId === quoteId) ?? null
     },
     async setRequestStatus(id, status, quoteId) {
-      const all = read<QuoteRequest>(K.requests)
+      const all = read<QuoteRequest>(LOCAL_KEYS.requests)
       if (!all.some((r) => r.id === id)) throw new Error('Demande introuvable')
       write(
-        K.requests,
+        LOCAL_KEYS.requests,
         all.map((r) =>
           r.id === id ? { ...r, status, quoteId: quoteId === undefined ? r.quoteId : quoteId, updatedAt: new Date().toISOString() } : r,
         ),
       )
     },
+    async listRequestLinks() {
+      return read<RequestLink>(LOCAL_KEYS.requestLinks).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    },
+    async createRequestLink(init) {
+      const now = new Date()
+      const hex = () => uid().replace(/-/g, '')
+      const link: RequestLink = {
+        id: uid(),
+        token: hex() + hex(),
+        createdAt: now.toISOString(),
+        name: init.name.trim(),
+        phone: init.phone.trim(),
+        email: init.email.trim(),
+        expiresAt: new Date(now.getTime() + 30 * 24 * 3600 * 1000).toISOString(),
+        usedAt: null,
+        requestId: null,
+      }
+      write(LOCAL_KEYS.requestLinks, [...read<RequestLink>(LOCAL_KEYS.requestLinks), link])
+      return link
+    },
+    async deleteRequestLink(id) {
+      write(LOCAL_KEYS.requestLinks, read<RequestLink>(LOCAL_KEYS.requestLinks).filter((l) => l.id !== id))
+    },
     async deleteRequest(id) {
-      write(K.requests, read<QuoteRequest>(K.requests).filter((r) => r.id !== id))
+      write(LOCAL_KEYS.requests, read<QuoteRequest>(LOCAL_KEYS.requests).filter((r) => r.id !== id))
     },
 
     async exportAll(): Promise<ExportFileV2> {
@@ -535,7 +560,7 @@ export function createLocalStore(): DataStore {
 
 /** Données de la phase 0 (format v1) restées dans ce navigateur. */
 export function readLegacyLocalQuotes(): unknown[] | null {
-  if (localStorage.getItem(K.quotes) !== null) return null
+  if (localStorage.getItem(LOCAL_KEYS.quotes) !== null) return null
   const v1 = localStorage.getItem('ginier.quotes.v1')
   if (!v1) return null
   try {

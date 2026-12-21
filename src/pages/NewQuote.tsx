@@ -323,7 +323,7 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
           <details className="group rounded-2xl bg-terre/5 ring-1 ring-terre/20">
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 py-2 font-semibold text-terre">
               <Icon name="inbox" size={20} />
-              <span className="flex-1">Demande du client (site)</span>
+              <span className="flex-1">Demande du client</span>
               <Icon name="chevron" size={18} className="transition group-open:rotate-90" />
             </summary>
             <div className="border-t border-terre/15 px-4 pb-4 pt-3">

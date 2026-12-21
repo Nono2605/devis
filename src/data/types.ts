@@ -13,6 +13,7 @@ import type {
   QuoteEvent,
   QuoteRequest,
   QuoteSummary,
+  RequestLink,
   RequestStatus,
   Settings,
 } from '../types'
@@ -124,6 +125,12 @@ export interface DataStore {
   setRequestStatus(id: string, status: RequestStatus, quoteId?: string | null): Promise<void>
   /** Patron seulement (règle en base). */
   deleteRequest(id: string): Promise<void>
+
+  /** Liens de formulaire envoyés aux clients, les plus récents d'abord */
+  listRequestLinks(): Promise<RequestLink[]>
+  createRequestLink(init: { name: string; phone: string; email: string }): Promise<RequestLink>
+  /** Retire un lien : le formulaire ne s'ouvre plus */
+  deleteRequestLink(id: string): Promise<void>
 
   /** Import brut (numéro et dates d'origine conservés). Ignore un devis déjà présent. */
   importQuote(quote: Quote, events: QuoteEvent[]): Promise<boolean>

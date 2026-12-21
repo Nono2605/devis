@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Client, Expense, WorkEntry, Invoice, Member, QuoteRequest, QuoteSummary, Settings } from '../types'
+import type { Client, Expense, WorkEntry, Invoice, Member, QuoteRequest, QuoteSummary, RequestLink, Settings } from '../types'
 import { data, subscribe } from '.'
 import { DEFAULT_SETTINGS } from './defaults'
 import type { ClientEvent } from './types'
@@ -118,4 +118,8 @@ export function useRequest(id: string): Loaded<QuoteRequest | null> {
 
 export function useQuoteRequest(quoteId: string): Loaded<QuoteRequest | null> {
   return useData(() => data.getQuoteRequest(quoteId), null, [quoteId])
+}
+
+export function useRequestLinks(): Loaded<RequestLink[]> {
+  return useData(() => data.listRequestLinks(), [], [])
 }

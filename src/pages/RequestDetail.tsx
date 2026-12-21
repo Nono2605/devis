@@ -8,7 +8,7 @@ import { data } from '../data'
 import { useRequest, useSettings } from '../data/hooks'
 import { formatDateTime } from '../lib/format'
 import { whatsappUrl } from '../lib/phone'
-import { REQUEST_STATUS, requestSections } from '../lib/requests'
+import { REQUEST_STATUS, requestSections, requestSource } from '../lib/requests'
 import { navigate } from '../router'
 import type { QuoteRequest, RequestStatus } from '../types'
 
@@ -91,7 +91,7 @@ export default function RequestDetail({ id }: { id: string }) {
 
   return (
     <>
-      <Header title={request.name || 'Demande'} subtitle={`Reçue le ${formatDateTime(request.createdAt)}`} left={<BackLink href="#/demandes" />} />
+      <Header title={request.name || 'Demande'} subtitle={`${requestSource(request)} · ${formatDateTime(request.createdAt)}`} left={<BackLink href="#/demandes" />} />
       <main className="mx-auto max-w-3xl space-y-3 p-3 pb-10">
         <div className="flex items-center gap-2 px-1">
           <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${st.tone}`}>{st.label}</span>

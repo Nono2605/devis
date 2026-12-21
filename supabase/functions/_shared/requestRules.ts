@@ -14,7 +14,7 @@ export const LIMITS = {
 }
 
 /** Champs techniques du formulaire (Web3Forms, anti-robot) : jamais enregistrés. */
-const IGNORED = new Set(['access_key', 'botcheck', 'subject', 'from_name', 'redirect', 'g-recaptcha-response', 'h-captcha-response'])
+const IGNORED = new Set(['access_key', 'botcheck', 'subject', 'from_name', 'redirect', 'lien', 'g-recaptcha-response', 'h-captcha-response'])
 
 export interface ParsedRequest {
   name: string
@@ -111,4 +111,9 @@ export async function ipHash(ip: string, salt: string): Promise<string> {
 export function allowedOrigins(env: string | undefined): string[] {
   const list = (env ?? '').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean)
   return list.length ? list : ['https://ginier-co.ch', 'https://www.ginier-co.ch']
+}
+
+/** Jeton d'un lien de formulaire : 64 caractères hexadécimaux (voir request_links). */
+export function isLinkToken(t: string): boolean {
+  return /^[0-9a-f]{64}$/.test(t)
 }

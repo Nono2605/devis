@@ -24,6 +24,7 @@ import HoursList from './pages/HoursList'
 import HoursEditor from './pages/HoursEditor'
 import RequestList from './pages/RequestList'
 import RequestDetail from './pages/RequestDetail'
+import PublicRequestForm from './pages/PublicRequestForm'
 import { SideNavLayout } from './components/SideNav'
 import { useRoute } from './router'
 import type { Member } from './types'
@@ -43,6 +44,13 @@ export function useSession(): Session {
 }
 
 export default function App() {
+  const route = useRoute()
+  // formulaire envoyé à un client : public, sans connexion ni menu
+  if (route.name === 'publicForm') return <PublicRequestForm token={route.token} />
+  return <Private />
+}
+
+function Private() {
   const auth = useAuth()
 
   if (dataMode === 'unconfigured')

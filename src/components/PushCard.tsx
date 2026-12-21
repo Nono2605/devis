@@ -68,7 +68,7 @@ export function PushCard() {
   return (
     <Card title="Notifications sur cet appareil">
       <p className="mb-3 text-sm text-encre/70">
-        Tout de suite à chaque nouvelle demande de devis du site. Chaque matin, un rappel quand un devis attend une relance
+        Tout de suite à chaque nouvelle demande de devis (site ou formulaire envoyé). Chaque matin, un rappel quand un devis attend une relance
         ou qu’une facture est en retard de paiement : un même devis ou une même facture n’est rappelé qu’une fois tous les
         N jours (« Relancer après », dans Devis et relances).
       </p>
@@ -108,7 +108,7 @@ export function PushCard() {
       {support === 'ok' && state === 'on' && (
         <div className="space-y-1">
           <Toggle
-            label="Nouvelles demandes du site"
+            label="Nouvelles demandes de devis"
             checked={prefs.requests}
             onChange={(v) => void changePrefs({ ...prefs, requests: v })}
           />

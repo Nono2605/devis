@@ -85,6 +85,20 @@ export interface QuoteRequest {
   source: string
 }
 
+/** Lien de formulaire envoyé à un client (hors site) : une personne, une fois, 30 jours. */
+export interface RequestLink {
+  id: string
+  token: string
+  createdAt: string
+  name: string
+  phone: string
+  email: string
+  expiresAt: string
+  usedAt: string | null
+  /** Demande créée quand le client a rempli le formulaire */
+  requestId: string | null
+}
+
 export interface Place {
   address: string
   floor: string

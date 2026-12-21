@@ -6,6 +6,7 @@ import { Button, Card } from '../components/ui'
 import { data } from '../data'
 import { useClientEvents, useClientInvoices, useClientQuotes, useData, useMemberNames } from '../data/hooks'
 import { InvoiceRow } from '../components/InvoiceBits'
+import { NewLinkSheet } from '../components/RequestLinks'
 import { formatCHF, formatDateTime } from '../lib/format'
 import { navigate } from '../router'
 import { CHANNEL_LABELS, type Client } from '../types'
@@ -72,11 +73,18 @@ function ClientView({ initial, back }: { initial: Client; back: React.ReactNode 
     navigate(`/devis/nouveau?client=${encodeURIComponent(client.id)}`)
   }
 
+  const [sendingForm, setSendingForm] = useState(false)
   const accepted = quotes.filter((q) => q.status === 'accepte').reduce((s, q) => s + q.total, 0)
 
   return (
     <>
       <Header title={client.name || 'Client'} left={back} right={<span className="text-xs text-creme/80">{status}</span>} />
+      <NewLinkSheet
+        key={sendingForm ? 'ouvert' : 'ferme'}
+        open={sendingForm}
+        onClose={() => setSendingForm(false)}
+        initial={{ name: client.name, phone: client.phone, email: client.email }}
+      />
       <main className="mx-auto max-w-3xl space-y-3 p-3">
         <Card title="Coordonnées">
           <ClientFields client={client} onChange={edit} withNotes />
@@ -85,9 +93,14 @@ function ClientView({ initial, back }: { initial: Client; back: React.ReactNode 
         <Card
           title={`Devis (${quotes.length})`}
           actions={
-            <Button variant="secondary" onClick={newQuote}>
-              + Devis
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="ghost" className="px-3 text-sm" onClick={() => setSendingForm(true)}>
+                Formulaire
+              </Button>
+              <Button variant="secondary" onClick={newQuote}>
+                + Devis
+              </Button>
+            </div>
           }
         >
           {quotes.length === 0 ? (

@@ -139,3 +139,16 @@ describe('devis pré-rempli depuis une demande', () => {
     expect(requestSummary(r)).toBe('Débarras · Genève')
   })
 })
+
+import { linkMessage, linkUrl } from '../publicForm'
+
+describe('formulaire envoyé par lien', () => {
+  it('lien vers le formulaire public de l’app et message prêt à envoyer', () => {
+    const url = linkUrl('ab'.repeat(32), 'https://devis.example.ch/')
+    expect(url).toBe(`https://devis.example.ch/#/formulaire/${'ab'.repeat(32)}`)
+    expect(linkMessage('Mme Lin', url, 'Ginier & Co')).toBe(
+      `Bonjour Mme Lin,\n\nPour préparer votre devis Ginier & Co, merci de remplir ce court formulaire (adresses, accès, volume) :\n${url}\n\nMerci et à bientôt !`,
+    )
+    expect(linkMessage('', url, '')).toMatch(/^Bonjour,\n\nPour préparer votre devis, merci/)
+  })
+})
