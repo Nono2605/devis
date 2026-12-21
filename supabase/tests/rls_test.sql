@@ -218,6 +218,13 @@ select public.issue_invoice('33333333-3333-3333-3333-333333333333',
 select tests.ok((select number like 'F-____-0001' and status = 'issued' and total = 150.05 and qr_reference like 'RF%'
                    and issue_date is not null from public.invoices where id = '33333333-3333-3333-3333-333333333333'),
   'émission : numéro F-AAAA-0001, total figé, référence SCOR');
+select tests.ok((select qr_reference = public.invoice_reference(number, 'CH93 0076 2011 6238 5295 7', issue_date)
+                   and substr(qr_reference, 5) = to_char(issue_date, 'MM') || substr(number, 5, 2) || '0001'
+                 from public.invoices where id = '33333333-3333-3333-3333-333333333333'),
+  'référence : mois et année d''émission puis numéro (RFcc MMAA NNNN)');
+select tests.ok(public.invoice_reference('F-2026-0002', 'CH93 0076 2011 6238 5295 7', '2026-12-21') ~ '^RF\d{2}12260002$'
+            and public.invoice_reference('F-2026-0040', 'CH93 0076 2011 6238 5295 7', '2027-01-02') ~ '^RF\d{2}01260040$',
+  'référence : même calcul que l''app (année du numéro, mois de la date)');
 select tests.ok(exists (select 1 from public.quote_events where quote_id = '22222222-2222-2222-2222-222222222222' and type = 'invoiced'),
   'émission : événement « facturé » sur le devis');
 select tests.ok(tests.fails($$select public.issue_invoice('33333333-3333-3333-3333-333333333333', '{}', null, null)$$),

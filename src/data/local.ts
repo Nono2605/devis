@@ -317,7 +317,7 @@ export function createLocalStore(): DataStore {
         dueDate: inv.kind === 'invoice' ? dueDate : null,
         snapshot,
         total: snapshot.totals.total,
-        qrReference: inv.kind === 'invoice' ? invoiceReference(number, snapshot.bank.iban) : null,
+        qrReference: inv.kind === 'invoice' ? invoiceReference(number, snapshot.bank.iban, issueDate) : null,
       }
       putInvoice(done)
       await store.addInvoiceEvent(id, { type: 'issued', message: number })

@@ -4,6 +4,7 @@ import { isQRIBAN, isQRReferenceValid, isSCORReferenceValid } from 'swissqrbill/
 import { DEFAULT_SETTINGS } from '../../data/defaults'
 import type { Invoice, Quote, Settings } from '../../types'
 import {
+  referenceDigits,
   creditNoteDraft,
   draftFromQuote,
   finalizeSnapshot,
@@ -86,6 +87,19 @@ describe('références de paiement', () => {
     const ref = invoiceReference('F-2026-0123', IBAN)
     expect(ref).toMatch(/^RF\d{2}20260123$/)
     expect(ref && isSCORReferenceValid(ref)).toBe(true)
+  })
+  it('mois et année d\'émission puis numéro de facture', () => {
+    expect(referenceDigits('F-2026-0002', '2026-12-21')).toBe('12260002')
+    const ref = invoiceReference('F-2026-0002', IBAN, '2026-12-21')
+    expect(ref).toMatch(/^RF\d{2}12260002$/)
+    expect(ref && isSCORReferenceValid(ref)).toBe(true)
+    const qr = invoiceReference('F-2026-0002', QR_IBAN, '2026-03-05')
+    expect(qr?.slice(0, 26)).toBe('00000000000000000003260002')
+    expect(qr && isQRReferenceValid(qr)).toBe(true)
+    // facture de l'année précédente émise en janvier : l'année reste celle du numéro (référence unique)
+    expect(referenceDigits('F-2026-0040', '2027-01-02')).toBe('01260040')
+    // ancien calcul sans date
+    expect(referenceDigits('F-2026-0002')).toBe('20260002')
   })
   it('sans IBAN : pas de référence', () => {
     expect(invoiceReference('F-2026-0001', '')).toBeNull()

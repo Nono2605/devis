@@ -17,14 +17,27 @@ export function invoiceTitle(inv: Pick<Invoice, 'kind'>): string {
 }
 
 /**
- * Référence de paiement à partir du numéro (chiffres : année + séquence).
+ * Chiffres de la référence : mois et année d'émission, puis numéro de la facture.
+ * F-2026-0002 émise en décembre 2026 → « 12260002 » (12/26, facture 0002).
+ * L'année vient du numéro (unique avec la séquence) ; sans date, on garde année + séquence.
+ */
+export function referenceDigits(number: string, issueDate?: string | null): string {
+  const m = /^[A-Z]-(\d{4})-(\d+)$/.exec(number)
+  const month = issueDate?.slice(5, 7)
+  if (m?.[1] && m[2] && month && /^\d{2}$/.test(month)) return `${month}${m[1].slice(2)}${m[2]}`
+  return number.replace(/\D/g, '')
+}
+
+/**
+ * Référence de paiement à partir du numéro et de la date d'émission (voir referenceDigits).
  * Même calcul qu'en base (public.invoice_reference) :
  *  - QR-IBAN → référence QR (27 chiffres, contrôle modulo 10 récursif) ;
- *  - IBAN ordinaire → référence créancier ISO 11649 « RF… » ;
+ *  - IBAN ordinaire → référence créancier ISO 11649 « RF » + 2 chiffres de contrôle + chiffres
+ *    (les 2 chiffres après RF sont obligatoires : ils permettent à la banque de détecter une faute de frappe) ;
  *  - pas d'IBAN → pas de référence.
  */
-export function invoiceReference(number: string, iban: string): string | null {
-  const digits = number.replace(/\D/g, '')
+export function invoiceReference(number: string, iban: string, issueDate?: string | null): string | null {
+  const digits = referenceDigits(number, issueDate)
   const account = cleanIban(iban)
   if (!digits || !account) return null
   if (/^(CH|LI)\d{2}3[01]\d{3}/.test(account)) {
