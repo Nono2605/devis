@@ -308,7 +308,7 @@ Deno.serve(async (req) => {
 		if (!subs.length) return json({ error: "Aucun appareil abonné sur ce compte" }, 404);
 		const message = {
 			title: "Notifications activées",
-			body: "Vous recevrez ici les devis à relancer et les factures en retard, chaque matin.",
+			body: "Vous recevrez ici les devis à relancer, les factures en retard et les nouvelles demandes du site.",
 			url: "#/",
 			tag: "essai"
 		};

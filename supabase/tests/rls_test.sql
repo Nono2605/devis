@@ -42,7 +42,7 @@ end $$;
 grant execute on all functions in schema tests to anon, authenticated;
 
 -- Jeu de données (en superutilisateur, RLS ignorée)
-truncate public.push_subscriptions, public.push_log, public.work_entries, public.expenses, public.invoice_events, public.invoices, public.quote_events, public.quote_lines, public.quote_photos, public.quotes, public.clients,
+truncate public.quote_requests, public.push_subscriptions, public.push_log, public.work_entries, public.expenses, public.invoice_events, public.invoices, public.quote_events, public.quote_lines, public.quote_photos, public.quotes, public.clients,
   public.members, public.counters restart identity cascade;
 delete from storage.objects;
 delete from auth.users;
@@ -456,6 +456,31 @@ select tests.ok(tests.visible('select * from public.push_subscriptions') = -1 or
   'visiteur (anon) : aucun abonnement visible');
 select tests.ok(tests.fails($$select public.save_push_subscription('https://push.example/an', 'cle', 'auth', '', true, true)$$),
   'visiteur (anon) : abonnement refusé');
+rollback;
+
+------------------------------------------------------------------ demandes du site
+insert into public.quote_requests (id, name, phone, data) values
+  ('33333333-3333-3333-3333-333333333333', 'Mme Site', '079 000 00 00', '{"Prestation": "Déménagement"}');
+begin;
+set local role anon;
+select tests.ok(tests.visible('select * from public.quote_requests') <= 0, 'visiteur (anon) : demandes illisibles');
+select tests.ok(tests.fails($$insert into public.quote_requests (name) values ('pirate')$$), 'visiteur (anon) : pas d''insertion directe');
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select tests.ok(tests.visible('select * from public.quote_requests') = 0, 'non-membre : 0 demande');
+select tests.ok(tests.affected($$update public.quote_requests set status = 'sans_suite'$$) = 0, 'non-membre : ne change pas le statut');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select tests.ok(tests.visible('select * from public.quote_requests') = 1, 'employé : voit les demandes');
+select tests.ok(tests.fails($$insert into public.quote_requests (name) values ('x')$$), 'employé : pas d''insertion depuis l''app');
+select tests.ok(tests.affected($$update public.quote_requests set status = 'devis', quote_id = '22222222-2222-2222-2222-222222222222'$$) = 1,
+  'employé : lie la demande à un devis');
+select tests.ok(tests.fails($$update public.quote_requests set name = 'autre'$$), 'employé : le contenu de la demande ne change pas');
+select tests.ok(tests.fails($$update public.quote_requests set data = '{}'$$), 'employé : les champs envoyés ne changent pas');
+select tests.ok(tests.fails($$update public.quote_requests set status = 'inconnu'$$), 'statut inconnu refusé');
+select tests.ok(tests.affected($$delete from public.quote_requests$$) = 0, 'employé : ne supprime pas une demande');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select tests.ok(tests.affected($$delete from public.quote_requests$$) = 1, 'patron : supprime une demande');
 rollback;
 
 ------------------------------------------------------------------ rouvrir un devis facturé

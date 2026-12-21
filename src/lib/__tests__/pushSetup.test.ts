@@ -22,14 +22,14 @@ describe('mise en route des notifications', () => {
     expect(verify('sha256', Buffer.from(`${h}.${c}`), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig as string, 'base64url'))).toBe(true)
   })
 
-  it('le fichier à coller dans Supabase est à jour (sinon : npm run push:bundle)', async () => {
+  it.each(['notify', 'demande'])('le fichier à coller dans Supabase pour « %s » est à jour (sinon : npm run push:bundle)', async (name) => {
     const out = await build({
-      input: 'supabase/functions/notify/index.ts',
+      input: `supabase/functions/${name}/index.ts`,
       external: [/^npm:/],
       platform: 'neutral',
       write: false,
       output: { format: 'esm' },
     })
-    expect(readFileSync('supabase/dashboard/notify.ts', 'utf8')).toContain(out.output[0].code)
+    expect(readFileSync(`supabase/dashboard/${name}.ts`, 'utf8')).toContain(out.output[0].code)
   })
 })

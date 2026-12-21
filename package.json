@@ -13,6 +13,7 @@
     "check:rls": "node --env-file-if-exists=.env.local scripts/check-rls.mjs",
     "test:functions": "scripts/test-functions.sh",
     "test:notify": "scripts/test-notify.sh",
+    "test:demande": "bash scripts/test-demande.sh",
     "push:keys": "node scripts/push-keys.mjs",
     "push:bundle": "node scripts/bundle-notify.mjs",
     "db:start": "supabase start && node scripts/dev-env.mjs",
