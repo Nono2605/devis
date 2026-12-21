@@ -4,7 +4,7 @@
  */
 import { uid } from '../lib/id'
 import { byDateDesc, entryProblem } from '../lib/hours'
-import { invoiceReference } from '../lib/invoices'
+import { invoiceReference, quoteLockInvoice } from '../lib/invoices'
 import { nextNumber, nextQuoteNumber } from '../lib/numbering'
 import { countReminders, lastContactFromEvents } from '../lib/reminders'
 import { computeTotals } from '../lib/totals'
@@ -157,6 +157,12 @@ export function createLocalStore(): DataStore {
       const all = quotes()
       const idx = all.findIndex((q) => q.id === quote.id)
       if (idx < 0) throw new Error('Devis introuvable')
+      const lock = quoteLockInvoice(invoices(), quote.id)
+      const same = (q: Quote) => stableJson({ ...q, updatedAt: '' })
+      if (lock && same(all[idx]!) !== same(quote))
+        throw new Error(
+          `Devis verrouillé : la facture ${lock.number ?? ''} est payée. Annulez-la par un avoir (ou annulez le paiement) pour modifier le devis.`,
+        )
       all[idx] = { ...quote, updatedAt: new Date().toISOString() }
       write(K.quotes, all)
     },
@@ -506,4 +512,13 @@ export function readLegacyLocalQuotes(): unknown[] | null {
   } catch {
     return null
   }
+}
+
+/** JSON avec les clés triées (comparaison de contenu indépendante de l'ordre des propriétés) */
+function stableJson(v: unknown): string {
+  return JSON.stringify(v, (_k, val: unknown) =>
+    val && typeof val === 'object' && !Array.isArray(val)
+      ? Object.fromEntries(Object.entries(val as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)))
+      : val,
+  )
 }

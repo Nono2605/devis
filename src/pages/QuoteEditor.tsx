@@ -14,7 +14,7 @@ import { ExpenseRow } from '../components/ExpenseBits'
 import { Icon } from '../components/Icons'
 import { formatCHF, formatDate, formatDateTime } from '../lib/format'
 import { countReminders, lastContactFromEvents, needsReminder } from '../lib/reminders'
-import { draftFromQuote } from '../lib/invoices'
+import { draftFromQuote, quoteLockInvoice } from '../lib/invoices'
 import { computeTotals } from '../lib/totals'
 import { formatMinutes, sumMinutes, totalsByEmployee } from '../lib/hours'
 import { DEFAULT_START, movesToIcs, timeLabel } from '../lib/planning'
@@ -101,6 +101,10 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
   const { data: invoices } = useQuoteInvoices(initial.quote.id)
   const { data: expenses } = useQuoteExpenses(initial.quote.id)
   const { data: work } = useQuoteWorkEntries(initial.quote.id)
+  /** Facture payée : le devis ne se modifie plus (règle aussi appliquée par la base) */
+  const lock = quoteLockInvoice(invoices, initial.quote.id)
+  const locked = useRef(false)
+  locked.current = !!lock
 
   const latest = useRef(quote)
   const timer = useRef<number | undefined>(undefined)
@@ -139,6 +143,7 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
   /** Applique une modification et programme l'enregistrement (anti-rebond). */
   const change = useCallback(
     (updater: (q: Quote) => Quote, immediate = false) => {
+      if (locked.current) return
       const next = updater(latest.current)
       latest.current = next
       setQuote(next)
@@ -317,7 +322,7 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
 
   async function onCreateInvoice() {
     try {
-      await persist()
+      if (!locked.current) await persist()
       const inv = await data.createInvoice({
         kind: 'invoice',
         quoteId: latest.current.id,
@@ -412,7 +417,7 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
               </Button>
             </>
           )}
-          {closed && (
+          {closed && !lock && (
             <Button variant="secondary" className="col-span-2" onClick={() => setStatus('reopened')}>
               Rouvrir le devis
             </Button>
@@ -449,6 +454,24 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
               </>
             )}
           </Card>
+        )}
+
+        {lock && (
+          <section className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-950 ring-1 ring-amber-300" role="status">
+            <p className="flex items-center gap-2 font-semibold">
+              <span aria-hidden>🔒</span> Devis verrouillé : la facture {lock.number} est payée.
+            </p>
+            <p className="mt-1">
+              Pour le modifier, ouvrez la facture et choisissez « Annuler par un avoir ». Le devis se débloque : corrigez-le, puis
+              créez une nouvelle facture.
+            </p>
+            <a
+              href={`#/factures/${lock.id}`}
+              className="mt-2 inline-flex min-h-11 items-center gap-1 rounded-xl bg-white px-3 font-semibold text-vert ring-1 ring-amber-300"
+            >
+              Ouvrir la facture {lock.number}
+            </a>
+          </section>
         )}
 
         {(quote.status === 'accepte' || invoices.length > 0) && (
@@ -585,6 +608,7 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
           <History quote={quote} events={events} />
         ) : (
           <>
+            <fieldset disabled={!!lock} className="min-w-0 space-y-3 disabled:opacity-75">
             <Card title="Client">
               <ClientPicker client={client} onSelect={selectClient} onEdit={editClient} />
             </Card>
@@ -654,6 +678,7 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
                 rows={4}
               />
             </Card>
+            </fieldset>
 
             <div className="flex flex-wrap gap-2 pt-2">
               {deletable ? (
@@ -661,7 +686,8 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
                   Supprimer le brouillon
                 </Button>
               ) : (
-                quote.status !== 'annule' && (
+                quote.status !== 'annule' &&
+                !lock && (
                   <Button variant="danger" onClick={onCancel}>
                     Annuler le devis
                   </Button>

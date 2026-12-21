@@ -515,7 +515,10 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
 
     async saveQuote(quote) {
       const res = await sb.rpc('save_quote', { p: quotePayload(quote) })
-      if (res.error) fail(res.error, 'Enregistrement du devis')
+      if (res.error) {
+        if (res.error.message.startsWith('Devis verrouillé')) throw new DataError(res.error.message)
+        fail(res.error, 'Enregistrement du devis')
+      }
     },
 
     async deleteQuote(id) {

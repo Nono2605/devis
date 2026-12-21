@@ -47,7 +47,16 @@ export async function invoiceScenario(store: DataStore, settingsIn: Settings) {
   await expect(store.issueInvoice(issued.id, issued.snapshot, today, null)).rejects.toThrow(/déjà émise/)
 
   // paiement
+  // émise mais pas payée : le devis reste modifiable
+  const stored = (await store.getQuote(quote.id))!
+  await store.saveQuote({ ...stored, volume: '20 m³' })
   expect((await store.setInvoicePaid(issued.id, today)).status).toBe('paid')
+  // payée : devis verrouillé (sauf enregistrement sans changement)
+  const lockedQuote = (await store.getQuote(quote.id))!
+  await expect(store.saveQuote({ ...lockedQuote, volume: '30 m³' })).rejects.toThrow(/verrouillé/)
+  await expect(store.saveQuote({ ...lockedQuote, status: 'envoye' })).rejects.toThrow(/verrouillé/)
+  await store.saveQuote(lockedQuote)
+  expect((await store.getQuote(quote.id))?.volume).toBe('20 m³')
   expect((await store.setInvoicePaid(issued.id, null)).status).toBe('issued')
 
   // rappel de paiement enregistré
@@ -55,7 +64,8 @@ export async function invoiceScenario(store: DataStore, settingsIn: Settings) {
   const evs = await store.listInvoiceEvents(issued.id)
   expect(evs.map((e) => e.type)).toEqual(['created', 'issued', 'paid', 'unpaid', 'payment_reminder'])
 
-  // avoir → la facture est annulée
+  // avoir sur une facture payée → la facture est annulée et le devis débloqué
+  await store.setInvoicePaid(issued.id, today)
   const credit = await store.createInvoice({
     kind: 'credit_note',
     quoteId: quote.id,
@@ -68,6 +78,10 @@ export async function invoiceScenario(store: DataStore, settingsIn: Settings) {
   expect(creditIssued.qrReference).toBeNull()
   expect((await store.getInvoice(issued.id))?.status).toBe('cancelled')
   await expect(store.setInvoicePaid(issued.id, today)).rejects.toThrow()
+  // facture annulée : le devis se modifie de nouveau, une nouvelle facture peut suivre
+  const unlocked = (await store.getQuote(quote.id))!
+  await store.saveQuote({ ...unlocked, volume: '30 m³' })
+  expect((await store.getQuote(quote.id))?.volume).toBe('30 m³')
 
   // brouillon supprimable
   const tmp = await store.createInvoice({ kind: 'invoice', quoteId: null, clientId: client.id, creditNoteFor: null, snapshot: draft.snapshot })

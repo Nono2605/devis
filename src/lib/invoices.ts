@@ -296,6 +296,14 @@ export function invoicesCsv(invoices: Invoice[], from: string, to: string): stri
 }
 
 /** Factures émises non payées (accueil) : nombre, total et nombre en retard. */
+/**
+ * Facture payée qui verrouille le devis (la base applique la même règle).
+ * Pour modifier le devis : annuler la facture par un avoir, ou annuler le paiement.
+ */
+export function quoteLockInvoice(invoices: Invoice[], quoteId: string): Invoice | null {
+  return invoices.find((i) => i.quoteId === quoteId && i.kind === 'invoice' && i.status === 'paid') ?? null
+}
+
 export function unpaidStats(invoices: Invoice[], today: string): { count: number; total: number; overdue: number } {
   let count = 0
   let total = 0
