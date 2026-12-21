@@ -19,7 +19,7 @@ Le plan de développement complet, par phases, est dans [`PLAN.md`](PLAN.md).
 - **Relances** : message préparé et modifiable, par WhatsApp, e-mail ou partage du PDF, enregistré dans l'historique. Nombre de relances visible partout. Option « Ne plus relancer » par devis.
 - **Relance automatique par e-mail** (désactivée par défaut) : chaque matin, une Edge Function envoie la relance aux devis cochés « Relance automatique », après N jours sans réponse, 2 fois au maximum. Jamais sans e-mail du client ni après la date de validité, et jamais par WhatsApp.
 - **Factures** (phase 3) : depuis un devis accepté (« Créer la facture », ou une autre facture pour un acompte ou un complément) ou à partir de rien. Brouillon modifiable, puis **émission** : numéro `F-AAAA-NNNN` attribué par la base, sans trou, et contenu figé (client, lignes, entreprise, coordonnées bancaires).
-- **Bulletin QR suisse** en bas de la page 1 du PDF (norme SIX, 210 × 105 mm, texte en Helvetica), avec référence calculée à partir du numéro : **QRR** si le compte est un QR-IBAN, **référence RF** (ISO 11649) avec un IBAN ordinaire.
+- **Bulletin QR suisse** en bas de la page 1 du PDF (norme SIX, 210 × 105 mm, texte en Helvetica), avec une référence lisible : mois et année d'émission puis numéro de la facture (F-2026-0002 émise en décembre 2026 → `RF16 1226 0002`). **Référence RF** (ISO 11649) avec un IBAN ordinaire : les 2 chiffres après « RF » sont une clé de contrôle obligatoire calculée automatiquement (la banque refuse une référence mal recopiée). **QRR** (27 chiffres) si le compte est un QR-IBAN. Une facture déjà émise garde sa référence.
 - **Factures immuables** : une facture émise ne se modifie plus et ne se supprime jamais (règle dans la base, trigger). Pour corriger : « Annuler par un avoir » (`A-AAAA-NNNN`, la facture passe en « Annulée »), puis « Créer une facture corrigée ». Seuls les brouillons se suppriment.
 - **Devis verrouillé après paiement** : dès qu'une facture du devis est payée, le devis ne se modifie plus (contenu, lignes, statut), dans l'app comme dans la base (trigger). Pour le corriger : ouvrir la facture → « Annuler par un avoir » (ou « Annuler le paiement »), modifier le devis, puis créer une nouvelle facture. Une facture émise mais pas encore payée ne bloque pas le devis.
 - **Paiement** : « Marquer payée » avec la date, ou annuler le paiement. Statuts affichés : brouillon, à payer, en retard, payée, annulée, avoir.
@@ -173,7 +173,7 @@ Le script a besoin de Playwright et de Chromium. Un autre logo pour le PDF peut 
 **Mise à jour d'une base existante** : lancer seulement les nouvelles migrations dans SQL Editor, dans l'ordre
 (phase 3 : `20261221090000_invoices.sql` ; dépenses : `20261222090000_expenses.sql`, qui crée aussi le stockage
 privé `receipts` des photos de tickets ; planning et heures : `20261223090000_planning_hours.sql`, qui ajoute
-l'heure du rendez-vous aux devis et crée la table `work_entries` ; verrou des devis : `20261224090000_quote_lock.sql`), ou `supabase db push`. Relancer
+l'heure du rendez-vous aux devis et crée la table `work_entries` ; verrou des devis : `20261224090000_quote_lock.sql` ; référence mois/année : `20261225090000_reference_month.sql`), ou `supabase db push`. Relancer
 `install_all.sql` en entier fonctionne aussi : toutes les migrations sont relançables sans erreur et ne suppriment rien.
 
 L'offre gratuite suffit pour tester. Pour l'usage réel, il faut l'offre Pro : un projet gratuit est mis
