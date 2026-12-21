@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS } from '../defaults'
 import { parseImportFile, runImport } from '../import'
 import { createSupabaseStore } from '../supabase'
 import { expenseScenario } from './expenseScenario'
+import { workScenario } from './workScenario'
 import { invoiceScenario } from './invoiceScenario'
 
 const URL = process.env.SUPABASE_IT_URL
@@ -39,7 +40,7 @@ const userToken = (sub: string) => jwt({ role: 'authenticated', sub })
 describe.skipIf(!URL)('Supabase (intégration)', () => {
   it('sans session : aucune donnée lisible', async () => {
     const sb = client(anonToken())
-    for (const table of ['quotes', 'clients', 'quote_events', 'quote_lines', 'members', 'settings', 'invoices', 'invoice_events', 'expenses']) {
+    for (const table of ['quotes', 'clients', 'quote_events', 'quote_lines', 'members', 'settings', 'invoices', 'invoice_events', 'expenses', 'work_entries']) {
       const { data, error } = await sb.from(table).select('*')
       expect(error !== null || (data ?? []).length === 0, table).toBe(true)
     }
@@ -142,6 +143,18 @@ describe.skipIf(!URL)('Supabase (intégration)', () => {
     expect(await stranger.listExpenses()).toHaveLength(0)
     await expect(stranger.createExpense({ amount: 1 })).rejects.toThrow()
     await owner.deleteExpense(mine.id)
+  })
+
+  it('planning et heures : heure du rendez-vous, saisie d’équipe ; modification limitée à l’auteur et au patron', async () => {
+    const staff = createSupabaseStore(client(userToken(STAFF)))
+    const other = await workScenario(staff)
+    const owner = createSupabaseStore(client(userToken(OWNER)))
+    const [mine] = await owner.createWorkEntries([{ date: '2027-01-15', employeeId: 'e9', employeeName: 'Patron', start: '08:00', end: '10:00' }])
+    await expect(staff.saveWorkEntry({ ...mine!, note: 'x' })).rejects.toThrow(/patron/)
+    await expect(staff.deleteWorkEntry(mine!.id)).rejects.toThrow(/patron/)
+    await owner.saveWorkEntry({ ...other, note: 'vu' })
+    await owner.deleteWorkEntry(mine!.id)
+    expect(await createSupabaseStore(client(userToken(STRANGER))).listWorkEntries()).toHaveLength(0)
   })
 
   it('le patron modifie les paramètres', async () => {

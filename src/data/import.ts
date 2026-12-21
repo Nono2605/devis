@@ -24,6 +24,7 @@ const numb = (v: unknown): number => {
   return Number.isFinite(n) ? n : 0
 }
 const id = (v: unknown): string => (UUID.test(str(v)) ? str(v) : uid())
+const time = (v: unknown): string => (/^\d{2}:\d{2}$/.test(str(v)) ? str(v) : '')
 const date = (v: unknown): string => (/^\d{4}-\d{2}-\d{2}$/.test(str(v)) ? str(v) : '')
 const iso = (v: unknown): string | null => {
   const s = str(v)
@@ -59,6 +60,8 @@ function parseQuote(raw: Obj, clientId: string | null): Quote {
     origin: { address: str(origin.address), floor: str(origin.floor), elevator: origin.elevator === true },
     destination: { address: str(dest.address), floor: str(dest.floor), elevator: dest.elevator === true },
     moveDate: date(raw.moveDate),
+    moveTime: time(raw.moveTime),
+    moveEndTime: time(raw.moveEndTime),
     volume: str(raw.volume),
     notes: str(raw.notes),
     lines: lines.length

@@ -1,0 +1,177 @@
+/** Planning des déménagements et fichier calendrier (.ics). Logique pure, testée. */
+import type { Client, Quote, QuoteSummary } from '../types'
+import { formatCHF } from './format'
+import { toMinutes } from './hours'
+
+/** Heure utilisée quand le rendez-vous n'est pas précisé */
+export const DEFAULT_START = '08:00'
+
+/** Déménagements planifiés : devis acceptés avec une date (option : aussi ceux en attente) */
+export function plannedMoves(quotes: QuoteSummary[], withPending = false): QuoteSummary[] {
+  return quotes
+    .filter((q) => q.moveDate && (q.status === 'accepte' || (withPending && (q.status === 'envoye' || q.status === 'relance'))))
+    .sort((a, b) => a.moveDate.localeCompare(b.moveDate) || (a.moveTime || DEFAULT_START).localeCompare(b.moveTime || DEFAULT_START))
+}
+
+/** Début et fin affichés : « 08:00 », et « 08:00 – 12:00 » si la fin est connue */
+export function timeLabel(q: Pick<QuoteSummary, 'moveTime' | 'moveEndTime'>): string {
+  const start = q.moveTime || DEFAULT_START
+  return q.moveEndTime && q.moveEndTime > start ? `${start} – ${q.moveEndTime}` : start
+}
+
+/** Les 6 semaines (42 jours, lundi en premier) affichées pour le mois `yyyy-mm` */
+export function monthGrid(month: string): string[] {
+  const [y = 1970, m = 1] = month.split('-').map(Number)
+  const first = new Date(y, m - 1, 1)
+  const offset = (first.getDay() + 6) % 7
+  const out: string[] = []
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(y, m - 1, 1 - offset + i)
+    out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)
+  }
+  return out
+}
+
+// --- iCalendar ---------------------------------------------------------------
+
+function escapeText(s: string): string {
+  return s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
+}
+
+/** Coupe les lignes à 75 octets (RFC 5545), sans couper un caractère UTF-8 */
+function fold(line: string): string {
+  const enc = new TextEncoder()
+  if (enc.encode(line).length <= 75) return line
+  const parts: string[] = []
+  let cur = ''
+  let size = 0
+  for (const ch of line) {
+    const n = enc.encode(ch).length
+    if (size + n > (parts.length ? 74 : 75)) {
+      parts.push(cur)
+      cur = ''
+      size = 0
+    }
+    cur += ch
+    size += n
+  }
+  parts.push(cur)
+  return parts.join('\r\n ')
+}
+
+const localStamp = (date: string, time: string) => `${date.replace(/-/g, '')}T${time.replace(':', '')}00`
+
+function addMinutes(date: string, time: string, minutes: number): { date: string; time: string } {
+  const [y = 1970, m = 1, d = 1] = date.split('-').map(Number)
+  const t = toMinutes(time) ?? 480
+  const dt = new Date(y, m - 1, d, 0, t + minutes)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return { date: `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`, time: `${p(dt.getHours())}:${p(dt.getMinutes())}` }
+}
+
+/** Fuseau Europe/Zurich (heure d'été : dernier dimanche de mars → dernier dimanche d'octobre) */
+const VTIMEZONE = [
+  'BEGIN:VTIMEZONE',
+  'TZID:Europe/Zurich',
+  'BEGIN:DAYLIGHT',
+  'TZOFFSETFROM:+0100',
+  'TZOFFSETTO:+0200',
+  'TZNAME:CEST',
+  'DTSTART:19700329T020000',
+  'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU',
+  'END:DAYLIGHT',
+  'BEGIN:STANDARD',
+  'TZOFFSETFROM:+0200',
+  'TZOFFSETTO:+0100',
+  'TZNAME:CET',
+  'DTSTART:19701025T030000',
+  'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU',
+  'END:STANDARD',
+  'END:VTIMEZONE',
+]
+
+export interface MoveEvent {
+  quote: Quote
+  client: Client | null
+  /** Lien vers le devis dans l'app */
+  url?: string
+  total?: number
+}
+
+function place(label: string, p: Quote['origin']): string {
+  if (!p.address) return ''
+  const extra = [p.floor ? `étage ${p.floor}` : '', p.elevator ? 'ascenseur' : p.floor ? 'sans ascenseur' : ''].filter(Boolean).join(', ')
+  return `${label} : ${p.address}${extra ? ` (${extra})` : ''}`
+}
+
+/** Texte de l'événement : client, contact, adresses, volume, montant, remarques */
+export function eventDescription({ quote: q, client, url, total }: MoveEvent): string {
+  return [
+    client?.name ? `Client : ${client.name}` : '',
+    client?.phone ? `Tél. : ${client.phone}` : '',
+    client?.email ? `E-mail : ${client.email}` : '',
+    place('Départ', q.origin),
+    place('Arrivée', q.destination),
+    q.volume ? `Volume : ${q.volume}` : '',
+    total !== undefined ? `Devis ${q.number} : ${formatCHF(total)}` : `Devis ${q.number}`,
+    q.moveTime ? '' : `Heure non précisée (${DEFAULT_START} par défaut)`,
+    q.notes.trim() ? `Remarques : ${q.notes.trim()}` : '',
+    url ? `Ouvrir dans l'app : ${url}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+export function eventTitle(q: Quote, client: Client | null): string {
+  return `Déménagement ${client?.name || 'client'} (${q.number})`
+}
+
+/**
+ * Fichier .ics (iPhone, Google, Outlook) avec un événement par déménagement.
+ * Début : heure du rendez-vous, sinon 08:00. Fin : fin prévue, sinon 4 h après le début (modifiable dans le calendrier).
+ * L'UID suit le devis : réimporter met à jour l'événement au lieu de le dupliquer (selon l'application).
+ */
+export function movesToIcs(events: MoveEvent[], now: Date = new Date()): string {
+  const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ginier & Co//Devis//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...VTIMEZONE]
+  for (const ev of events) {
+    const q = ev.quote
+    if (!q.moveDate) continue
+    const start = q.moveTime || DEFAULT_START
+    const end =
+      q.moveEndTime && (toMinutes(q.moveEndTime) ?? 0) > (toMinutes(start) ?? 0)
+        ? { date: q.moveDate, time: q.moveEndTime }
+        : addMinutes(q.moveDate, start, 240)
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${q.id}@devis.ginier-co.ch`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART;TZID=Europe/Zurich:${localStamp(q.moveDate, start)}`,
+      `DTEND;TZID=Europe/Zurich:${localStamp(end.date, end.time)}`,
+      `SUMMARY:${escapeText(eventTitle(q, ev.client))}`,
+      ...(q.origin.address ? [`LOCATION:${escapeText(q.origin.address)}`] : []),
+      `DESCRIPTION:${escapeText(eventDescription(ev))}`,
+      ...(ev.url ? [`URL:${ev.url}`] : []),
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${escapeText(eventTitle(q, ev.client))}`,
+      'TRIGGER:-PT12H',
+      'END:VALARM',
+      'END:VEVENT',
+    )
+  }
+  lines.push('END:VCALENDAR')
+  return lines.map(fold).join('\r\n') + '\r\n'
+}
+
+/** Lien Google Maps / Plans pour une adresse */
+export function mapsUrl(address: string): string {
+  return `https://maps.apple.com/?q=${encodeURIComponent(address)}`
+}
+
+export function dayLabel(isoDate: string): string {
+  const [y = 1970, m = 1, d = 1] = isoDate.split('-').map(Number)
+  const s = new Intl.DateTimeFormat('fr-CH', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(y, m - 1, d))
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+

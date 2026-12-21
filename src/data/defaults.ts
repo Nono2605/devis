@@ -1,6 +1,6 @@
 import { addDays, toISODate } from '../lib/format'
 import { uid } from '../lib/id'
-import type { Client, Quote, QuoteLine, Settings } from '../types'
+import type { Client, Employee, Quote, QuoteLine, Settings } from '../types'
 
 /**
  * Conditions types d'un déménagement (modèle modifiable dans Paramètres).
@@ -61,6 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
     'Déchetterie',
     'Autre',
   ],
+  employees: [],
 }
 
 export function emptyLine(partial: Partial<QuoteLine> = {}): QuoteLine {
@@ -85,6 +86,8 @@ export function blankQuote(id: string, number: string, settings: Settings): Quot
     origin: { address: '', floor: '', elevator: false },
     destination: { address: '', floor: '', elevator: false },
     moveDate: '',
+    moveTime: '',
+    moveEndTime: '',
     volume: '',
     notes: '',
     lines: [emptyLine()],
@@ -129,5 +132,10 @@ export function mergeSettings(partial: unknown): Settings {
       Array.isArray(p.expenseCategories) && p.expenseCategories.length
         ? p.expenseCategories.filter((c): c is string => typeof c === 'string')
         : DEFAULT_SETTINGS.expenseCategories,
+    employees: Array.isArray(p.employees)
+      ? p.employees
+          .filter((e): e is Employee => !!e && typeof e === 'object' && typeof (e as Employee).id === 'string')
+          .map((e) => ({ id: e.id, name: String(e.name ?? ''), active: e.active !== false }))
+      : [],
   }
 }

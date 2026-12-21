@@ -18,6 +18,8 @@ function q(p: Partial<QuoteSummary>): QuoteSummary {
     clientPhone: '',
     clientEmail: '',
     originAddress: '',
+    moveTime: '',
+    moveEndTime: '',
     destAddress: '',
     moveDate: '',
     total: 0,

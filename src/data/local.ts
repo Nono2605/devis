@@ -3,6 +3,7 @@
  * Utilisé en développement quand Supabase n'est pas configuré.
  */
 import { uid } from '../lib/id'
+import { byDateDesc, entryProblem } from '../lib/hours'
 import { invoiceReference } from '../lib/invoices'
 import { nextNumber, nextQuoteNumber } from '../lib/numbering'
 import { countReminders, lastContactFromEvents } from '../lib/reminders'
@@ -10,6 +11,7 @@ import { computeTotals } from '../lib/totals'
 import type {
   Client,
   Expense,
+  WorkEntry,
   Invoice,
   InvoiceEvent,
   NewInvoiceEvent,
@@ -30,6 +32,7 @@ const K = {
   invoiceEvents: 'ginier.v2.invoiceEvents',
   expenses: 'ginier.v2.expenses',
   receiptPhotos: 'ginier.v2.receiptPhotos',
+  workEntries: 'ginier.v2.workEntries',
   settings: 'ginier.settings.v1',
 }
 
@@ -70,6 +73,8 @@ function summarize(q: Quote, clients: Map<string, Client>, events: QuoteEvent[])
     originAddress: q.origin.address,
     destAddress: q.destination.address,
     moveDate: q.moveDate,
+    moveTime: q.moveTime ?? '',
+    moveEndTime: q.moveEndTime ?? '',
     total: computeTotals(q.lines, q.discount, q.vatRate).total,
     sentAt: q.sentAt,
     acceptedAt: q.acceptedAt,
@@ -95,6 +100,11 @@ export function createLocalStore(): DataStore {
   function checkExpense(e: Expense) {
     if (!(e.amount > 0)) throw new Error('Enregistrement de la dépense : le montant doit être supérieur à 0.')
     if (e.reimbursedAt && e.payment !== 'personal') throw new Error('Enregistrement de la dépense : remboursement seulement pour une dépense payée de sa poche.')
+  }
+  const work = () => read<WorkEntry>(K.workEntries)
+  function checkWork(e: WorkEntry) {
+    const p = entryProblem(e)
+    if (p) throw new Error(`Enregistrement des heures : ${p}`)
   }
   const byNewest = (a: Invoice, b: Invoice) => b.createdAt.localeCompare(a.createdAt)
   /** Mêmes règles qu'en base (trigger guard_invoice) */
@@ -124,7 +134,9 @@ export function createLocalStore(): DataStore {
 
     async getQuote(id) {
       const q = quotes().find((x) => x.id === id)
-      return q ? { ...q, noReminder: q.noReminder ?? false, autoReminder: q.autoReminder ?? false } : null
+      return q
+        ? { ...q, moveTime: q.moveTime ?? '', moveEndTime: q.moveEndTime ?? '', noReminder: q.noReminder ?? false, autoReminder: q.autoReminder ?? false }
+        : null
     },
 
     async createQuote(init) {
@@ -414,6 +426,56 @@ export function createLocalStore(): DataStore {
       return p.dataUrl
     },
 
+    async listWorkEntries() {
+      return work().sort(byDateDesc)
+    },
+
+    async listQuoteWorkEntries(quoteId) {
+      return work()
+        .filter((e) => e.quoteId === quoteId)
+        .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
+    },
+
+    async getWorkEntry(id) {
+      return work().find((e) => e.id === id) ?? null
+    },
+
+    async createWorkEntries(entries) {
+      const now = new Date().toISOString()
+      const created = entries.map((init) => {
+        const e: WorkEntry = {
+          date: now.slice(0, 10),
+          employeeId: '',
+          employeeName: '',
+          start: '',
+          end: '',
+          breakMinutes: 0,
+          quoteId: null,
+          note: '',
+          ...init,
+          id: init.id ?? uid(),
+          createdBy: 'demo',
+          createdAt: now,
+          updatedAt: now,
+        }
+        checkWork(e)
+        return e
+      })
+      write(K.workEntries, [...work(), ...created])
+      return created
+    },
+
+    async saveWorkEntry(e) {
+      checkWork(e)
+      const all = work()
+      if (!all.some((x) => x.id === e.id)) throw new Error('Saisie introuvable')
+      write(K.workEntries, all.map((x) => (x.id === e.id ? { ...e, updatedAt: new Date().toISOString() } : x)))
+    },
+
+    async deleteWorkEntry(id) {
+      write(K.workEntries, work().filter((x) => x.id !== id))
+    },
+
     async exportAll(): Promise<ExportFileV2> {
       return {
         app: 'devis-ginier',
@@ -426,6 +488,7 @@ export function createLocalStore(): DataStore {
         invoices: invoices(),
         invoiceEvents: invoiceEvents(),
         expenses: expenses(),
+        workEntries: work(),
       }
     },
   }

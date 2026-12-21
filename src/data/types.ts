@@ -1,6 +1,7 @@
 import type {
   Client,
   Expense,
+  WorkEntry,
   Invoice,
   InvoiceEvent,
   InvoiceKind,
@@ -32,6 +33,8 @@ export interface ExportFileV2 {
   invoiceEvents?: InvoiceEvent[]
   /** Dépenses (sans les photos, absentes des exports plus anciens) */
   expenses?: Expense[]
+  /** Heures de travail (absentes des exports plus anciens) */
+  workEntries?: WorkEntry[]
 }
 
 export interface InvoiceInit {
@@ -100,6 +103,15 @@ export interface DataStore {
   removeExpensePhoto(path: string): Promise<void>
   /** URL d'affichage (signée, valable une heure) */
   expensePhotoUrl(path: string): Promise<string>
+
+  listWorkEntries(): Promise<WorkEntry[]>
+  listQuoteWorkEntries(quoteId: string): Promise<WorkEntry[]>
+  getWorkEntry(id: string): Promise<WorkEntry | null>
+  /** Une ligne par employé (saisie d'équipe en une fois) */
+  createWorkEntries(entries: Partial<WorkEntry>[]): Promise<WorkEntry[]>
+  saveWorkEntry(entry: WorkEntry): Promise<void>
+  /** Patron, ou personne qui a saisi les heures (règle en base). */
+  deleteWorkEntry(id: string): Promise<void>
 
   /** Import brut (numéro et dates d'origine conservés). Ignore un devis déjà présent. */
   importQuote(quote: Quote, events: QuoteEvent[]): Promise<boolean>

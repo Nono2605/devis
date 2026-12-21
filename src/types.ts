@@ -82,6 +82,10 @@ export interface Quote {
   origin: Place
   destination: Place
   moveDate: string // yyyy-mm-dd ou ''
+  /** Heure du rendez-vous « HH:MM » ou '' (le planning compte alors 08:00) */
+  moveTime: string
+  /** Fin prévue « HH:MM » ou '' */
+  moveEndTime: string
   volume: string
   notes: string
   lines: QuoteLine[]
@@ -114,6 +118,8 @@ export interface QuoteSummary {
   originAddress: string
   destAddress: string
   moveDate: string
+  moveTime: string
+  moveEndTime: string
   total: number
   sentAt?: string | null
   acceptedAt?: string | null
@@ -174,6 +180,15 @@ export interface Settings {
   autoReminder: { enabled: boolean }
   /** Catégories proposées pour les dépenses */
   expenseCategories: string[]
+  /** Équipe : personnes dont on saisit les heures (sans compte nécessaire) */
+  employees: Employee[]
+}
+
+export interface Employee {
+  id: string
+  name: string
+  /** Un employé parti reste dans l'historique mais n'est plus proposé */
+  active: boolean
 }
 
 /** Coordonnées bancaires du créancier (bulletin QR). Adresse structurée, exigée par la norme. */
@@ -292,6 +307,24 @@ export interface Expense {
   note: string
   /** Chemin de la photo dans le stockage « receipts » */
   photoPath: string | null
+  createdBy: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+/** Heures de travail d'un employé (une journée ou une intervention). Heures « HH:MM ». */
+export interface WorkEntry {
+  id: string
+  date: string // yyyy-mm-dd
+  employeeId: string
+  /** Nom au moment de la saisie (reste lisible si l'employé est renommé ou retiré) */
+  employeeName: string
+  start: string
+  end: string
+  breakMinutes: number
+  /** Déménagement concerné (facultatif) */
+  quoteId: string | null
+  note: string
   createdBy: string | null
   createdAt: string
   updatedAt: string

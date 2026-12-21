@@ -11,6 +11,7 @@ import type {
   EventType,
   Expense,
   ExpensePayment,
+  WorkEntry,
   Invoice,
   InvoiceEvent,
   InvoiceEventType,
@@ -63,6 +64,8 @@ interface QuoteRow {
   dest_floor: string
   dest_elevator: boolean
   move_date: string | null
+  move_time: string | null
+  move_end_time: string | null
   volume: string
   notes: string
   discount: number | string
@@ -100,6 +103,8 @@ interface SummaryRow {
   origin_address: string
   dest_address: string
   move_date: string | null
+  move_time: string | null
+  move_end_time: string | null
   total: number | string
   sent_at: string | null
   accepted_at: string | null
@@ -113,9 +118,14 @@ interface SummaryRow {
 }
 
 const SUMMARY_SELECT =
-  'id, number, status, client_id, origin_address, dest_address, move_date, total, sent_at, accepted_at, ' +
+  'id, number, status, client_id, origin_address, dest_address, move_date, move_time, move_end_time, total, sent_at, accepted_at, ' +
   'refused_at, no_reminder, auto_reminder, created_at, updated_at, ' +
   'client:clients(name, phone, email), quote_events(type, created_at)'
+
+/** « 09:30:00 » → « 09:30 » */
+function hhmm(t: string | null | undefined): string {
+  return t ? t.slice(0, 5) : ''
+}
 
 // --- Conversions --------------------------------------------------------------
 
@@ -152,6 +162,8 @@ function toQuote(r: QuoteRow): Quote {
     origin: { address: r.origin_address, floor: r.origin_floor, elevator: r.origin_elevator },
     destination: { address: r.dest_address, floor: r.dest_floor, elevator: r.dest_elevator },
     moveDate: r.move_date ?? '',
+    moveTime: hhmm(r.move_time),
+    moveEndTime: hhmm(r.move_end_time),
     volume: r.volume,
     notes: r.notes,
     lines,
@@ -197,6 +209,8 @@ function toSummary(r: SummaryRow): QuoteSummary {
     originAddress: r.origin_address,
     destAddress: r.dest_address,
     moveDate: r.move_date ?? '',
+    moveTime: hhmm(r.move_time),
+    moveEndTime: hhmm(r.move_end_time),
     total: num(r.total),
     sentAt: r.sent_at,
     acceptedAt: r.accepted_at,
@@ -224,6 +238,8 @@ function quotePayload(q: Quote) {
     dest_floor: q.destination.floor,
     dest_elevator: q.destination.elevator,
     move_date: q.moveDate,
+    move_time: q.moveTime ?? '',
+    move_end_time: q.moveEndTime ?? '',
     volume: q.volume,
     notes: q.notes,
     discount: t.discount,
@@ -361,6 +377,60 @@ function expenseColumns(e: Partial<Expense>): Partial<ExpenseRow> {
 }
 
 const RECEIPTS = 'receipts'
+
+interface WorkRow {
+  id: string
+  work_date: string
+  employee_id: string
+  employee_name: string
+  start_time: string
+  end_time: string
+  break_minutes: number
+  quote_id: string | null
+  note: string
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+function toWork(r: WorkRow): WorkEntry {
+  return {
+    id: r.id,
+    date: r.work_date,
+    employeeId: r.employee_id,
+    employeeName: r.employee_name,
+    start: hhmm(r.start_time),
+    end: hhmm(r.end_time),
+    breakMinutes: r.break_minutes,
+    quoteId: r.quote_id,
+    note: r.note,
+    createdBy: r.created_by,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }
+}
+
+function workColumns(e: Partial<WorkEntry>): Partial<WorkRow> {
+  const c: Partial<WorkRow> = {}
+  if (e.date !== undefined) c.work_date = e.date
+  if (e.employeeId !== undefined) c.employee_id = e.employeeId
+  if (e.employeeName !== undefined) c.employee_name = e.employeeName
+  if (e.start !== undefined) c.start_time = e.start
+  if (e.end !== undefined) c.end_time = e.end
+  if (e.breakMinutes !== undefined) c.break_minutes = Math.round(e.breakMinutes)
+  if (e.quoteId !== undefined) c.quote_id = e.quoteId
+  if (e.note !== undefined) c.note = e.note
+  return c
+}
+
+/** Erreurs des heures : contraintes de la base en français */
+function failWork(error: PostgrestError, context: string): never {
+  if (error.code === '23514') {
+    if (error.message.includes('work_entries_break')) throw new DataError(`${context} : la pause est plus longue que la journée.`)
+    throw new DataError(`${context} : la fin doit être après le début.`)
+  }
+  fail(error, context)
+}
 
 // --- Erreurs ------------------------------------------------------------------
 
@@ -757,13 +827,56 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
       return res.data.signedUrl
     },
 
+    async listWorkEntries() {
+      const rows = must(
+        await sb.from('work_entries').select('*').order('work_date', { ascending: false }).order('start_time').limit(20000),
+        'Chargement des heures',
+      ) as WorkRow[]
+      return rows.map(toWork)
+    },
+
+    async listQuoteWorkEntries(quoteId) {
+      const rows = must(
+        await sb.from('work_entries').select('*').eq('quote_id', quoteId).order('work_date').order('start_time'),
+        'Chargement des heures du devis',
+      ) as WorkRow[]
+      return rows.map(toWork)
+    },
+
+    async getWorkEntry(id) {
+      const res = await sb.from('work_entries').select('*').eq('id', id).maybeSingle()
+      if (res.error) fail(res.error, 'Chargement des heures')
+      return res.data ? toWork(res.data as WorkRow) : null
+    },
+
+    async createWorkEntries(entries) {
+      if (entries.length === 0) return []
+      const res = await sb.from('work_entries').insert(entries.map(workColumns)).select()
+      if (res.error) failWork(res.error, 'Enregistrement des heures')
+      return ((res.data ?? []) as WorkRow[]).map(toWork)
+    },
+
+    async saveWorkEntry(e) {
+      const res = await sb.from('work_entries').update(workColumns(e)).eq('id', e.id).select('id')
+      if (res.error) failWork(res.error, 'Enregistrement des heures')
+      if ((res.data ?? []).length === 0)
+        throw new DataError('Modification refusée : seuls le patron et la personne qui a saisi ces heures peuvent les modifier.')
+    },
+
+    async deleteWorkEntry(id) {
+      const res = await sb.from('work_entries').delete().eq('id', id).select('id')
+      if (res.error) fail(res.error, 'Suppression des heures')
+      if ((res.data ?? []).length === 0)
+        throw new DataError('Suppression refusée : seuls le patron et la personne qui a saisi ces heures peuvent les supprimer.')
+    },
+
     async syncCounters() {
       const res = await sb.rpc('sync_quote_counter')
       if (res.error) fail(res.error, 'Mise à jour de la numérotation')
     },
 
     async exportAll(): Promise<ExportFileV2> {
-      const [settings, clients, quotes, events, invoices, invoiceEvents, expenses] = await Promise.all([
+      const [settings, clients, quotes, events, invoices, invoiceEvents, expenses, workEntries] = await Promise.all([
         store.getSettings(),
         store.listClients(),
         sb.from('quotes').select('*, quote_lines(*)').order('created_at').limit(10000),
@@ -771,6 +884,7 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
         sb.from('invoices').select('*').order('created_at').limit(10000),
         sb.from('invoice_events').select('*').order('created_at').limit(50000),
         store.listExpenses(),
+        store.listWorkEntries(),
       ])
       return {
         app: 'devis-ginier',
@@ -783,6 +897,7 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
         invoices: (must(invoices, 'Export des factures') as InvoiceRow[]).map(toInvoice),
         invoiceEvents: (must(invoiceEvents, 'Export de l’historique des factures') as InvoiceEventRow[]).map(toInvoiceEvent),
         expenses,
+        workEntries,
       }
     },
   }

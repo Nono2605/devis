@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Client, Expense, Invoice, Member, QuoteSummary, Settings } from '../types'
+import type { Client, Expense, WorkEntry, Invoice, Member, QuoteSummary, Settings } from '../types'
 import { data, subscribe } from '.'
 import { DEFAULT_SETTINGS } from './defaults'
 import type { ClientEvent } from './types'
@@ -77,6 +77,14 @@ export function useExpenses(): Loaded<Expense[]> {
 
 export function useQuoteExpenses(quoteId: string): Loaded<Expense[]> {
   return useData(() => data.listQuoteExpenses(quoteId), [], [quoteId])
+}
+
+export function useWorkEntries(): Loaded<WorkEntry[]> {
+  return useData(() => data.listWorkEntries(), [], [])
+}
+
+export function useQuoteWorkEntries(quoteId: string): Loaded<WorkEntry[]> {
+  return useData(() => data.listQuoteWorkEntries(quoteId), [], [quoteId])
 }
 
 export function useSettings(): Loaded<Settings> & { settings: Settings } {

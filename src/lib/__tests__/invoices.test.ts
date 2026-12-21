@@ -32,6 +32,8 @@ const quote: Quote = {
   origin: { address: 'Rue A 1, Genève', floor: '', elevator: false },
   destination: { address: 'Rue B 2, Lancy', floor: '', elevator: false },
   moveDate: '2027-01-14',
+  moveTime: '',
+  moveEndTime: '',
   volume: '',
   notes: '',
   lines: [
