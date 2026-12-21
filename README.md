@@ -21,6 +21,7 @@ Le plan de développement complet, par phases, est dans [`PLAN.md`](PLAN.md).
 - **Factures** (phase 3) : depuis un devis accepté (« Créer la facture », ou une autre facture pour un acompte ou un complément) ou à partir de rien. Brouillon modifiable, puis **émission** : numéro `F-AAAA-NNNN` attribué par la base, sans trou, et contenu figé (client, lignes, entreprise, coordonnées bancaires).
 - **Bulletin QR suisse** en bas de la page 1 du PDF (norme SIX, 210 × 105 mm, texte en Helvetica), avec référence calculée à partir du numéro : **QRR** si le compte est un QR-IBAN, **référence RF** (ISO 11649) avec un IBAN ordinaire.
 - **Factures immuables** : une facture émise ne se modifie plus et ne se supprime jamais (règle dans la base, trigger). Pour corriger : « Annuler par un avoir » (`A-AAAA-NNNN`, la facture passe en « Annulée »), puis « Créer une facture corrigée ». Seuls les brouillons se suppriment.
+- **Devis verrouillé après paiement** : dès qu'une facture du devis est payée, le devis ne se modifie plus (contenu, lignes, statut), dans l'app comme dans la base (trigger). Pour le corriger : ouvrir la facture → « Annuler par un avoir » (ou « Annuler le paiement »), modifier le devis, puis créer une nouvelle facture. Une facture émise mais pas encore payée ne bloque pas le devis.
 - **Paiement** : « Marquer payée » avec la date, ou annuler le paiement. Statuts affichés : brouillon, à payer, en retard, payée, annulée, avoir.
 - **Envoi et rappel de paiement** : PDF par partage, WhatsApp ou e-mail avec message préparé, enregistré dans l'historique de la facture. Les rappels sont manuels.
 - **Liste des factures** (`#/factures`) : filtres (impayées, en retard, payées, brouillons, avoirs), recherche, total impayé, badge des retards sur l'onglet. **Export CSV** pour la comptabilité (séparateur `;`, UTF-8, avoirs en négatif). Carte « Factures impayées » à l'accueil, factures dans la fiche client et dans le devis.
@@ -172,7 +173,7 @@ Le script a besoin de Playwright et de Chromium. Un autre logo pour le PDF peut 
 **Mise à jour d'une base existante** : lancer seulement les nouvelles migrations dans SQL Editor, dans l'ordre
 (phase 3 : `20261221090000_invoices.sql` ; dépenses : `20261222090000_expenses.sql`, qui crée aussi le stockage
 privé `receipts` des photos de tickets ; planning et heures : `20261223090000_planning_hours.sql`, qui ajoute
-l'heure du rendez-vous aux devis et crée la table `work_entries`), ou `supabase db push`. Relancer
+l'heure du rendez-vous aux devis et crée la table `work_entries` ; verrou des devis : `20261224090000_quote_lock.sql`), ou `supabase db push`. Relancer
 `install_all.sql` en entier fonctionne aussi : toutes les migrations sont relançables sans erreur et ne suppriment rien.
 
 L'offre gratuite suffit pour tester. Pour l'usage réel, il faut l'offre Pro : un projet gratuit est mis
