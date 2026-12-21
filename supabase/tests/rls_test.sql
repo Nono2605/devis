@@ -42,7 +42,7 @@ end $$;
 grant execute on all functions in schema tests to anon, authenticated;
 
 -- Jeu de données (en superutilisateur, RLS ignorée)
-truncate public.expenses, public.invoice_events, public.invoices, public.quote_events, public.quote_lines, public.quote_photos, public.quotes, public.clients,
+truncate public.work_entries, public.expenses, public.invoice_events, public.invoices, public.quote_events, public.quote_lines, public.quote_photos, public.quotes, public.clients,
   public.members, public.counters restart identity cascade;
 delete from storage.objects;
 delete from auth.users;
@@ -323,4 +323,44 @@ reset role;
 set local role anon;
 select tests.ok(tests.visible('select * from public.expenses') = -1, 'visiteur (anon) : dépenses inaccessibles');
 select tests.ok(tests.visible($$select * from storage.objects$$) = -1, 'visiteur (anon) : photos inaccessibles');
+rollback;
+
+------------------------------------------------------------------ planning et heures
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select tests.ok(not tests.fails($$select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte","move_date":"2027-01-14","move_time":"09:30"}')$$),
+  'devis : heure du rendez-vous enregistrée');
+select tests.ok((select move_time = '09:30' and move_end_time is null from public.quotes where id = '22222222-2222-2222-2222-222222222222'),
+  'devis : heure lue, fin facultative');
+select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte","move_date":"2027-01-14"}');
+select tests.ok((select move_time = '09:30' from public.quotes where id = '22222222-2222-2222-2222-222222222222'),
+  'devis : une ancienne version de l''app n''efface pas l''heure');
+select tests.ok(not tests.fails($$insert into public.work_entries (id, work_date, employee_id, employee_name, start_time, end_time, break_minutes, quote_id)
+  values ('99999999-9999-9999-9999-999999999999', '2027-01-14', 'e1', 'Marc', '08:00', '17:00', 60, '22222222-2222-2222-2222-222222222222')$$),
+  'employé : saisie d''heures');
+select tests.ok(tests.fails($$insert into public.work_entries (work_date, employee_id, start_time, end_time) values ('2027-01-14', 'e1', '17:00', '08:00')$$),
+  'heures : fin avant début refusée');
+select tests.ok(tests.fails($$insert into public.work_entries (work_date, employee_id, start_time, end_time, break_minutes) values ('2027-01-14', 'e1', '08:00', '09:00', 60)$$),
+  'heures : pause plus longue que la journée refusée');
+reset role;
+insert into public.work_entries (id, work_date, employee_id, start_time, end_time, created_by)
+values ('99999999-9999-9999-9999-99999999999a', '2027-01-14', 'e2', '08:00', '12:00', '00000000-0000-0000-0000-00000000000a');
+set local role authenticated;
+select tests.ok(tests.affected($$update public.work_entries set note = 'x' where id = '99999999-9999-9999-9999-99999999999a'$$) = 0
+            and tests.affected($$delete from public.work_entries where id = '99999999-9999-9999-9999-99999999999a'$$) = 0,
+  'employé : ne modifie ni ne supprime les heures saisies par un autre');
+select tests.ok(tests.affected($$update public.work_entries set note = 'ok' where id = '99999999-9999-9999-9999-999999999999'$$) = 1,
+  'employé : modifie ses propres saisies');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select tests.ok(tests.affected($$update public.work_entries set note = 'vu' where id = '99999999-9999-9999-9999-999999999999'$$) = 1
+            and tests.affected($$delete from public.work_entries where id = '99999999-9999-9999-9999-999999999999'$$) = 1,
+  'patron : corrige et supprime toutes les heures');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select tests.ok(tests.visible('select * from public.work_entries') = 0, 'non-membre : aucune heure visible');
+select tests.ok(tests.fails($$insert into public.work_entries (work_date, employee_id, start_time, end_time) values ('2027-01-14', 'e1', '08:00', '09:00')$$),
+  'non-membre : saisie refusée');
+reset role;
+set local role anon;
+select tests.ok(tests.visible('select * from public.work_entries') = -1, 'visiteur (anon) : heures inaccessibles');
 rollback;
