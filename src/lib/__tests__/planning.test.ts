@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Client, Quote, QuoteSummary } from '../../types'
-import { monthGrid, movesToIcs, plannedMoves, timeLabel } from '../planning'
+import { endTime, monthGrid, movesToIcs, plannedMoves, quoteDuration, timeLabel } from '../planning'
 
 const quote: Quote = {
   id: 'q-1', number: 'D-2027-004', status: 'accepte', clientId: 'c1',
@@ -25,7 +25,8 @@ describe('planning', () => {
     expect(list.map((q) => q.id)).toEqual(['e', 'b', 'a'])
     expect(plannedMoves([s({ id: 'd', status: 'envoye' })], true)).toHaveLength(1)
     expect(timeLabel(s({}))).toBe('08:00')
-    expect(timeLabel(s({ moveTime: '07:30', moveEndTime: '15:00' }))).toBe('07:30 – 15:00')
+    expect(timeLabel(s({ moveTime: '07:30' }), 300)).toBe('07:30 – 12:30')
+    expect(endTime('22:00', 180)).toBe('01:00')
   })
 
   it('grille du mois : 42 jours, lundi en premier', () => {
@@ -52,10 +53,19 @@ describe('planning', () => {
     for (const line of ics.split('\r\n')) expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75)
   })
 
-  it('fichier .ics : heure et fin du rendez-vous', () => {
-    const ics = movesToIcs([{ quote: { ...quote, moveTime: '07:30', moveEndTime: '16:00' }, client: null }])
+  it('durée d\'après les lignes en heures du devis (la plus longue, pas la somme)', () => {
+    const l = (quantity: number, unit: string) => ({ quantity, unit })
+    expect(quoteDuration([l(5, 'h'), l(5, 'heures'), l(1, 'forfait')])).toBe(300)
+    expect(quoteDuration([l(3.5, 'H'), l(90, 'min')])).toBe(210)
+    expect(quoteDuration([l(1, 'forfait'), l(20, 'm³')])).toBeNull()
+  })
+
+  it('fichier .ics : heure du rendez-vous, fin = début + durée du devis', () => {
+    const lines = [{ id: 'l1', description: 'Camion + 3 déménageurs', quantity: 6.5, unit: 'h', unitPrice: 390 }]
+    const ics = movesToIcs([{ quote: { ...quote, moveTime: '07:30', moveEndTime: '09:00', lines }, client: null }])
     expect(ics).toContain('DTSTART;TZID=Europe/Zurich:20270714T073000')
-    expect(ics).toContain('DTEND;TZID=Europe/Zurich:20270714T160000')
+    expect(ics).toContain('DTEND;TZID=Europe/Zurich:20270714T140000')
+    expect(ics.replace(/\r\n /g, '')).toContain('Durée prévue : 6 h 30 (selon le devis)')
     expect(ics).not.toContain('Heure non précisée')
   })
 })

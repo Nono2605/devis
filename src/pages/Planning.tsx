@@ -9,7 +9,7 @@ import { data } from '../data'
 import { useQuotes } from '../data/hooks'
 import { formatCHF } from '../lib/format'
 import { monthLabel, shiftMonth } from '../lib/months'
-import { dayLabel, mapsUrl, monthGrid, plannedMoves, timeLabel } from '../lib/planning'
+import { dayLabel, mapsUrl, monthGrid, plannedMoves, quoteDuration, timeLabel } from '../lib/planning'
 import type { Quote, QuoteSummary } from '../types'
 
 const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
@@ -193,7 +193,7 @@ function MoveCard({ move: q }: { move: QuoteSummary }) {
     <article className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-vert/10">
       <div className={`flex items-center gap-3 px-3 py-2 ${isPending(q) ? 'bg-amber-50' : 'bg-vert/5'}`}>
         <span className="inline-flex items-center gap-1 rounded-full bg-vert px-2.5 py-1 text-sm font-semibold text-creme-2">
-          <Icon name="clock" size={16} /> {timeLabel(q)}
+          <Icon name="clock" size={16} /> {timeLabel(q, full ? quoteDuration(full.lines) : null)}
         </span>
         <span className="min-w-0 flex-1 truncate text-sm text-encre/60">
           {q.number} · {formatCHF(q.total)}
@@ -241,13 +241,20 @@ function MoveCard({ move: q }: { move: QuoteSummary }) {
         {full?.volume && <p className="text-sm"><span className="font-semibold">Volume :</span> {full.volume}</p>}
         {full?.notes.trim() && <p className="whitespace-pre-line rounded-xl bg-creme p-2 text-sm">{full.notes.trim()}</p>}
       </div>
+      {/* Ajout au calendrier : seulement pour un devis accepté */}
       <div className="grid grid-cols-3 border-t border-vert/10 text-sm font-semibold text-vert">
         <a href={`#/devis/${encodeURIComponent(q.id)}`} className="flex min-h-12 flex-col items-center justify-center gap-0.5 hover:bg-creme">
           <Icon name="quote" size={18} /> Devis
         </a>
-        <button type="button" onClick={() => void toCalendar()} className="flex min-h-12 flex-col items-center justify-center gap-0.5 border-x border-vert/10 hover:bg-creme">
-          <Icon name="calendar" size={18} /> {busy ? '…' : 'Calendrier'}
-        </button>
+        {isPending(q) ? (
+          <span className="flex min-h-12 items-center justify-center border-x border-vert/10 px-2 text-center text-xs font-normal text-encre/50">
+            Calendrier après acceptation
+          </span>
+        ) : (
+          <button type="button" onClick={() => void toCalendar()} className="flex min-h-12 flex-col items-center justify-center gap-0.5 border-x border-vert/10 hover:bg-creme">
+            <Icon name="calendar" size={18} /> {busy ? '…' : 'Calendrier'}
+          </button>
+        )}
         <a href={`#/heures/nouveau?date=${q.moveDate}&devis=${encodeURIComponent(q.id)}`} className="flex min-h-12 flex-col items-center justify-center gap-0.5 hover:bg-creme">
           <Icon name="clock" size={18} /> Heures
         </a>

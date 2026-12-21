@@ -17,7 +17,7 @@ import { countReminders, lastContactFromEvents, needsReminder } from '../lib/rem
 import { draftFromQuote, quoteLockInvoice } from '../lib/invoices'
 import { computeTotals } from '../lib/totals'
 import { formatMinutes, sumMinutes, totalsByEmployee } from '../lib/hours'
-import { DEFAULT_START, movesToIcs, timeLabel } from '../lib/planning'
+import { DEFAULT_START, endTime, movesToIcs, quoteDuration, timeLabel } from '../lib/planning'
 import { downloadBlob, generateQuotePdf, pdfFileName } from '../pdf/generate'
 import { backTarget, navigate } from '../router'
 import { CHANNEL_LABELS, type Channel, type Client, type NewQuoteEvent, type Place, type Quote, type QuoteEvent } from '../types'
@@ -176,6 +176,8 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
   }, [persist])
 
   const totals = computeTotals(quote.lines, quote.discount, quote.vatRate)
+  /** Durée prévue d'après les lignes en heures (planning et calendrier) */
+  const duration = quoteDuration(quote.lines)
 
   /** Fichier .ics du déménagement (à partir de l'écran, donc avec les dernières modifications) */
   function onCalendar() {
@@ -503,7 +505,7 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
             {quote.moveDate ? (
               <>
                 <p className="text-sm">
-                  <span className="font-semibold">{formatDate(quote.moveDate)}</span> à <span className="font-semibold">{timeLabel(quote)}</span>
+                  <span className="font-semibold">{formatDate(quote.moveDate)}</span> à <span className="font-semibold">{timeLabel(quote, duration)}</span>
                   {!quote.moveTime && <span className="text-encre/60"> (heure non précisée, {DEFAULT_START} par défaut)</span>}
                 </p>
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -618,10 +620,14 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
                 <PlaceFields title="Départ" place={quote.origin} onChange={(p) => setPlace('origin', p)} />
                 <PlaceFields title="Arrivée" place={quote.destination} onChange={(p) => setPlace('destination', p)} />
                 <Field label="Date" type="date" value={quote.moveDate} onChange={(e) => set('moveDate', e.target.value)} />
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label="Heure du rendez-vous" type="time" value={quote.moveTime} onChange={(e) => set('moveTime', e.target.value)} />
-                  <Field label="Fin prévue" type="time" value={quote.moveEndTime} onChange={(e) => set('moveEndTime', e.target.value)} />
-                  <p className="col-span-2 -mt-2 text-xs text-encre/50">Facultatif. Sans heure, le planning compte {DEFAULT_START}.</p>
+                <div>
+                  <Field label="Heure de début" type="time" value={quote.moveTime} onChange={(e) => set('moveTime', e.target.value)} />
+                  <p className="mt-1 text-xs text-encre/50">
+                    {quote.moveTime ? '' : `Facultatif : sans heure, le planning compte ${DEFAULT_START}. `}
+                    {duration
+                      ? `Durée selon le devis : ${formatMinutes(duration)} (fin vers ${endTime(quote.moveTime || DEFAULT_START, duration)}).`
+                      : 'Aucune ligne en heures (forfait) : 4 h dans le calendrier.'}
+                  </p>
                 </div>
                 <Field
                   label="Volume estimé"

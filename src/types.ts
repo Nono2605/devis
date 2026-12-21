@@ -84,7 +84,7 @@ export interface Quote {
   moveDate: string // yyyy-mm-dd ou ''
   /** Heure du rendez-vous « HH:MM » ou '' (le planning compte alors 08:00) */
   moveTime: string
-  /** Fin prévue « HH:MM » ou '' */
+  /** Ancienne « fin prévue » (plus saisie : la durée vient des lignes en heures du devis). Gardée pour les données existantes. */
   moveEndTime: string
   volume: string
   notes: string

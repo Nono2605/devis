@@ -1,7 +1,7 @@
 /** Planning des déménagements et fichier calendrier (.ics). Logique pure, testée. */
-import type { Client, Quote, QuoteSummary } from '../types'
+import type { Client, Quote, QuoteLine, QuoteSummary } from '../types'
 import { formatCHF } from './format'
-import { toMinutes } from './hours'
+import { formatMinutes, toMinutes } from './hours'
 
 /** Heure utilisée quand le rendez-vous n'est pas précisé */
 export const DEFAULT_START = '08:00'
@@ -13,10 +13,38 @@ export function plannedMoves(quotes: QuoteSummary[], withPending = false): Quote
     .sort((a, b) => a.moveDate.localeCompare(b.moveDate) || (a.moveTime || DEFAULT_START).localeCompare(b.moveTime || DEFAULT_START))
 }
 
-/** Début et fin affichés : « 08:00 », et « 08:00 – 12:00 » si la fin est connue */
-export function timeLabel(q: Pick<QuoteSummary, 'moveTime' | 'moveEndTime'>): string {
+/** Durée utilisée quand le devis ne contient aucune ligne en heures (forfait) */
+export const DEFAULT_DURATION = 240
+
+const HOUR_UNIT = /^(h|hr|hrs|hre|hres|heure|heures)\.?$/i
+const MINUTE_UNIT = /^(min|mins|minute|minutes)\.?$/i
+
+/**
+ * Durée prévue d'après les lignes du devis comptées en heures (unité « h », « heure(s) ») ou en minutes.
+ * On prend la plus longue ligne, pas la somme : « Camion 5 h » et « 3 déménageurs 5 h » durent 5 h, pas 10.
+ * null si le devis n'a pas de ligne en heures (forfait).
+ */
+export function quoteDuration(lines: Pick<QuoteLine, 'quantity' | 'unit'>[]): number | null {
+  let max = 0
+  for (const l of lines) {
+    const unit = l.unit.trim()
+    const minutes = HOUR_UNIT.test(unit) ? l.quantity * 60 : MINUTE_UNIT.test(unit) ? l.quantity : 0
+    if (minutes > max) max = minutes
+  }
+  return max > 0 ? Math.round(max) : null
+}
+
+/** Fin = début + durée (« 13:00 ») ; passe le lendemain si besoin */
+export function endTime(start: string, minutes: number): string {
+  const t = (toMinutes(start) ?? toMinutes(DEFAULT_START) ?? 480) + minutes
+  const m = ((t % 1440) + 1440) % 1440
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
+
+/** « 08:00 », ou « 08:00 – 13:00 » avec la durée du devis */
+export function timeLabel(q: Pick<QuoteSummary, 'moveTime'>, minutes?: number | null): string {
   const start = q.moveTime || DEFAULT_START
-  return q.moveEndTime && q.moveEndTime > start ? `${start} – ${q.moveEndTime}` : start
+  return minutes ? `${start} – ${endTime(start, minutes)}` : start
 }
 
 /** Les 6 semaines (42 jours, lundi en premier) affichées pour le mois `yyyy-mm` */
@@ -115,6 +143,7 @@ export function eventDescription({ quote: q, client, url, total }: MoveEvent): s
     q.volume ? `Volume : ${q.volume}` : '',
     total !== undefined ? `Devis ${q.number} : ${formatCHF(total)}` : `Devis ${q.number}`,
     q.moveTime ? '' : `Heure non précisée (${DEFAULT_START} par défaut)`,
+    quoteDuration(q.lines) ? `Durée prévue : ${formatMinutes(quoteDuration(q.lines) ?? 0)} (selon le devis)` : 'Durée non indiquée dans le devis (forfait) : 4 h par défaut',
     q.notes.trim() ? `Remarques : ${q.notes.trim()}` : '',
     url ? `Ouvrir dans l'app : ${url}` : '',
   ]
@@ -128,7 +157,7 @@ export function eventTitle(q: Quote, client: Client | null): string {
 
 /**
  * Fichier .ics (iPhone, Google, Outlook) avec un événement par déménagement.
- * Début : heure du rendez-vous, sinon 08:00. Fin : fin prévue, sinon 4 h après le début (modifiable dans le calendrier).
+ * Début : heure du rendez-vous, sinon 08:00. Fin : début + durée des lignes en heures du devis, sinon 4 h.
  * L'UID suit le devis : réimporter met à jour l'événement au lieu de le dupliquer (selon l'application).
  */
 export function movesToIcs(events: MoveEvent[], now: Date = new Date()): string {
@@ -138,10 +167,7 @@ export function movesToIcs(events: MoveEvent[], now: Date = new Date()): string 
     const q = ev.quote
     if (!q.moveDate) continue
     const start = q.moveTime || DEFAULT_START
-    const end =
-      q.moveEndTime && (toMinutes(q.moveEndTime) ?? 0) > (toMinutes(start) ?? 0)
-        ? { date: q.moveDate, time: q.moveEndTime }
-        : addMinutes(q.moveDate, start, 240)
+    const end = addMinutes(q.moveDate, start, quoteDuration(q.lines) ?? DEFAULT_DURATION)
     lines.push(
       'BEGIN:VEVENT',
       `UID:${q.id}@devis.ginier-co.ch`,
