@@ -42,8 +42,9 @@ end $$;
 grant execute on all functions in schema tests to anon, authenticated;
 
 -- Jeu de données (en superutilisateur, RLS ignorée)
-truncate public.invoice_events, public.invoices, public.quote_events, public.quote_lines, public.quote_photos, public.quotes, public.clients,
+truncate public.expenses, public.invoice_events, public.invoices, public.quote_events, public.quote_lines, public.quote_photos, public.quotes, public.clients,
   public.members, public.counters restart identity cascade;
+delete from storage.objects;
 delete from auth.users;
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'patron@example.ch'),
@@ -278,4 +279,48 @@ reset role;
 set local role anon;
 select tests.ok(tests.visible('select * from public.invoices') = -1 and tests.visible('select * from public.invoice_events') = -1,
   'visiteur (anon) : factures inaccessibles');
+rollback;
+
+------------------------------------------------------------------ dépenses (phase 4)
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select tests.ok(not tests.fails($$insert into public.expenses (id, amount, supplier, payment, quote_id)
+  values ('77777777-7777-7777-7777-777777777777', 87.43, 'Station', 'personal', '22222222-2222-2222-2222-222222222222')$$),
+  'employé : saisie d''un ticket (montant au centime)');
+select tests.ok((select created_by = '00000000-0000-0000-0000-00000000000b' from public.expenses where id = '77777777-7777-7777-7777-777777777777'),
+  'ticket : auteur enregistré');
+select tests.ok(tests.fails($$insert into public.expenses (amount, created_by) values (10, '00000000-0000-0000-0000-00000000000a')$$),
+  'employé : impossible de saisir au nom d''un autre');
+select tests.ok(tests.fails($$insert into public.expenses (amount) values (0)$$), 'montant nul refusé');
+select tests.ok(tests.fails($$insert into public.expenses (amount, payment) values (5, 'bitcoin')$$), 'mode de paiement inconnu refusé');
+select tests.ok(tests.fails($$insert into public.expenses (amount, payment, reimbursed_at) values (5, 'card', current_date)$$),
+  'remboursement seulement pour une dépense payée de sa poche');
+select tests.ok(tests.affected($$update public.expenses set reimbursed_at = current_date where id = '77777777-7777-7777-7777-777777777777'$$) = 1,
+  'ticket marqué remboursé');
+select tests.ok(not tests.fails($$insert into storage.objects (bucket_id, name) values ('receipts', '77777777-7777-7777-7777-777777777777/a.jpg')$$),
+  'employé : envoi d''une photo de ticket');
+select tests.ok(tests.visible($$select * from storage.objects where bucket_id = 'receipts'$$) = 1, 'employé : photo visible');
+reset role;
+insert into public.expenses (id, amount, created_by) values ('88888888-8888-8888-8888-888888888888', 20, '00000000-0000-0000-0000-00000000000a');
+set local role authenticated;
+select tests.ok(tests.affected($$delete from public.expenses where id = '88888888-8888-8888-8888-888888888888'$$) = 0,
+  'employé : ne supprime pas le ticket d''un autre');
+select tests.ok(tests.affected($$delete from public.expenses where id = '77777777-7777-7777-7777-777777777777'$$) = 1,
+  'employé : supprime son propre ticket');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select tests.ok(tests.affected($$delete from public.expenses where id = '88888888-8888-8888-8888-888888888888'$$) = 1,
+  'patron : supprime un ticket');
+reset role;
+insert into public.expenses (amount, created_by) values (30, '00000000-0000-0000-0000-00000000000a');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select tests.ok(tests.visible('select * from public.expenses') = 0, 'non-membre : aucun ticket visible');
+select tests.ok(tests.fails($$insert into public.expenses (amount) values (5)$$), 'non-membre : saisie refusée');
+select tests.ok(tests.visible($$select * from storage.objects where bucket_id = 'receipts'$$) = 0, 'non-membre : aucune photo visible');
+select tests.ok(tests.fails($$insert into storage.objects (bucket_id, name) values ('receipts', 'x.jpg')$$), 'non-membre : envoi de photo refusé');
+reset role;
+set local role anon;
+select tests.ok(tests.visible('select * from public.expenses') = -1, 'visiteur (anon) : dépenses inaccessibles');
+select tests.ok(tests.visible($$select * from storage.objects$$) = -1, 'visiteur (anon) : photos inaccessibles');
 rollback;
