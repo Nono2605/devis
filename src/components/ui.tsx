@@ -1,3 +1,4 @@
+import { Icon } from './Icons'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
 import { STATUS_LABELS, type QuoteStatus } from '../types'
 
@@ -142,5 +143,22 @@ export function Sheet({
         {children}
       </div>
     </div>
+  )
+}
+
+/** Champ de recherche des listes (loupe à gauche). */
+export function SearchField({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <label className="relative block">
+      <Icon name="search" size={20} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-encre/40" />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="min-h-12 w-full rounded-2xl border border-vert/15 bg-white pr-3 pl-10 text-[16px] outline-none focus:border-vert focus:ring-2 focus:ring-vert/20"
+      />
+    </label>
   )
 }

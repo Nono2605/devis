@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
-import { Header } from '../components/Header'
+import { SearchField } from '../components/ui'
+import { Header, HeaderAction } from '../components/Header'
 import { InvoiceRow, today } from '../components/InvoiceBits'
 import { ErrorBox } from '../components/QuoteCard'
-import { Button, Card, Field } from '../components/ui'
+import { Icon } from '../components/Icons'
 import { data } from '../data'
 import { useInvoices, useSettings } from '../data/hooks'
 import { formatCHF } from '../lib/format'
-import { blankDraft, invoicesCsv, invoiceState } from '../lib/invoices'
-import { downloadBlob } from '../pdf/generate'
+import { blankDraft, invoiceState } from '../lib/invoices'
 import { navigate } from '../router'
 
 type Filter = 'toutes' | 'impayees' | 'retard' | 'payees' | 'brouillons' | 'avoirs'
@@ -28,9 +28,6 @@ export default function InvoiceList() {
   const [search, setSearch] = useState('')
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
-  const year = today().slice(0, 4)
-  const [from, setFrom] = useState(`${year}-01-01`)
-  const [to, setTo] = useState(`${year}-12-31`)
 
   const day = today()
   const filtered = useMemo(() => {
@@ -53,7 +50,6 @@ export default function InvoiceList() {
   const unpaid = invoices.filter((i) => ['unpaid', 'overdue'].includes(invoiceState(i, day)))
   const overdue = unpaid.filter((i) => invoiceState(i, day) === 'overdue')
   const unpaidTotal = unpaid.reduce((sum, i) => sum + i.snapshot.totals.total, 0)
-  const exportCount = invoices.filter((i) => i.status !== 'draft' && i.issueDate && i.issueDate >= from && i.issueDate <= to).length
 
   async function onNew() {
     setBusy(true)
@@ -74,19 +70,14 @@ export default function InvoiceList() {
     }
   }
 
-  function onExport() {
-    const csv = invoicesCsv(invoices, from, to)
-    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `factures-${from}-${to}.csv`)
-  }
-
   return (
     <>
       <Header
         title="Factures"
         right={
-          <Button onClick={onNew} disabled={busy} className="bg-creme text-vert hover:bg-white">
-            + Nouvelle
-          </Button>
+          <HeaderAction onClick={() => !busy && void onNew()}>
+            <Icon name="plus" size={18} /> Nouvelle
+          </HeaderAction>
         }
       />
       <main className="mx-auto max-w-3xl space-y-3 p-3">
@@ -107,13 +98,7 @@ export default function InvoiceList() {
           </button>
         )}
 
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Rechercher (client, n°, objet, devis…)"
-          className="min-h-11 w-full rounded-xl border border-vert/20 bg-white px-3 text-[16px] outline-none focus:border-vert"
-        />
+        <SearchField value={search} onChange={setSearch} placeholder="Rechercher (client, n°, objet, devis…)" />
 
         <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1">
           {FILTERS.map((f) => (
@@ -151,18 +136,14 @@ export default function InvoiceList() {
           </ul>
         )}
 
-        <Card title="Export comptable (CSV)">
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Du" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-            <Field label="Au" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-          </div>
-          <p className="my-2 text-sm text-encre/60">
-            Factures et avoirs émis sur la période (avoirs en négatif). S’ouvre dans Excel.
-          </p>
-          <Button variant="secondary" onClick={onExport} disabled={exportCount === 0 || !from || !to}>
-            ⬇️ Exporter {exportCount} document{exportCount > 1 ? 's' : ''}
-          </Button>
-        </Card>
+        <a
+          href="#/export"
+          className="flex min-h-12 items-center gap-3 rounded-2xl bg-white px-4 py-3 font-semibold text-vert shadow-sm ring-1 ring-vert/10"
+        >
+          <Icon name="download" size={20} />
+          <span className="flex-1">Export comptable (CSV)</span>
+          <Icon name="chevron" size={18} className="text-encre/30" />
+        </a>
       </main>
     </>
   )

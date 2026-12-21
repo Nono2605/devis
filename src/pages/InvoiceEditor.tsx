@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatReference } from 'swissqrbill/utils'
 import { ClientPicker } from '../components/ClientPicker'
-import { Header } from '../components/Header'
+import { BackLink, Header } from '../components/Header'
 import { InvoiceStateBadge, today } from '../components/InvoiceBits'
 import { LinesEditor } from '../components/LinesEditor'
 import { NumberInput } from '../components/NumberInput'
@@ -103,11 +103,7 @@ export default function InvoiceEditor({ id }: { id: string }) {
 }
 
 function BackButton() {
-  return (
-    <a href={backTarget()} className="flex h-11 w-11 items-center justify-center rounded-xl text-2xl hover:bg-vert-2" aria-label="Retour">
-      ‹
-    </a>
-  )
+  return <BackLink href={backTarget()} />
 }
 
 // ------------------------------------------------------------------ Brouillon
@@ -272,7 +268,7 @@ function DraftEditor({ initial, onIssued }: { initial: Loaded; onIssued: () => P
               {problems.map((p) => (
                 <li key={p}>
                   {p.includes('Paramètres') ? (
-                    <a href="#/parametres" className="text-vert underline">
+                    <a href="#/parametres/facturation" className="text-vert underline">
                       {p}
                     </a>
                   ) : (

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ClientFields } from '../components/ClientPicker'
-import { Header } from '../components/Header'
+import { BackLink, Header } from '../components/Header'
 import { ErrorBox, QuoteCard } from '../components/QuoteCard'
 import { Button, Card } from '../components/ui'
 import { data } from '../data'
@@ -18,11 +18,7 @@ export default function ClientDetail({ id }: { id: string }) {
     if (client && !initial) setInitial(client)
   }, [client, initial])
 
-  const back = (
-    <a href="#/clients" className="flex h-11 w-11 items-center justify-center rounded-xl text-2xl hover:bg-vert-2" aria-label="Retour">
-      ‹
-    </a>
-  )
+  const back = <BackLink href="#/clients" />
   if (error) return <><Header title="Client" left={back} /><main className="p-3"><ErrorBox message={error} /></main></>
   if (loading && !initial) return <Header title="Chargement…" left={back} />
   if (!initial)

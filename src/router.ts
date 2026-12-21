@@ -6,9 +6,16 @@ export type Route =
   | { name: 'quote'; id: string; action?: 'relancer' }
   | { name: 'clients' }
   | { name: 'client'; id: string }
-  | { name: 'settings' }
+  | { name: 'settings'; section: SettingsSection }
+  | { name: 'more' }
+  | { name: 'export' }
+  | { name: 'expenses' }
+  | { name: 'expense'; id: string }
   | { name: 'invoices' }
   | { name: 'invoice'; id: string }
+
+export const SETTINGS_SECTIONS = ['entreprise', 'devis', 'facturation', 'depenses', 'sauvegarde'] as const
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 
 export function parseHash(hash: string): Route {
   const path = hash.replace(/^#/, '') || '/'
@@ -19,7 +26,14 @@ export function parseHash(hash: string): Route {
   const client = /^\/clients\/([^/]+)$/.exec(path)
   if (client?.[1]) return { name: 'client', id: decodeURIComponent(client[1]) }
   if (path === '/clients') return { name: 'clients' }
-  if (path === '/parametres') return { name: 'settings' }
+  const settings = /^\/parametres\/([a-z]+)$/.exec(path)
+  if (settings?.[1] && (SETTINGS_SECTIONS as readonly string[]).includes(settings[1]))
+    return { name: 'settings', section: settings[1] as SettingsSection }
+  if (path === '/plus' || path === '/parametres') return { name: 'more' }
+  if (path === '/export') return { name: 'export' }
+  const expense = /^\/depenses\/([^/]+)$/.exec(path)
+  if (expense?.[1]) return { name: 'expense', id: decodeURIComponent(expense[1]) }
+  if (path === '/depenses') return { name: 'expenses' }
   const invoice = /^\/factures\/([^/]+)$/.exec(path)
   if (invoice?.[1]) return { name: 'invoice', id: decodeURIComponent(invoice[1]) }
   if (path === '/factures') return { name: 'invoices' }
@@ -29,7 +43,7 @@ export function parseHash(hash: string): Route {
 /** Dernier écran de liste visité (accueil, devis, clients…), pour le bouton retour d'un devis. */
 let backHash = '#/devis'
 function rememberBack(hash: string) {
-  if (!/^#\/(devis|factures)\/./.test(hash)) backHash = hash || '#/'
+  if (!/^#\/(devis|factures|depenses)\/./.test(hash)) backHash = hash || '#/'
 }
 if (typeof window !== 'undefined') rememberBack(window.location.hash)
 

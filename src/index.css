@@ -6,6 +6,9 @@
   --color-creme: #f5ebdb;
   --color-creme-2: #fbf8f3;
   --color-encre: #12271e;
+  /* une couleur par espace : devis (vert), factures (ciel), dépenses (terre) */
+  --color-ciel: #245a78;
+  --color-terre: #b0532b;
   --font-titre: 'Rammetto One', system-ui, sans-serif;
   --font-sans: 'Archivo', system-ui, -apple-system, sans-serif;
 }

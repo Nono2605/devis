@@ -194,3 +194,17 @@ describe('impayées (accueil)', () => {
     expect(unpaidStats(list, '2026-12-21')).toEqual({ count: 2, total: 933.2, overdue: 1 })
   })
 })
+
+describe('encaissé sur une période (accueil)', () => {
+  it('factures payées dans la période, avoirs exclus', async () => {
+    const { paidInPeriod } = await import('../invoices')
+    const one = issued()
+    const list = [
+      issued({ id: 'p1', status: 'paid', paidAt: '2026-12-05' }),
+      issued({ id: 'p2', status: 'paid', paidAt: '2026-11-30' }),
+      issued({ id: 'u' }),
+      issued({ id: 'c', kind: 'credit_note' }),
+    ]
+    expect(paidInPeriod(list, '2026-12-01', '2026-12-31')).toEqual({ count: 1, total: one.snapshot.totals.total })
+  })
+})

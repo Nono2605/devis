@@ -14,6 +14,11 @@ import { LoadingPage, LoginPage, MessagePage } from './pages/Login'
 import QuoteEditor from './pages/QuoteEditor'
 import QuoteList from './pages/QuoteList'
 import SettingsPage from './pages/Settings'
+import MorePage from './pages/More'
+import ExportPage from './pages/Export'
+import ExpenseList from './pages/ExpenseList'
+import ExpenseEditor from './pages/ExpenseEditor'
+import { Icon, type IconName } from './components/Icons'
 import { useRoute } from './router'
 import type { Member } from './types'
 
@@ -82,23 +87,32 @@ function Main() {
       {route.name === 'quote' && <QuoteEditor key={route.id} id={route.id} action={route.action} />}
       {route.name === 'clients' && <ClientsList />}
       {route.name === 'client' && <ClientDetail key={route.id} id={route.id} />}
-      {route.name === 'settings' && <SettingsPage />}
+      {route.name === 'settings' && <SettingsPage key={route.section} section={route.section} />}
+      {route.name === 'more' && <MorePage />}
+      {route.name === 'export' && <ExportPage />}
       {route.name === 'invoices' && <InvoiceList />}
       {route.name === 'invoice' && <InvoiceEditor key={route.id} id={route.id} />}
+      {route.name === 'expenses' && <ExpenseList />}
+      {route.name === 'expense' && <ExpenseEditor key={route.id} id={route.id} />}
 
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-vert/10 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl">
-          <NavItem href="#/" active={route.name === 'home'} label="Accueil" icon="🏠" badge={toRemind} />
-          <NavItem href="#/devis" active={route.name === 'list' || route.name === 'quote'} label="Devis" icon="📋" />
+      <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-vert/10 bg-white/95 backdrop-blur" aria-label="Navigation principale">
+        <div className="mx-auto flex max-w-3xl px-1">
+          <NavItem href="#/" active={route.name === 'home'} label="Accueil" icon="home" badge={toRemind} />
+          <NavItem href="#/devis" active={route.name === 'list' || route.name === 'quote'} label="Devis" icon="quote" />
           <NavItem
             href="#/factures"
             active={route.name === 'invoices' || route.name === 'invoice'}
             label="Factures"
-            icon="🧾"
+            icon="invoice"
             badge={overdue}
           />
-          <NavItem href="#/clients" active={route.name === 'clients' || route.name === 'client'} label="Clients" icon="👥" />
-          <NavItem href="#/parametres" active={route.name === 'settings'} label="Paramètres" icon="⚙️" />
+          <NavItem href="#/depenses" active={route.name === 'expenses' || route.name === 'expense'} label="Dépenses" icon="wallet" />
+          <NavItem
+            href="#/plus"
+            active={['more', 'settings', 'export', 'clients', 'client'].includes(route.name)}
+            label="Plus"
+            icon="more"
+          />
         </div>
       </nav>
     </div>
@@ -115,20 +129,21 @@ function NavItem({
   href: string
   active: boolean
   label: string
-  icon: string
+  icon: IconName
   badge?: number
 }) {
   return (
     <a
       href={href}
-      className={`relative flex min-h-14 flex-1 flex-col items-center justify-center text-xs font-semibold ${active ? 'text-vert' : 'text-encre/50'}`}
+      aria-current={active ? 'page' : undefined}
+      className={`relative flex min-h-15 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${active ? 'font-bold text-vert' : 'font-medium text-encre/55'}`}
     >
-      <span className="text-xl" aria-hidden>
-        {icon}
+      <span className={`flex h-8 w-14 items-center justify-center rounded-full transition ${active ? 'bg-vert/10' : ''}`}>
+        <Icon name={icon} size={22} strokeWidth={active ? 2.1 : 1.8} />
       </span>
       {label}
       {badge ? (
-        <span className="absolute top-1.5 left-1/2 ml-2 rounded-full bg-amber-500 px-1.5 text-[11px] text-white">
+        <span className="absolute top-1 left-1/2 ml-3 min-w-5 rounded-full bg-terre px-1.5 text-center text-[11px] leading-5 font-bold text-white">
           {badge}
         </span>
       ) : null}

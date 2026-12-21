@@ -1,12 +1,12 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useSession } from '../App'
-import { Header } from '../components/Header'
+import { Icon, type IconName } from '../components/Icons'
 import { ErrorBox } from '../components/QuoteCard'
-import { Button, Card } from '../components/ui'
 import { data } from '../data'
-import { useInvoices, useQuotes, useSettings } from '../data/hooks'
+import { useExpenses, useInvoices, useQuotes, useSettings } from '../data/hooks'
 import { today } from '../components/InvoiceBits'
-import { unpaidStats } from '../lib/invoices'
+import { blankDraft, paidInPeriod, unpaidStats } from '../lib/invoices'
+import { expenseStats, inPeriod, monthRange, reimbursementsDue } from '../lib/expenses'
 import { formatCHF, formatDate } from '../lib/format'
 import { needsReminder } from '../lib/reminders'
 import { dashboardStats, type AcceptanceRate } from '../lib/stats'
@@ -30,102 +30,177 @@ export default function Dashboard() {
     [quotes, settings.reminderDays],
   )
   const { data: invoices } = useInvoices()
-  const unpaid = useMemo(() => unpaidStats(invoices, today()), [invoices])
+  const { data: expenses } = useExpenses()
+  const day = today()
+  const unpaid = useMemo(() => unpaidStats(invoices, day), [invoices, day])
+  const { from, to } = monthRange(day)
+  const paid = useMemo(() => paidInPeriod(invoices, from, to), [invoices, from, to])
+  const spent = useMemo(() => expenseStats(expenses.filter((e) => inPeriod(e, from, to))), [expenses, from, to])
+  const dueTotal = reimbursementsDue(expenses).reduce((s, d) => s + d.total, 0)
   const month = new Intl.DateTimeFormat('fr-CH', { month: 'long' }).format(new Date())
+  const dateLabel = new Intl.DateTimeFormat('fr-CH', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())
+  const firstName = member.name.split(' ')[0] ?? ''
+  const [busy, setBusy] = useState(false)
 
-  async function onNew() {
+  async function run(fn: () => Promise<string>) {
+    if (busy) return
+    setBusy(true)
     try {
-      const q = await data.createQuote()
-      navigate(`/devis/${q.id}`)
+      navigate(await fn())
     } catch (e) {
       alert(e instanceof Error ? e.message : 'Création impossible')
+    } finally {
+      setBusy(false)
     }
   }
+  const newQuote = () => run(async () => `/devis/${(await data.createQuote()).id}`)
+  const newInvoice = () =>
+    run(async () => {
+      const inv = await data.createInvoice({ kind: 'invoice', quoteId: null, clientId: null, creditNoteFor: null, snapshot: blankDraft(null, settings) })
+      return `/factures/${inv.id}`
+    })
+
+  const todo = toRemind.length + unpaid.overdue + (dueTotal > 0 ? 1 : 0)
 
   return (
     <>
-      <Header
-        title={`Bonjour ${member.name.split(' ')[0] ?? ''}`.trim()}
-        right={
-          <Button onClick={onNew} className="bg-creme text-vert hover:bg-white">
-            + Devis
-          </Button>
-        }
-      />
-      <main className="mx-auto max-w-3xl space-y-3 p-3">
+      <header className="pt-safe relative overflow-hidden bg-vert text-creme-2">
+        <img src="/mascotte-creme.svg" alt="" className="pointer-events-none absolute -right-6 -bottom-10 h-40 w-40 opacity-25" />
+        <div className="relative mx-auto max-w-3xl px-4 pt-4 pb-14">
+          <img src="/logo-creme.svg" alt="Ginier & Co" className="h-8 w-auto" />
+          <p className="mt-4 text-sm text-creme/75 first-letter:uppercase">{dateLabel}</p>
+          <h1 className="font-titre text-2xl">Bonjour {firstName}</h1>
+        </div>
+      </header>
+
+      <main className="relative mx-auto -mt-10 max-w-3xl space-y-4 px-3 pb-4">
         {error && <ErrorBox message={error} onRetry={reload} />}
 
-        <div className="grid grid-cols-2 gap-2">
-          <Stat
-            label="En attente de réponse"
-            value={formatCHF(stats.pendingTotal)}
-            detail={`${stats.pendingCount} devis`}
-            href="#/devis"
-          />
-          <Stat
-            label={`Accepté en ${month}`}
-            value={formatCHF(stats.acceptedThisMonthTotal)}
-            detail={`${stats.acceptedThisMonthCount} devis`}
-          />
-          <Rate label="Acceptation 30 jours" r={stats.acceptance30} />
-          <Rate label="Acceptation 90 jours" r={stats.acceptance90} />
-          <Stat
-            label="Factures impayées"
-            value={formatCHF(unpaid.total)}
-            detail={
-              unpaid.count
-                ? `${unpaid.count} facture${unpaid.count > 1 ? 's' : ''}${unpaid.overdue ? ` · ${unpaid.overdue} en retard` : ''}`
-                : 'aucune'
-            }
-            href="#/factures"
-            muted={unpaid.count === 0}
-          />
+        <div className="grid grid-cols-3 gap-2">
+          <QuickAction icon="quote" label="Devis" tone="vert" onClick={() => void newQuote()} />
+          <QuickAction icon="invoice" label="Facture" tone="ciel" onClick={() => void newInvoice()} />
+          <QuickAction icon="camera" label="Ticket" tone="terre" onClick={() => navigate('/depenses/nouvelle')} />
         </div>
 
-        <Card
-          title={`À relancer${toRemind.length ? ` (${toRemind.length})` : ''}`}
-          actions={<span className="text-xs text-encre/50">sans réponse depuis {settings.reminderDays} j ou plus</span>}
-        >
-          {loading && quotes.length === 0 ? (
-            <p className="text-sm text-encre/50">Chargement…</p>
-          ) : toRemind.length === 0 ? (
-            <p className="text-sm text-encre/60">Aucun devis à relancer. 👍</p>
-          ) : (
-            <ul className="divide-y divide-vert/10">
-              {toRemind.map((q) => {
-                const days = daysSince(q.lastContactAt ?? q.sentAt)
-                return (
-                  <li key={q.id} className="flex items-center gap-2 py-2">
-                    <a href={`#/devis/${q.id}`} className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold">{q.clientName || 'Client non renseigné'}</span>
-                      <span className="block text-sm text-encre/60">
-                        {q.number} · {formatCHF(q.total)}
-                        {days !== null ? ` · ${days} j` : ''}
-                        {q.reminderCount ? ` · ${q.reminderCount} relance${q.reminderCount > 1 ? 's' : ''}` : ''}
-                        {q.moveDate ? ` · déménagement ${formatDate(q.moveDate)}` : ''}
+        <Section title={`À faire${todo ? ` (${todo})` : ''}`}>
+          <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-vert/10">
+            {unpaid.overdue > 0 && (
+              <TodoLink href="#/factures" icon="invoice" tone="ciel" title={`${unpaid.overdue} facture${unpaid.overdue > 1 ? 's' : ''} en retard`} detail="Envoyer un rappel de paiement" />
+            )}
+            {dueTotal > 0 && (
+              <TodoLink href="#/depenses" icon="wallet" tone="terre" title={`${formatCHF(dueTotal)} à rembourser`} detail="Dépenses payées de sa poche" />
+            )}
+            {loading && quotes.length === 0 ? (
+              <p className="p-4 text-sm text-encre/50">Chargement…</p>
+            ) : toRemind.length === 0 ? (
+              todo === 0 && (
+                <p className="flex items-center gap-2 p-4 text-sm text-encre/60">
+                  <Icon name="check" size={20} className="text-vert" /> Rien à faire pour l’instant. Bravo !
+                </p>
+              )
+            ) : (
+              <ul className="divide-y divide-vert/10 border-t border-vert/10 first:border-t-0">
+                {toRemind.map((q) => {
+                  const days = daysSince(q.lastContactAt ?? q.sentAt)
+                  return (
+                    <li key={q.id} className="flex items-center gap-3 px-4 py-2.5">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                        <Icon name="bell" size={21} />
                       </span>
-                    </a>
-                    <a
-                      href={`#/devis/${q.id}/relancer`}
-                      className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-amber-500 px-3 font-semibold text-white"
-                    >
-                      Relancer
-                    </a>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </Card>
+                      <a href={`#/devis/${q.id}`} className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{q.clientName || 'Client non renseigné'}</span>
+                        <span className="block truncate text-sm text-encre/55">
+                          {q.number} · {formatCHF(q.total)}
+                          {days !== null ? ` · sans réponse depuis ${days} j` : ''}
+                          {q.reminderCount ? ` · ${q.reminderCount} relance${q.reminderCount > 1 ? 's' : ''}` : ''}
+                          {q.moveDate ? ` · le ${formatDate(q.moveDate)}` : ''}
+                        </span>
+                      </a>
+                      <a href={`#/devis/${q.id}/relancer`} className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-amber-500 px-3 text-sm font-semibold text-white">
+                        Relancer
+                      </a>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </Section>
 
-        <a
-          href="#/devis"
-          className="flex min-h-12 items-center justify-between rounded-2xl bg-white px-4 font-semibold text-vert shadow-sm ring-1 ring-vert/10"
-        >
-          Tous les devis ({quotes.length})<span aria-hidden>›</span>
-        </a>
+        <Section title={`En ${month}`}>
+          <div className="grid grid-cols-3 gap-2">
+            <Stat label="Devis acceptés" value={formatCHF(stats.acceptedThisMonthTotal)} detail={`${stats.acceptedThisMonthCount} devis`} tone="vert" href="#/devis" />
+            <Stat label="Encaissé" value={formatCHF(paid.total)} detail={`${paid.count} facture${paid.count > 1 ? 's' : ''}`} tone="ciel" href="#/factures" />
+            <Stat label="Dépensé" value={formatCHF(spent.total)} detail={`${spent.count} ticket${spent.count > 1 ? 's' : ''}`} tone="terre" href="#/depenses" />
+          </div>
+        </Section>
+
+        <Section title="Suivi">
+          <div className="grid grid-cols-2 gap-2">
+            <Stat label="Devis en attente" value={formatCHF(stats.pendingTotal)} detail={`${stats.pendingCount} devis envoyé${stats.pendingCount > 1 ? 's' : ''}`} tone="vert" href="#/devis" />
+            <Stat
+              label="Factures impayées"
+              value={formatCHF(unpaid.total)}
+              detail={unpaid.count ? `${unpaid.count} facture${unpaid.count > 1 ? 's' : ''}${unpaid.overdue ? ` · ${unpaid.overdue} en retard` : ''}` : 'aucune'}
+              tone="ciel"
+              href="#/factures"
+              muted={unpaid.count === 0}
+            />
+            <Rate label="Acceptation 30 jours" r={stats.acceptance30} />
+            <Rate label="Acceptation 90 jours" r={stats.acceptance90} />
+          </div>
+        </Section>
       </main>
     </>
+  )
+}
+
+const TONES = {
+  vert: { tile: 'bg-vert text-creme-2', soft: 'bg-vert/10 text-vert', text: 'text-vert' },
+  ciel: { tile: 'bg-ciel text-white', soft: 'bg-ciel/10 text-ciel', text: 'text-ciel' },
+  terre: { tile: 'bg-terre text-white', soft: 'bg-terre/10 text-terre', text: 'text-terre' },
+} as const
+type Tone = keyof typeof TONES
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-1.5 px-1 font-titre text-base text-vert">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+function QuickAction({ icon, label, tone, onClick }: { icon: IconName; label: string; tone: Tone; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-h-22 flex-col items-center justify-center gap-1.5 rounded-2xl bg-white p-2 text-sm font-semibold shadow-md ring-1 ring-vert/10 active:scale-[0.98]"
+    >
+      <span className={`flex h-10 w-10 items-center justify-center rounded-full ${TONES[tone].tile}`}>
+        <Icon name={icon} size={21} />
+      </span>
+      <span className="flex items-center gap-0.5">
+        <Icon name="plus" size={14} strokeWidth={2.4} />
+        {label}
+      </span>
+    </button>
+  )
+}
+
+function TodoLink({ href, icon, tone, title, detail }: { href: string; icon: IconName; tone: Tone; title: string; detail: string }) {
+  return (
+    <a href={href} className="flex items-center gap-3 border-b border-vert/10 px-4 py-2.5 last:border-b-0 active:bg-creme">
+      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${TONES[tone].soft}`}>
+        <Icon name={icon} size={21} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">{title}</span>
+        <span className="block text-sm text-encre/55">{detail}</span>
+      </span>
+      <Icon name="chevron" size={18} className="text-encre/30" />
+    </a>
   )
 }
 
@@ -134,19 +209,21 @@ function Stat({
   value,
   detail,
   href,
+  tone = 'vert',
   muted = false,
 }: {
   label: string
   value: string
   detail: string
   href?: string
+  tone?: Tone
   muted?: boolean
 }) {
   const body = (
     <>
       <div className="text-xs font-medium text-encre/60">{label}</div>
-      <div className={`mt-1 text-lg font-bold ${muted ? 'text-encre/30' : 'text-vert'}`}>{value}</div>
-      <div className="text-xs text-encre/50">{detail}</div>
+      <div className={`mt-1 text-base leading-tight font-bold tabular-nums sm:text-lg ${muted ? 'text-encre/30' : TONES[tone].text}`}>{value}</div>
+      <div className="mt-0.5 text-xs text-encre/50">{detail}</div>
     </>
   )
   const cls = 'block rounded-2xl bg-white p-3 shadow-sm ring-1 ring-vert/10'

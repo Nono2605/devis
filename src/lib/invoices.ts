@@ -309,3 +309,17 @@ export function unpaidStats(invoices: Invoice[], today: string): { count: number
   }
   return { count, total: Math.round(total * 100) / 100, overdue }
 }
+
+/** Encaissé sur une période : factures payées dont la date de paiement est dans [from, to]. */
+export function paidInPeriod(invoices: Invoice[], from: string, to: string): { count: number; total: number } {
+  let count = 0
+  let total = 0
+  for (const inv of invoices) {
+    if (inv.kind !== 'invoice' || inv.status !== 'paid' || !inv.paidAt) continue
+    const d = inv.paidAt.slice(0, 10)
+    if (d < from || d > to) continue
+    count++
+    total += inv.snapshot.totals.total
+  }
+  return { count, total: Math.round(total * 100) / 100 }
+}

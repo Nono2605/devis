@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Header } from '../components/Header'
+import { Header, HeaderAction } from '../components/Header'
+import { Icon } from '../components/Icons'
 import { ErrorBox } from '../components/QuoteCard'
-import { Button } from '../components/ui'
+import { SearchField } from '../components/ui'
 import { data } from '../data'
 import { useClients, useDebounced } from '../data/hooks'
 import { navigate } from '../router'
@@ -25,22 +26,17 @@ export default function ClientsList() {
     <>
       <Header
         title="Clients"
+        back="#/plus"
         right={
-          <Button onClick={onNew} className="bg-creme text-vert hover:bg-white">
-            + Nouveau
-          </Button>
+          <HeaderAction onClick={() => void onNew()}>
+            <Icon name="plus" size={18} /> Nouveau
+          </HeaderAction>
         }
       />
       <main className="mx-auto max-w-3xl space-y-3 p-3">
         {error && <ErrorBox message={error} onRetry={reload} />}
         {createError && <ErrorBox message={createError} />}
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Rechercher (nom, téléphone, e-mail)"
-          className="min-h-11 w-full rounded-xl border border-vert/20 bg-white px-3 text-[16px] outline-none focus:border-vert"
-        />
+        <SearchField value={search} onChange={setSearch} placeholder="Rechercher (nom, téléphone, e-mail)" />
         {loading && clients.length === 0 ? (
           <p className="p-6 text-center text-encre/50">Chargement…</p>
         ) : clients.length === 0 ? (

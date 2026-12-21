@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Header } from '../components/Header'
+import { Icon } from '../components/Icons'
 import { NumberInput } from '../components/NumberInput'
 import { Button, Card, Field, TextArea, Toggle } from '../components/ui'
 import { useSession } from '../App'
 import { data, dataMode } from '../data'
-import { signOut } from '../data/auth'
 import { DEFAULT_CONDITIONS } from '../data/defaults'
 import { useSettings } from '../data/hooks'
 import { parseImportFile, runImport } from '../data/import'
@@ -16,14 +16,23 @@ import { MESSAGE_VARIABLES } from '../lib/messages'
 import { isIBANValid, isQRIBAN } from 'swissqrbill/utils'
 import { downloadBlob } from '../pdf/generate'
 import type { BankSettings, CatalogItem, Settings } from '../types'
+import type { SettingsSection } from '../router'
 
-export default function SettingsPage() {
-  const { settings: stored, loading } = useSettings()
-  if (loading) return <Header title="Paramètres" />
-  return <SettingsForm initial={stored} />
+export const SECTION_TITLES: Record<SettingsSection, string> = {
+  entreprise: 'Entreprise et TVA',
+  devis: 'Devis et relances',
+  facturation: 'Facturation',
+  depenses: 'Dépenses',
+  sauvegarde: 'Sauvegarde et import',
 }
 
-function SettingsForm({ initial }: { initial: Settings }) {
+export default function SettingsPage({ section }: { section: SettingsSection }) {
+  const { settings: stored, loading } = useSettings()
+  if (loading) return <Header title={SECTION_TITLES[section]} back="#/plus" />
+  return <SettingsForm initial={stored} section={section} />
+}
+
+function SettingsForm({ initial, section }: { initial: Settings; section: SettingsSection }) {
   const session = useSession()
   const isOwner = session.member.role === 'owner'
   const [s, setS] = useState<Settings>(initial)
@@ -115,33 +124,21 @@ function SettingsForm({ initial }: { initial: Settings }) {
 
   return (
     <>
-      <Header title="Paramètres" right={<span className="text-xs text-creme/80">{status}</span>} />
+      <Header
+        title={SECTION_TITLES[section]}
+        back="#/plus"
+        right={<span className="pr-2 text-xs text-creme/80">{status}</span>}
+      />
       <main className="mx-auto max-w-3xl space-y-3 p-3">
-        <Card title="Compte">
-          <p className="text-sm">
-            {dataMode === 'demo' ? (
-              'Mode démo (pas de compte).'
-            ) : (
-              <>
-                Connecté : <strong>{session.member.name}</strong> ({session.email}) ·{' '}
-                {isOwner ? 'patron' : 'employé'}
-              </>
-            )}
-          </p>
-          {dataMode === 'supabase' && (
-            <Button variant="secondary" className="mt-3" onClick={() => signOut()}>
-              Se déconnecter
-            </Button>
-          )}
-        </Card>
-
-        {!isOwner && (
+        {!isOwner && section !== 'sauvegarde' && (
           <p className="rounded-2xl bg-amber-100 p-3 text-sm text-amber-900">
             Seul le patron peut modifier les paramètres. Ils sont affichés en lecture seule.
           </p>
         )}
 
         <fieldset disabled={!isOwner} className="space-y-3 disabled:opacity-70">
+        {section === 'entreprise' && (
+        <>
         <Card title="Entreprise">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Nom" value={s.company.name} onChange={(e) => company('name', e.target.value)} />
@@ -181,7 +178,11 @@ function SettingsForm({ initial }: { initial: Settings }) {
           </label>
           <p className="mt-2 text-xs text-encre/60">S’applique par défaut aux nouveaux devis. Chaque devis peut l’activer ou non.</p>
         </Card>
+        </>
+        )}
 
+        {section === 'devis' && (
+        <>
         <Card title="Devis et relances">
           <div className="grid grid-cols-2 gap-3">
             <label className="text-sm font-medium text-encre/70">
@@ -280,8 +281,14 @@ function SettingsForm({ initial }: { initial: Settings }) {
           </div>
         </Card>
 
-        <BillingCard s={s} update={update} />
+        </>
+        )}
 
+        {section === 'facturation' && <BillingCard s={s} update={update} />}
+
+        {section === 'depenses' && <ExpenseCategoriesCard s={s} update={update} />}
+
+        {section === 'devis' && (
         <Card title="Conditions (bas du PDF)">
           <TextArea
             rows={10}
@@ -303,9 +310,12 @@ function SettingsForm({ initial }: { initial: Settings }) {
             <span className="text-sm text-encre/60">Modèle à adapter et à faire relire.</span>
           </div>
         </Card>
+        )}
 
         </fieldset>
 
+        {section === 'sauvegarde' && (
+        <>
         <Card title="Sauvegarde et import">
           <p className="mb-3 text-sm text-encre/70">
             {dataMode === 'supabase'
@@ -331,9 +341,8 @@ function SettingsForm({ initial }: { initial: Settings }) {
           </div>
         </Card>
 
-        <p className="pb-4 text-center text-xs text-encre/40">
-          Devis Ginier & Co · v{__APP_VERSION__} · {dataMode === 'supabase' ? 'Supabase' : 'démo'}
-        </p>
+        </>
+        )}
       </main>
     </>
   )
@@ -443,6 +452,43 @@ function BillingCard({ s, update }: { s: Settings; update: (next: Settings) => v
         Ces coordonnées sont recopiées dans chaque facture au moment de l’émission : les modifier ne change pas les
         factures déjà émises.
       </p>
+    </Card>
+  )
+}
+
+/** Catégories proposées dans la saisie des dépenses. */
+function ExpenseCategoriesCard({ s, update }: { s: Settings; update: (next: Settings) => void }) {
+  const cats = s.expenseCategories
+  const set = (next: string[]) => update({ ...s, expenseCategories: next })
+  return (
+    <Card
+      title="Catégories de dépenses"
+      actions={
+        <Button variant="secondary" className="shrink-0 whitespace-nowrap" onClick={() => set([...cats, ''])}>
+          + Ajouter
+        </Button>
+      }
+    >
+      <p className="mb-3 text-sm text-encre/60">
+        Proposées lors de la saisie d’un ticket, et utilisées pour les totaux et l’export. Renommer une catégorie ne change pas les
+        tickets déjà saisis.
+      </p>
+      <ul className="space-y-2">
+        {cats.map((c, i) => (
+          <li key={i} className="flex items-center gap-2">
+            <input
+              className="min-h-11 w-full rounded-xl border border-vert/20 bg-creme-2 px-3 text-[16px] outline-none focus:border-vert focus:ring-2 focus:ring-vert/20"
+              value={c}
+              aria-label={`Catégorie ${i + 1}`}
+              placeholder="Nom de la catégorie"
+              onChange={(e) => set(cats.map((x, j) => (j === i ? e.target.value : x)))}
+            />
+            <Button variant="ghost" className="text-red-700" aria-label={`Supprimer ${c}`} onClick={() => set(cats.filter((_, j) => j !== i))}>
+              <Icon name="trash" size={20} />
+            </Button>
+          </li>
+        ))}
+      </ul>
     </Card>
   )
 }
