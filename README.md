@@ -225,3 +225,8 @@ s'afficher correctement. Une facture de test émise ne peut plus être supprimé
 ### 5. iPhone
 
 Safari → Partager → « Sur l'écran d'accueil ».
+
+**Mises à jour** : l'app installée cherche une nouvelle version à chaque retour dans l'app (et toutes les 30 minutes).
+Quand une version est prête, elle s'applique au retour suivant dans l'app, ou tout de suite avec le bouton
+« Mettre à jour » du bandeau. La version installée s'affiche en bas du menu (« v0.7.4 »). Si l'iPhone reste bloqué
+sur une ancienne version : fermer complètement l'app (balayer vers le haut dans le sélecteur d'apps) et la rouvrir.
