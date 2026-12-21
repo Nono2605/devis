@@ -18,7 +18,7 @@ Le plan de développement complet, par phases, est dans [`PLAN.md`](PLAN.md).
 - **Numérotation** `D-AAAA-NNN` attribuée par la base (atomique, repart à 1 chaque année).
 - **Tableau de bord** (accueil) : devis en attente (nombre et CHF), taux d'acceptation sur 30 et 90 jours (acceptés / envoyés), chiffre accepté du mois, liste « À relancer » avec un bouton qui ouvre directement la relance préparée. Badge sur l'onglet Accueil.
 - **Relances** : message préparé et modifiable, par WhatsApp, e-mail ou partage du PDF, enregistré dans l'historique. Nombre de relances visible partout. Option « Ne plus relancer » par devis.
-- **Relance automatique par e-mail** (désactivée par défaut) : chaque matin, une Edge Function envoie la relance aux devis cochés « Relance automatique », après N jours sans réponse, 2 fois au maximum. Jamais sans e-mail du client ni après la date de validité, et jamais par WhatsApp.
+- **Relance automatique par e-mail** : retirée de l'interface (v0.8.2). La fonction `reminders` et ses colonnes restent dans le code et la base, mais l'app coupe le réglage : aucun e-mail automatique ne part. Les relances se font à la main depuis le devis.
 - **Factures** (phase 3) : depuis un devis accepté (« Créer la facture », ou une autre facture pour un acompte ou un complément) ou à partir de rien. Brouillon modifiable, puis **émission** : numéro `F-AAAA-NNNN` attribué par la base, sans trou, et contenu figé (client, lignes, entreprise, coordonnées bancaires).
 - **Bulletin QR suisse** en bas de la page 1 du PDF (norme SIX, 210 × 105 mm, texte en Helvetica), avec une référence lisible : mois et année d'émission puis numéro de la facture (F-2026-0002 émise en décembre 2026 → `RF16 1226 0002`). **Référence RF** (ISO 11649) avec un IBAN ordinaire : les 2 chiffres après « RF » sont une clé de contrôle obligatoire calculée automatiquement (la banque refuse une référence mal recopiée). **QRR** (27 chiffres) si le compte est un QR-IBAN. Une facture déjà émise garde sa référence.
 - **Factures immuables** : une facture émise ne se modifie plus et ne se supprime jamais (règle dans la base, trigger). Pour corriger : « Annuler par un avoir » (`A-AAAA-NNNN`, la facture passe en « Annulée »), puis « Créer une facture corrigée ». Seuls les brouillons se suppriment.
@@ -180,29 +180,11 @@ l'heure du rendez-vous aux devis et crée la table `work_entries` ; verrou des d
 L'offre gratuite suffit pour tester. Pour l'usage réel, il faut l'offre Pro : un projet gratuit est mis
 en pause après une semaine sans activité et n'a pas de sauvegarde automatique. En attendant, exportez régulièrement (Paramètres → Exporter).
 
-### 1 bis. Relance automatique par e-mail (facultatif)
+### 1 bis. Relance automatique par e-mail (retirée)
 
-À faire seulement si vous voulez les relances automatiques. Sinon, les relances manuelles suffisent.
-
-1. Créer un compte [Resend](https://resend.com), y **vérifier le domaine** d'envoi (par exemple `ginier-co.ch`, enregistrements DNS chez Infomaniak) et créer une clé API.
-2. Déployer la fonction (Supabase CLI) :
-
-   ```bash
-   supabase functions deploy reminders --no-verify-jwt
-   supabase secrets set RESEND_API_KEY=re_… REMINDER_FROM="Ginier & Co <devis@ginier-co.ch>" CRON_SECRET=<longue-chaine-aleatoire>
-   ```
-
-   `--no-verify-jwt` est voulu : la fonction est protégée par le secret `CRON_SECRET` (en-tête `x-cron-secret`).
-3. Tester sans rien envoyer :
-
-   ```bash
-   curl -X POST "https://<ref>.supabase.co/functions/v1/reminders?dry=1" -H "x-cron-secret: <CRON_SECRET>"
-   ```
-
-4. Programmer l'appel quotidien : remplir puis lancer `supabase/cron_reminders.sql` dans le SQL Editor.
-5. Dans l'app : Paramètres → « Activer la relance automatique ». Ensuite, dans chaque devis envoyé, cochez « Relance automatique par e-mail ».
-
-Les e-mails reprennent le « Message de relance » des Paramètres. Ils partent sans le PDF en pièce jointe, et la réponse du client arrive sur l'e-mail de l'entreprise (Paramètres).
+L'option n'est plus dans l'app depuis la v0.8.2 et l'app la désactive à l'ouverture des Paramètres.
+Ne déployez pas la fonction `reminders` ni `supabase/cron_reminders.sql`. Si vous l'aviez fait, vous pouvez
+supprimer la tâche planifiée dans Supabase (Database → Cron).
 
 ### 2. Vercel
 

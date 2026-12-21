@@ -235,10 +235,6 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
     void logEvent({ type: 'note', message: v ? 'Relances désactivées (« ne plus relancer »)' : 'Relances réactivées' })
   }
 
-  function setAutoReminder(v: boolean) {
-    change((q) => ({ ...q, autoReminder: v }), true)
-    void logEvent({ type: 'note', message: v ? 'Relance automatique par e-mail activée' : 'Relance automatique désactivée' })
-  }
 
   function onSent(channel: Channel, message: string) {
     const mode = sendMode
@@ -357,7 +353,6 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
     noReminder: quote.noReminder,
     lastContactAt: lastContactFromEvents(events),
   }
-  const autoCount = events.filter((e) => e.type === 'reminder' && e.auto).length
   const toRemind = needsReminder(info, settings.reminderDays)
   const reminders = countReminders(events)
   const open = quote.status === 'envoye' || quote.status === 'relance'
@@ -454,16 +449,6 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
               {quote.noReminder ? ' Ce devis n’apparaît plus dans « À relancer ».' : ''}
             </p>
             <Toggle label="Ne plus relancer" checked={quote.noReminder} onChange={setNoReminder} />
-            {settings.autoReminder.enabled && !quote.noReminder && (
-              <>
-                <Toggle label="Relance automatique par e-mail" checked={quote.autoReminder} onChange={setAutoReminder} />
-                <p className="text-xs text-encre/60">
-                  {client?.email
-                    ? `Envoyée à ${client.email} après ${settings.reminderDays} jours sans réponse, 2 fois au maximum${autoCount ? ` (${autoCount} déjà envoyée${autoCount > 1 ? 's' : ''})` : ''}.`
-                    : 'Le client n’a pas d’e-mail : la relance automatique ne partira pas.'}
-                </p>
-              </>
-            )}
           </Card>
         )}
 

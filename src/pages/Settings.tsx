@@ -43,6 +43,17 @@ function SettingsForm({ initial, section }: { initial: Settings; section: Settin
   const timer = useRef<number | undefined>(undefined)
   const latest = useRef(s)
 
+  // Relance automatique retirée de l'interface : si elle était encore active,
+  // on la coupe pour qu'aucun e-mail ne parte sans réglage visible.
+  useEffect(() => {
+    if (isOwner && initial.autoReminder.enabled) {
+      const off = { ...initial, autoReminder: { enabled: false } }
+      setS(off)
+      latest.current = off
+      void data.saveSettings(off)
+    }
+  }, [isOwner, initial])
+
   useEffect(
     () => () => {
       if (timer.current !== undefined) {
@@ -195,20 +206,6 @@ function SettingsForm({ initial, section }: { initial: Settings; section: Settin
               <NumberInput value={s.reminderDays} onChange={(n) => update({ ...s, reminderDays: Math.max(1, Math.round(n)) })} />
             </label>
           </div>
-        </Card>
-
-        <Card title="Relance automatique par e-mail">
-          <Toggle
-            label="Activer la relance automatique"
-            checked={s.autoReminder.enabled}
-            onChange={(v) => update({ ...s, autoReminder: { enabled: v } })}
-          />
-          <p className="mt-2 text-xs text-encre/60">
-            Chaque matin, un e-mail de relance (message ci-dessous) part aux clients des devis cochés « Relance automatique »
-            dans le devis, après {s.reminderDays} jours sans réponse, 2 fois au maximum. Jamais sans e-mail du client, ni
-            après la date de validité. Aucun envoi WhatsApp automatique. Nécessite la fonction « reminders » déployée sur
-            Supabase avec un compte Resend (voir README).
-          </p>
         </Card>
 
         <Card
