@@ -367,7 +367,7 @@ export function createLocalStore(): DataStore {
         note: '',
         photoPath: null,
         ...init,
-        id: uid(),
+        id: init.id ?? uid(),
         createdBy: 'demo',
         createdAt: now,
         updatedAt: now,

@@ -713,7 +713,11 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
 
     async createExpense(init) {
       const row = must(
-        await sb.from('expenses').insert(expenseColumns(init)).select().single(),
+        await sb
+          .from('expenses')
+          .insert({ ...(init.id ? { id: init.id } : {}), ...expenseColumns(init) })
+          .select()
+          .single(),
         'Enregistrement de la dépense',
       ) as ExpenseRow
       return toExpense(row)

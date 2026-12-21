@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ClientPicker } from '../components/ClientPicker'
-import { Header } from '../components/Header'
+import { BackLink, Header } from '../components/Header'
 import { LinesEditor } from '../components/LinesEditor'
 import { NumberInput } from '../components/NumberInput'
 import { InvoiceRow } from '../components/InvoiceBits'
@@ -9,7 +9,9 @@ import { SendSheet, type SendMode } from '../components/SendSheet'
 import { Button, Card, Field, StatusBadge, TextArea, Toggle } from '../components/ui'
 import { data } from '../data'
 import { emptyLine } from '../data/defaults'
-import { useMemberNames, useQuoteInvoices, useSettings } from '../data/hooks'
+import { useMemberNames, useQuoteExpenses, useQuoteInvoices, useSettings } from '../data/hooks'
+import { ExpenseRow } from '../components/ExpenseBits'
+import { Icon } from '../components/Icons'
 import { formatCHF, formatDate, formatDateTime } from '../lib/format'
 import { countReminders, lastContactFromEvents, needsReminder } from '../lib/reminders'
 import { draftFromQuote } from '../lib/invoices'
@@ -78,11 +80,7 @@ export default function QuoteEditor({ id, action }: { id: string; action?: 'rela
 }
 
 function BackButton() {
-  return (
-    <a href={backTarget()} className="flex h-11 w-11 items-center justify-center rounded-xl text-2xl hover:bg-vert-2" aria-label="Retour">
-      ‹
-    </a>
-  )
+  return <BackLink href={backTarget()} />
 }
 
 function Editor({ initial, openReminder }: { initial: Loaded; openReminder: boolean }) {
@@ -99,6 +97,7 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
   })
   const [pdfBusy, setPdfBusy] = useState(false)
   const { data: invoices } = useQuoteInvoices(initial.quote.id)
+  const { data: expenses } = useQuoteExpenses(initial.quote.id)
 
   const latest = useRef(quote)
   const timer = useRef<number | undefined>(undefined)
@@ -169,6 +168,12 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
   }, [persist])
 
   const totals = computeTotals(quote.lines, quote.discount, quote.vatRate)
+  const billed = invoices
+    // une facture annulée par un avoir n'est plus comptée (l'avoir non plus)
+    .filter((i) => i.kind === 'invoice' && (i.status === 'issued' || i.status === 'paid'))
+    .reduce((acc, i) => ({ count: acc.count + 1, total: acc.total + i.snapshot.totals.total }), { count: 0, total: 0 })
+  const revenue = billed.count ? billed.total : totals.total
+  const spentTotal = expenses.reduce((sum, e) => sum + e.amount, 0)
   const set = <K extends keyof Quote>(key: K, value: Quote[K]) => change((q) => ({ ...q, [key]: value }))
   const setPlace = (key: 'origin' | 'destination', patch: Partial<Place>) =>
     change((q) => ({ ...q, [key]: { ...q[key], ...patch } }))
@@ -451,6 +456,53 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
                   🧾 Créer la facture
                 </Button>
               ))}
+          </Card>
+        )}
+
+        {(quote.status === 'accepte' || expenses.length > 0) && (
+          <Card
+            title="Dépenses du déménagement"
+            actions={
+              <a
+                href={`#/depenses/nouvelle?devis=${quote.id}`}
+                className="inline-flex min-h-10 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-terre hover:bg-terre/10"
+              >
+                <Icon name="camera" size={18} /> Ticket
+              </a>
+            }
+          >
+            {expenses.length === 0 ? (
+              <p className="text-sm text-encre/60">Aucun ticket lié. Ajoutez carburant, location, matériel… pour connaître la marge.</p>
+            ) : (
+              <>
+                <ul className="-mx-4 divide-y divide-vert/10 border-y border-vert/10">
+                  {expenses.map((e) => (
+                    <ExpenseRow key={e.id} e={e} />
+                  ))}
+                </ul>
+                {quote.status !== 'accepte' && !billed.count ? (
+                  <p className="mt-3 flex justify-between text-sm font-semibold">
+                    <span>Total des dépenses</span>
+                    <span className="tabular-nums">{formatCHF(spentTotal)}</span>
+                  </p>
+                ) : (
+                <dl className="mt-3 space-y-1 text-sm">
+                  <div className="flex justify-between">
+                    <dt className="text-encre/60">{billed.count ? 'Facturé' : 'Montant du devis'}</dt>
+                    <dd className="tabular-nums">{formatCHF(revenue)}</dd>
+                  </div>
+                  <div className="flex justify-between">
+                    <dt className="text-encre/60">Dépenses</dt>
+                    <dd className="tabular-nums">- {formatCHF(spentTotal)}</dd>
+                  </div>
+                  <div className="flex justify-between border-t border-vert/10 pt-1 font-bold">
+                    <dt>Marge (avant salaires)</dt>
+                    <dd className={`tabular-nums ${revenue - spentTotal < 0 ? 'text-red-700' : 'text-vert'}`}>{formatCHF(revenue - spentTotal)}</dd>
+                  </div>
+                </dl>
+                )}
+              </>
+            )}
           </Card>
         )}
 

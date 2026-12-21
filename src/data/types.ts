@@ -90,6 +90,7 @@ export interface DataStore {
   listExpenses(): Promise<Expense[]>
   listQuoteExpenses(quoteId: string): Promise<Expense[]>
   getExpense(id: string): Promise<Expense | null>
+  /** `init.id` facultatif : permet d'envoyer la photo avant (dossier = id de la dépense). */
   createExpense(init: Partial<Expense>): Promise<Expense>
   saveExpense(expense: Expense): Promise<void>
   /** Supprime aussi la photo. Patron, ou personne qui a saisi la dépense (règle en base). */
