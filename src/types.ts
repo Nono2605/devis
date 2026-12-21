@@ -87,6 +87,8 @@ export interface QuoteRequest {
   data: Record<string, string>
   /** Devis créé à partir de la demande */
   quoteId: string | null
+  /** Ce devis (numéro, statut, envoi), s'il existe encore */
+  quote?: { number: string; status: QuoteStatus; sentAt: string | null } | null
   source: string
 }
 

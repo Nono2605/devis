@@ -1,3 +1,4 @@
+import { isPending } from './lib/requests'
 import { createContext, useContext, useMemo } from 'react'
 import { dataMode } from './data'
 import { useAuth } from './data/auth'
@@ -84,7 +85,7 @@ function Main() {
   const { settings } = useSettings()
   const { data: invoices } = useInvoices()
   const { data: requests } = useRequests()
-  const newRequests = useMemo(() => requests.filter((r) => r.status === 'nouvelle').length, [requests])
+  const newRequests = useMemo(() => requests.filter(isPending).length, [requests])
   const overdue = useMemo(() => unpaidStats(invoices, today()).overdue, [invoices])
   const toRemind = useMemo(
     () => quotes.filter((q) => needsReminder(q, settings.reminderDays)).length,

@@ -3,7 +3,7 @@
  * lignes de cartons reprises d'une demande. Les prix viennent des Réglages (catalogue, cartons) ;
  * sinon 0 : aucun tarif n'est inventé.
  */
-import { emptyLine } from '../data/defaults'
+import { uid } from './id'
 import type { CartonSize, CatalogItem, QuoteLine } from '../types'
 
 /** Unités du menu déroulant (« h » sert au calcul de la durée dans le planning) */
@@ -51,6 +51,9 @@ export function normalizeCartons(raw: unknown): CartonSize[] {
     }
   })
 }
+
+// (pas d'import de data/defaults : celui-ci importe ce fichier)
+const emptyLine = (partial: Partial<QuoteLine> = {}): QuoteLine => ({ id: uid(), description: '', quantity: 1, unit: '', unitPrice: 0, ...partial })
 
 const fold = (s: string) =>
   s

@@ -8,7 +8,7 @@ import { data } from '../data'
 import { useRequest, useSettings } from '../data/hooks'
 import { formatDateTime } from '../lib/format'
 import { whatsappUrl } from '../lib/phone'
-import { REQUEST_STATUS, requestSections, requestSource } from '../lib/requests'
+import { REQUEST_STATE, requestSections, requestSource, requestState } from '../lib/requests'
 import { navigate } from '../router'
 import type { Quote, QuoteRequest, RequestStatus } from '../types'
 
@@ -101,7 +101,8 @@ export default function RequestDetail({ id }: { id: string }) {
       </>
     )
 
-  const st = REQUEST_STATUS[request.status]
+  const state = requestState(request)
+  const st = REQUEST_STATE[state]
   const company = settings.company.name.trim()
   const photoText = `Bonjour ${request.name}, merci pour votre demande de devis${company ? ` auprès de ${company}` : ''}. Pour vous faire une offre précise, pourriez-vous nous envoyer quelques photos des meubles et des pièces ? Merci !`
   const canWhatsApp = !!request.phone.replace(/\D/g, '')
@@ -168,15 +169,15 @@ export default function RequestDetail({ id }: { id: string }) {
         </Card>
 
         <div className="grid gap-2 sm:grid-cols-2">
-          {request.status === 'nouvelle' ? (
-            <Button variant="secondary" disabled={busy} onClick={() => void setStatus('sans_suite')}>
-              Classer sans suite
-            </Button>
-          ) : (
-            <Button variant="secondary" disabled={busy} onClick={() => void setStatus('nouvelle')}>
+          {state === 'sans_suite' ? (
+            <Button variant="secondary" disabled={busy} onClick={() => void setStatus(request.quoteId ? 'devis' : 'nouvelle')}>
               Remettre « à traiter »
             </Button>
-          )}
+          ) : state !== 'traitee' ? (
+            <Button variant="secondary" disabled={busy} onClick={() => void setStatus('sans_suite')}>
+              Ne pas donner suite
+            </Button>
+          ) : null}
           {member.role === 'owner' && (
             <Button variant="danger" disabled={busy} onClick={() => void remove()}>
               <Icon name="trash" size={18} /> Supprimer

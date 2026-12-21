@@ -5,14 +5,14 @@ import { Icon } from '../components/Icons'
 import { ErrorBox } from '../components/QuoteCard'
 import { useRequests } from '../data/hooks'
 import { formatDateTime } from '../lib/format'
-import { REQUEST_STATUS, requestSource, requestSummary } from '../lib/requests'
+import { isPending, REQUEST_STATE, requestSource, requestState, requestSummary } from '../lib/requests'
 
 type Tab = 'nouvelles' | 'toutes'
 
 /** Demandes de devis : formulaire du site et formulaires envoyés par lien. */
 export default function RequestList() {
   const { data: requests, loading, error, reload } = useRequests()
-  const fresh = useMemo(() => requests.filter((r) => r.status === 'nouvelle'), [requests])
+  const fresh = useMemo(() => requests.filter(isPending), [requests])
   const [tab, setTab] = useState<Tab>('nouvelles')
   const shown = tab === 'nouvelles' ? fresh : requests
   const [sending, setSending] = useState(false)
@@ -69,13 +69,14 @@ export default function RequestList() {
         ) : (
           <ul className="divide-y divide-vert/10 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-vert/10">
             {shown.map((r) => {
-              const st = REQUEST_STATUS[r.status]
+              const state = requestState(r)
+              const st = REQUEST_STATE[state]
               const summary = requestSummary(r)
               return (
                 <li key={r.id}>
                   <a href={`#/demandes/${encodeURIComponent(r.id)}`} className="flex min-h-16 items-center gap-3 px-3 py-2.5 hover:bg-creme">
                     <span
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${r.status === 'nouvelle' ? 'bg-terre/15 text-terre' : 'bg-vert/10 text-vert'}`}
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${state === 'nouvelle' ? 'bg-terre/15 text-terre' : state === 'brouillon' ? 'bg-amber-100 text-amber-900' : 'bg-vert/10 text-vert'}`}
                     >
                       <Icon name="inbox" size={21} />
                     </span>

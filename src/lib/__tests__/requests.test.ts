@@ -169,3 +169,23 @@ describe('formulaire envoyé par lien', () => {
     expect(linkMessage('', url, '')).toMatch(/^Bonjour,\n\nPour préparer votre devis, merci/)
   })
 })
+
+import { isPending, requestState } from '../requests'
+
+describe('état d’une demande', () => {
+  const base = { status: 'nouvelle' as const, quoteId: null, quote: null }
+  it('nouvelle, brouillon (à traiter), traitée une fois envoyée, sans suite', () => {
+    expect(requestState(base)).toBe('nouvelle')
+    const draft = { status: 'devis' as const, quoteId: 'q', quote: { number: 'D-2027-001', status: 'brouillon' as const, sentAt: null } }
+    expect(requestState(draft)).toBe('brouillon')
+    expect(isPending(draft)).toBe(true)
+    const sent = { ...draft, quote: { ...draft.quote, status: 'envoye' as const, sentAt: '2027-01-02T10:00:00Z' } }
+    expect(requestState(sent)).toBe('traitee')
+    expect(isPending(sent)).toBe(false)
+    expect(requestState({ ...draft, status: 'sans_suite' as const })).toBe('sans_suite')
+    expect(isPending({ ...base, status: 'sans_suite' as const })).toBe(false)
+    // devis supprimé : de nouveau à traiter
+    expect(requestState({ status: 'devis' as const, quoteId: null, quote: null })).toBe('nouvelle')
+  })
+})
+

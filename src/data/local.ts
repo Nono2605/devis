@@ -102,8 +102,14 @@ export function createLocalStore(): DataStore {
       destination: { ...q.destination, ...postal(q.destination) },
     }))
   // demande « devis créé » dont le devis n'existe plus : de nouveau à traiter
-  const requests = () =>
-    read<QuoteRequest>(LOCAL_KEYS.requests).map((r) => (r.status === 'devis' && !r.quoteId ? { ...r, status: 'nouvelle' as const } : r))
+  const requests = (): QuoteRequest[] => {
+    const byId = new Map(quotes().map((q) => [q.id, q]))
+    return read<QuoteRequest>(LOCAL_KEYS.requests).map((r) => {
+      const q = r.quoteId ? byId.get(r.quoteId) : undefined
+      const quote = q ? { number: q.number, status: q.status, sentAt: q.sentAt ?? null } : null
+      return r.status === 'devis' && !r.quoteId ? { ...r, status: 'nouvelle' as const, quote } : { ...r, quote }
+    })
+  }
   const clients = () => read<Client>(LOCAL_KEYS.clients).map((c) => ({ ...c, ...postal(c) }))
   const events = () => read<QuoteEvent>(LOCAL_KEYS.events)
   const invoices = () => read<Invoice>(LOCAL_KEYS.invoices)
@@ -517,7 +523,7 @@ export function createLocalStore(): DataStore {
       return requests().find((r) => r.id === id) ?? null
     },
     async getQuoteRequest(quoteId) {
-      return read<QuoteRequest>(LOCAL_KEYS.requests).find((r) => r.quoteId === quoteId) ?? null
+      return requests().find((r) => r.quoteId === quoteId) ?? null
     },
     async setRequestStatus(id, status, quoteId) {
       const all = read<QuoteRequest>(LOCAL_KEYS.requests)

@@ -4,12 +4,33 @@
  */
 import { countryCode, shortPlace, type PostalAddress } from './address'
 import { cartonLines } from './lines'
-import type { CartonSize, Client, Quote, QuoteRequest, RequestStatus } from '../types'
+import type { CartonSize, Client, Quote, QuoteRequest } from '../types'
 
-export const REQUEST_STATUS: Record<RequestStatus, { label: string; tone: string }> = {
+/**
+ * Où en est la demande, d'après son devis :
+ * nouvelle (aucun devis) et brouillon (devis pas encore envoyé) restent « à traiter » ;
+ * traitée dès que le devis est envoyé ; sans suite si on le décide.
+ */
+export type RequestState = 'nouvelle' | 'brouillon' | 'traitee' | 'sans_suite'
+
+export const REQUEST_STATE: Record<RequestState, { label: string; tone: string }> = {
   nouvelle: { label: 'Nouvelle', tone: 'bg-terre text-white' },
-  devis: { label: 'Devis créé', tone: 'bg-vert/10 text-vert' },
+  brouillon: { label: 'Devis en brouillon', tone: 'bg-amber-100 text-amber-900' },
+  traitee: { label: 'Traitée · devis envoyé', tone: 'bg-vert/10 text-vert' },
   sans_suite: { label: 'Sans suite', tone: 'bg-encre/10 text-encre/60' },
+}
+
+export function requestState(r: Pick<QuoteRequest, 'status' | 'quoteId' | 'quote'>): RequestState {
+  if (r.status === 'sans_suite') return 'sans_suite'
+  const q = r.quoteId ? r.quote : null
+  if (!q) return 'nouvelle'
+  return q.status === 'brouillon' && !q.sentAt ? 'brouillon' : 'traitee'
+}
+
+/** Nouvelle ou devis pas encore envoyé : dans « À traiter » */
+export const isPending = (r: Pick<QuoteRequest, 'status' | 'quoteId' | 'quote'>) => {
+  const st = requestState(r)
+  return st === 'nouvelle' || st === 'brouillon'
 }
 
 export interface RequestSection {

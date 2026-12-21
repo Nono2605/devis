@@ -426,6 +426,15 @@ interface RequestRow {
   data: Record<string, unknown> | null
   quote_id: string | null
   source: string
+  // devis lié (relation : objet, ou tableau selon le typage)
+  quote?: RequestQuoteRow | RequestQuoteRow[] | null
+}
+
+type RequestQuoteRow = { number: string; status: QuoteStatus; sent_at: string | null }
+
+function linkedQuote(raw: RequestRow['quote']): QuoteRequest['quote'] {
+  const q = Array.isArray(raw) ? raw[0] : raw
+  return q ? { number: q.number, status: q.status, sentAt: q.sent_at } : null
 }
 
 function toRequest(r: RequestRow): QuoteRequest {
@@ -443,6 +452,7 @@ function toRequest(r: RequestRow): QuoteRequest {
     desiredDate: r.desired_date,
     data,
     quoteId: r.quote_id,
+    quote: linkedQuote(r.quote),
     source: r.source,
   }
 }
@@ -471,7 +481,8 @@ const toLink = (r: LinkRow): RequestLink => ({
 })
 const LINK_COLUMNS = 'id, token, created_at, name, phone, email, expires_at, used_at, request_id'
 
-const REQUEST_COLUMNS = 'id, created_at, updated_at, status, name, phone, email, desired_date, data, quote_id, source'
+const REQUEST_COLUMNS =
+  'id, created_at, updated_at, status, name, phone, email, desired_date, data, quote_id, source, quote:quotes(number, status, sent_at)'
 
 interface WorkRow {
   id: string
@@ -969,19 +980,19 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
 
     async listRequests() {
       const res = await sb.from('quote_requests').select(REQUEST_COLUMNS).order('created_at', { ascending: false }).limit(500)
-      return (must(res, 'Chargement des demandes') as RequestRow[]).map(toRequest)
+      return (must(res, 'Chargement des demandes') as unknown as RequestRow[]).map(toRequest)
     },
 
     async getRequest(id) {
       const res = await sb.from('quote_requests').select(REQUEST_COLUMNS).eq('id', id).maybeSingle()
       if (res.error) fail(res.error, 'Chargement de la demande')
-      return res.data ? toRequest(res.data as RequestRow) : null
+      return res.data ? toRequest(res.data as unknown as RequestRow) : null
     },
 
     async getQuoteRequest(quoteId) {
       const res = await sb.from('quote_requests').select(REQUEST_COLUMNS).eq('quote_id', quoteId).limit(1).maybeSingle()
       if (res.error) fail(res.error, 'Chargement de la demande')
-      return res.data ? toRequest(res.data as RequestRow) : null
+      return res.data ? toRequest(res.data as unknown as RequestRow) : null
     },
 
     async setRequestStatus(id, status, quoteId) {

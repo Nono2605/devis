@@ -1,3 +1,4 @@
+import { isPending, requestState } from '../lib/requests'
 import { useMemo, useState } from 'react'
 import { useSession } from '../App'
 import { Icon, type IconName } from '../components/Icons'
@@ -39,7 +40,7 @@ export default function Dashboard() {
   const { data: invoices } = useInvoices()
   const { data: expenses } = useExpenses()
   const { data: requests } = useRequests()
-  const newRequests = useMemo(() => requests.filter((r) => r.status === 'nouvelle'), [requests])
+  const newRequests = useMemo(() => requests.filter(isPending), [requests])
   const day = today()
   const upcoming = useMemo(() => plannedMoves(quotes).filter((q) => q.moveDate >= day).slice(0, 3), [quotes, day])
   const unpaid = useMemo(() => unpaidStats(invoices, day), [invoices, day])
@@ -103,8 +104,8 @@ export default function Dashboard() {
                 href={newRequests.length === 1 && newRequests[0] ? `#/demandes/${newRequests[0].id}` : '#/demandes'}
                 icon="inbox"
                 tone="terre"
-                title={newRequests.length === 1 ? `Nouvelle demande : ${newRequests[0]?.name ?? ''}` : `${newRequests.length} nouvelles demandes de devis`}
-                detail="Préparer le devis"
+                title={newRequests.length === 1 ? `Demande à traiter : ${newRequests[0]?.name ?? ''}` : `${newRequests.length} demandes de devis à traiter`}
+                detail={newRequests.some((r) => requestState(r) === 'brouillon') ? 'Terminer et envoyer les devis' : 'Préparer le devis'}
               />
             )}
             {unpaid.overdue > 0 && (
