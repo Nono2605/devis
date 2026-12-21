@@ -15,7 +15,14 @@ export const FLOORS = ['Rez-de-chaussée', '1', '2', '3', '4', '5e et +']
 export const ELEVATORS = ['Aucun', 'Petit (2–4 personnes)', 'Grand (monte-charge)']
 export const PARKING = ['Devant l’entrée', 'À moins de 50 m', 'Plus de 50 m / accès difficile']
 export const SERVICES = ['Déménagement', 'Transport de marchandise', 'Débarras', 'Aménagement d’intérieur']
-export const FURNITURE_OPTIONS = ['Démontage au départ', 'Remontage à l’arrivée', 'Emballage par nos soins', 'Fourniture de cartons']
+export const FURNITURE_OPTIONS = ['Démontage au départ', 'Remontage à l’arrivée', 'Emballage par nos soins']
+
+/** Cartons de déménagement : tailles courantes (dimensions indicatives, longueur × largeur × hauteur). */
+export const CARTONS: { key: 'Cartons_S' | 'Cartons_M' | 'Cartons_L'; size: string; name: string; dims: string; use: string }[] = [
+  { key: 'Cartons_S', size: 'S', name: 'Petit', dims: '40 × 30 × 30 cm', use: 'livres, vaisselle, objets lourds' },
+  { key: 'Cartons_M', size: 'M', name: 'Moyen', dims: '50 × 35 × 35 cm', use: 'objets courants, cuisine, salle de bain' },
+  { key: 'Cartons_L', size: 'L', name: 'Grand', dims: '60 × 40 × 40 cm', use: 'linge, coussins, objets légers' },
+]
 export const FITTING_OPTIONS = ['Pose de luminaires', 'Fixation TV au mur', 'Étagères / meubles muraux', 'Montage de meubles neufs']
 
 /** Lien de partage d'un jeton, sur l'adresse de l'app. */

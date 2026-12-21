@@ -52,9 +52,10 @@ export const REQUEST_SECTIONS: RequestSection[] = [
       { key: 'Surface_m2', label: 'Surface (m²)' },
       { key: 'Nombre_meubles', label: 'Nombre de meubles' },
       { key: 'Descriptif_meubles', label: 'Meubles' },
-      { key: 'Cartons_S', label: 'Cartons S' },
-      { key: 'Cartons_M', label: 'Cartons M' },
-      { key: 'Cartons_L', label: 'Cartons L' },
+      { key: 'Besoin_cartons', label: 'Besoin de cartons' },
+      { key: 'Cartons_S', label: 'Cartons S (40 × 30 × 30)' },
+      { key: 'Cartons_M', label: 'Cartons M (50 × 35 × 35)' },
+      { key: 'Cartons_L', label: 'Cartons L (60 × 40 × 40)' },
     ],
   },
   {

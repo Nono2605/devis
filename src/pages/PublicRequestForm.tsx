@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Icon } from '../components/Icons'
 import { Button, Field, TextArea } from '../components/ui'
 import {
+  CARTONS,
   ELEVATORS,
   FITTING_OPTIONS,
   FLOORS,
@@ -164,6 +165,53 @@ function PlaceInputs({
   )
 }
 
+/** Nombres de cartons S, M, L ; « ? » affiche les dimensions de la taille sous les champs */
+function CartonsFields({ input }: { input: (k: string) => { value: string; onChange: (e: { target: { value: string } }) => void } }) {
+  const [help, setHelp] = useState<string | null>(null)
+  const shown = CARTONS.find((c) => c.key === help)
+  return (
+    <div className="space-y-2 rounded-xl bg-creme p-3">
+      <p className="text-sm text-encre/70">Combien environ ? Touchez « ? » pour voir les dimensions.</p>
+      <div className="grid grid-cols-3 gap-3">
+        {CARTONS.map((c) => (
+          <div key={c.key}>
+            <div className="mb-1 flex items-center justify-between gap-1">
+              <label htmlFor={c.key} className="text-sm font-medium text-encre/70">
+                {c.size}
+              </label>
+              <button
+                type="button"
+                onClick={() => setHelp((h) => (h === c.key ? null : c.key))}
+                aria-expanded={help === c.key}
+                aria-label={`Dimensions du carton ${c.size}`}
+                className={`-my-2 flex h-11 w-11 items-center justify-center rounded-full ${help === c.key ? 'text-terre' : 'text-vert'}`}
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-full border border-current text-sm font-bold">?</span>
+              </button>
+            </div>
+            <input
+              id={c.key}
+              inputMode="numeric"
+              placeholder="0"
+              {...input(c.key)}
+              className="min-h-11 w-full rounded-xl border border-vert/20 bg-creme-2 px-3 text-[16px] outline-none focus:border-vert"
+            />
+          </div>
+        ))}
+      </div>
+      {shown && (
+        <p role="status" className="rounded-lg bg-white px-3 py-2 text-sm text-encre/80">
+          <span className="font-semibold">
+            Carton {shown.size} ({shown.name.toLowerCase()}) : {shown.dims}
+          </span>
+          <br />
+          Pour {shown.use}.
+        </p>
+      )}
+    </div>
+  )
+}
+
 function Checks({ label, options, value, onChange }: { label: string; options: string[]; value: string[]; onChange: (v: string[]) => void }) {
   return (
     <fieldset>
@@ -272,7 +320,9 @@ function RequestForm({
     for (const [k, value] of Object.entries(f)) if (value.trim()) fields[k] = value.trim()
     if (!moving)
       for (const k of ['Adresse_arrivee', 'NPA_arrivee', 'Ville_arrivee', 'Pays_arrivee', 'Etage_arrivee', 'Ascenseur_arrivee']) delete fields[k]
-    if (furniture.length) fields.Meubles = furniture.join(', ')
+    if (fields.Besoin_cartons !== 'Oui') for (const c of CARTONS) delete fields[c.key]
+    const services = furniture.filter((o) => FURNITURE_OPTIONS.includes(o))
+    if (services.length) fields.Meubles = services.join(', ')
     if (fitting.length) fields.Amenagement = fitting.join(', ')
     const problem = await submitLinkForm(token, fields)
     setBusy(false)
@@ -380,11 +430,16 @@ function RequestForm({
           </div>
           <Field label="Nombre de meubles (environ)" inputMode="numeric" {...input('Nombre_meubles')} />
           <TextArea label="Meubles et objets lourds ou fragiles" placeholder="ex. piano, armoire 3 portes, frigo américain…" {...input('Descriptif_meubles')} />
-          <div className="grid grid-cols-3 gap-3">
-            <Field label="Cartons S" inputMode="numeric" {...input('Cartons_S')} />
-            <Field label="Cartons M" inputMode="numeric" {...input('Cartons_M')} />
-            <Field label="Cartons L" inputMode="numeric" {...input('Cartons_L')} />
-          </div>
+          <label className="flex min-h-11 items-center gap-3 rounded-xl px-2 hover:bg-creme">
+            <input
+              type="checkbox"
+              className="h-5 w-5 accent-[#01432e]"
+              checked={v('Besoin_cartons') === 'Oui'}
+              onChange={(e) => set('Besoin_cartons')(e.target.checked ? 'Oui' : '')}
+            />
+            <span className="font-medium">Besoin de cartons</span>
+          </label>
+          {v('Besoin_cartons') === 'Oui' && <CartonsFields input={input} />}
         </Section>
       )}
 
