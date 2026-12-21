@@ -120,11 +120,12 @@ async function loadRequestDraft(requestId: string, settings: Settings, local: Dr
   if (!request) throw new Error('Demande introuvable')
   if (request.quoteId) {
     const existing = await data.getQuote(request.quoteId)
-    if (existing && existing.status !== 'brouillon') {
+    // devis annulé : on en refait un nouveau (l'ancien reste dans la liste des devis)
+    if (existing && existing.status !== 'brouillon' && existing.status !== 'annule') {
       navigate(`/devis/${existing.id}`)
       return 'opened'
     }
-    if (existing) {
+    if (existing && existing.status === 'brouillon') {
       const client = existing.clientId ? await data.getClient(existing.clientId) : null
       const step = local?.requestId === requestId && local.quote.id === existing.id ? local.step : 1
       return { quote: existing, client, step, requestId, saved: true }

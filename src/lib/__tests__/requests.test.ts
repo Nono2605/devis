@@ -183,6 +183,9 @@ describe('état d’une demande', () => {
     expect(requestState(sent)).toBe('traitee')
     expect(isPending(sent)).toBe(false)
     expect(requestState({ ...draft, status: 'sans_suite' as const })).toBe('sans_suite')
+    const cancelled = { ...draft, quote: { ...draft.quote, status: 'annule' as const, sentAt: '2027-01-02T10:00:00Z' } }
+    expect(requestState(cancelled)).toBe('annule')
+    expect(isPending(cancelled)).toBe(true)
     expect(isPending({ ...base, status: 'sans_suite' as const })).toBe(false)
     // devis supprimé : de nouveau à traiter
     expect(requestState({ status: 'devis' as const, quoteId: null, quote: null })).toBe('nouvelle')

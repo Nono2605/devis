@@ -125,6 +125,18 @@ export default function RequestDetail({ id }: { id: string }) {
           >
             <Icon name="quote" size={20} /> <span className="flex-1">Reprendre le brouillon {linked.number}</span> <Icon name="chevron" size={18} />
           </a>
+        ) : request.quoteId && linked?.status === 'annule' ? (
+          <div className="space-y-2 rounded-2xl bg-red-50 p-3 ring-1 ring-red-200">
+            <p className="text-sm text-red-900">
+              Le devis {linked.number} a été annulé. La demande est de nouveau à traiter : vous pouvez refaire un devis.
+            </p>
+            <Button className="w-full" disabled={busy} onClick={() => navigate(`/devis/nouveau?demande=${encodeURIComponent(request.id)}`)}>
+              <Icon name="quote" size={20} /> Refaire un devis
+            </Button>
+            <a href={`#/devis/${encodeURIComponent(linked.id)}`} className="flex min-h-11 items-center justify-center text-sm font-semibold text-red-900 underline">
+              Voir le devis annulé {linked.number}
+            </a>
+          </div>
         ) : request.quoteId && linked ? (
           <a
             href={`#/devis/${encodeURIComponent(request.quoteId)}`}

@@ -105,7 +105,13 @@ export default function Dashboard() {
                 icon="inbox"
                 tone="terre"
                 title={newRequests.length === 1 ? `Demande à traiter : ${newRequests[0]?.name ?? ''}` : `${newRequests.length} demandes de devis à traiter`}
-                detail={newRequests.some((r) => requestState(r) === 'brouillon') ? 'Terminer et envoyer les devis' : 'Préparer le devis'}
+                detail={
+                  newRequests.some((r) => requestState(r) === 'brouillon')
+                    ? 'Terminer et envoyer les devis'
+                    : newRequests.some((r) => requestState(r) === 'annule')
+                      ? 'Refaire le devis'
+                      : 'Préparer le devis'
+                }
               />
             )}
             {unpaid.overdue > 0 && (

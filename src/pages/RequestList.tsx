@@ -76,7 +76,7 @@ export default function RequestList() {
                 <li key={r.id}>
                   <a href={`#/demandes/${encodeURIComponent(r.id)}`} className="flex min-h-16 items-center gap-3 px-3 py-2.5 hover:bg-creme">
                     <span
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${state === 'nouvelle' ? 'bg-terre/15 text-terre' : state === 'brouillon' ? 'bg-amber-100 text-amber-900' : 'bg-vert/10 text-vert'}`}
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${state === 'nouvelle' ? 'bg-terre/15 text-terre' : state === 'brouillon' ? 'bg-amber-100 text-amber-900' : state === 'annule' ? 'bg-red-100 text-red-800' : 'bg-vert/10 text-vert'}`}
                     >
                       <Icon name="inbox" size={21} />
                     </span>
