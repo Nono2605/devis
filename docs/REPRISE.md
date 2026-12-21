@@ -39,20 +39,21 @@ factures (bulletin QR) et formulaire par lien.
 
 ## Ce qui est installé en production
 
-- Supabase (projet en UE) : migrations jusqu'à `20261227090000_reopen_guard.sql`, fonction `notify` (JWT désactivé),
-  secrets VAPID + `CRON_SECRET`, tâche pg_cron « notifications-matin ». Notifications reçues sur l'iPhone.
+- Supabase (projet en UE) : migrations jusqu'à `20261227090000_reopen_guard.sql`, plus `20261228090000_requests.sql`,
+  `20261229090000_request_links.sql` et `20261231100000_request_quote_delete.sql` (confirmées) ; fonction `notify`
+  (JWT désactivé), fonction `demande` (version d'avant les cartons modifiables), secrets VAPID + `CRON_SECRET`,
+  tâche pg_cron « notifications-matin ». Notifications reçues sur l'iPhone.
 - Vercel : variables `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` seulement.
 
 ## Reste à faire par l'utilisateur
 
 1. Vider les données de test avant la première vraie facture (commande SQL `truncate …` donnée en discussion ;
    ensuite plus jamais : factures à garder 10 ans). Photos des tickets : Storage → `receipts`.
-2. Demandes (`docs/site-formulaire.md`) : migrations `20261228090000_requests.sql` et `20261229090000_request_links.sql`,
-   fonction `demande`
-   (fichier `supabase/dashboard/demande.ts`, renommer avant déploiement, JWT désactivé), puis l'extrait dans
-   `site.js` du site (avec le client). Ensuite retirer le bandeau « À venir » de `src/pages/RequestList.tsx`.
-3. Adresses structurées (v0.12) : lancer `20261230090000_structured_address.sql` dans le SQL Editor (ajout de
-   colonnes seulement). Avant, l'app fonctionne mais NPA, ville et pays ne sont pas enregistrés.
+2. Demandes (`docs/site-formulaire.md`) : redéployer la fonction `demande` (fichier `supabase/dashboard/demande.ts`,
+   JWT désactivé) pour que le formulaire reçoive les cartons des Réglages ; puis l'extrait dans `site.js` du site
+   (avec le client). Ensuite retirer le bandeau « À venir » de `src/pages/RequestList.tsx`.
+3. Non confirmées : `20261230090000_structured_address.sql` (adresses : sans elle, NPA, ville et pays ne sont pas
+   enregistrés) et `20261231090000_request_links_48h.sql` (liens de 48 h ; sans elle, 30 jours).
 4. Supabase en offre Pro pour l'usage réel (sauvegardes, pas de mise en pause).
 
 ## Règles à respecter (extrait de PLAN.md et des échanges)
