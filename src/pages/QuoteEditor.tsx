@@ -379,6 +379,9 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
   }
 
   async function onCreateInvoice() {
+    // une seule facture active par devis : si elle existe déjà (même en brouillon), on l'ouvre
+    const existing = invoices.find((i) => i.kind === 'invoice' && i.status !== 'cancelled')
+    if (existing) return navigate(`/factures/${existing.id}`)
     try {
       if (!locked.current) await persist()
       const inv = await data.createInvoice({
@@ -541,16 +544,11 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
                 ))}
               </ul>
             )}
-            {quote.status === 'accepte' &&
-              (invoices.some((i) => i.kind === 'invoice' && i.status !== 'cancelled') ? (
-                <Button variant="ghost" onClick={onCreateInvoice}>
-                  + Autre facture (acompte, complément…)
-                </Button>
-              ) : (
-                <Button className="w-full" onClick={onCreateInvoice}>
-                  🧾 Créer la facture
-                </Button>
-              ))}
+            {quote.status === 'accepte' && !invoices.some((i) => i.kind === 'invoice' && i.status !== 'cancelled') && (
+              <Button className="w-full" onClick={onCreateInvoice}>
+                🧾 Créer la facture
+              </Button>
+            )}
           </Card>
         )}
 
