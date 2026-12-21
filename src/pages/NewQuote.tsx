@@ -337,14 +337,10 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
   }
 
   const current = STEPS[step] ?? STEPS[0]
-  const back =
-    step > 0 ? (
-      <button type="button" onClick={() => go(step - 1)} aria-label="Étape précédente" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-vert-2">
-        <Icon name="back" />
-      </button>
-    ) : (
-      <BackLink href={backTarget()} />
-    )
+  // la flèche quitte l'assistant (la saisie est gardée) ; « Retour » en bas revient à l'étape précédente
+  const from = backTarget()
+  const exitHref = requestId ? `#/demandes/${requestId}` : from && !from.startsWith('#/devis/nouveau') ? from : '#/devis'
+  const back = <BackLink href={exitHref} />
 
   return (
     <>
