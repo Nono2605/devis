@@ -9,21 +9,10 @@ import { SearchField } from '../components/ui'
 import { useExpenses, useMemberNames, useQuotes } from '../data/hooks'
 import { expenseStats, inPeriod, monthRange, reimbursementsDue, searchExpense, toReimburse } from '../lib/expenses'
 import { formatCHF } from '../lib/format'
+import { monthLabel, shiftMonth } from '../lib/months'
 import { navigate } from '../router'
 
 type Filter = 'mois' | 'rembourser' | 'sansPhoto'
-
-function shiftMonth(month: string, delta: number): string {
-  const [y = 1970, m = 1] = month.split('-').map(Number)
-  const d = new Date(y, m - 1 + delta, 1)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-}
-
-function monthLabel(month: string): string {
-  const [y = 1970, m = 1] = month.split('-').map(Number)
-  const s = new Intl.DateTimeFormat('fr-CH', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1))
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
 
 export default function ExpenseList() {
   const { member } = useSession()

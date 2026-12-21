@@ -11,10 +11,13 @@ export type Route =
   | { name: 'export' }
   | { name: 'expenses' }
   | { name: 'expense'; id: string }
+  | { name: 'planning' }
+  | { name: 'hours' }
+  | { name: 'hoursEntry'; id: string }
   | { name: 'invoices' }
   | { name: 'invoice'; id: string }
 
-export const SETTINGS_SECTIONS = ['entreprise', 'devis', 'facturation', 'depenses', 'sauvegarde'] as const
+export const SETTINGS_SECTIONS = ['entreprise', 'devis', 'facturation', 'depenses', 'equipe', 'sauvegarde'] as const
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 
 export function parseHash(hash: string): Route {
@@ -34,6 +37,10 @@ export function parseHash(hash: string): Route {
   const expense = /^\/depenses\/([^/]+)$/.exec(path)
   if (expense?.[1]) return { name: 'expense', id: decodeURIComponent(expense[1]) }
   if (path === '/depenses') return { name: 'expenses' }
+  if (path === '/planning') return { name: 'planning' }
+  const hours = /^\/heures\/([^/]+)$/.exec(path)
+  if (hours?.[1]) return { name: 'hoursEntry', id: decodeURIComponent(hours[1]) }
+  if (path === '/heures') return { name: 'hours' }
   const invoice = /^\/factures\/([^/]+)$/.exec(path)
   if (invoice?.[1]) return { name: 'invoice', id: decodeURIComponent(invoice[1]) }
   if (path === '/factures') return { name: 'invoices' }
@@ -43,7 +50,7 @@ export function parseHash(hash: string): Route {
 /** Dernier écran de liste visité (accueil, devis, clients…), pour le bouton retour d'un devis. */
 let backHash = '#/devis'
 function rememberBack(hash: string) {
-  if (!/^#\/(devis|factures|depenses)\/./.test(hash)) backHash = hash || '#/'
+  if (!/^#\/(devis|factures|depenses|heures)\/./.test(hash)) backHash = hash || '#/'
 }
 if (typeof window !== 'undefined') rememberBack(window.location.hash)
 

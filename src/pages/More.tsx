@@ -36,9 +36,14 @@ export default function MorePage() {
           )}
         </section>
 
+        <Group title="Équipe et planning">
+          <Row href="#/planning" icon="calendar" tone="vert" label="Planning" detail="Déménagements acceptés, export vers le calendrier" />
+          <Row href="#/heures" icon="clock" tone="terre" label="Heures" detail="Heures de l’équipe, totaux par semaine et par mois" />
+        </Group>
+
         <Group title="Gestion">
           <Row href="#/clients" icon="users" tone="vert" label="Clients" detail="Fiches, historique, devis et factures" />
-          <Row href="#/export" icon="download" tone="ciel" label="Export comptable" detail="Factures, dépenses et photos des tickets" />
+          <Row href="#/export" icon="download" tone="ciel" label="Export comptable" detail="Factures, dépenses, photos des tickets, heures" />
         </Group>
 
         <Group title={isOwner ? 'Réglages' : 'Réglages (lecture seule)'}>
@@ -46,6 +51,7 @@ export default function MorePage() {
           <Row href="#/parametres/devis" icon="quote" tone="vert" label="Devis et relances" detail="Validité, relances, catalogue, messages, conditions" />
           <Row href="#/parametres/facturation" icon="card" tone="ciel" label="Facturation" detail="IBAN, bulletin QR, délai, messages" />
           <Row href="#/parametres/depenses" icon="tag" tone="terre" label="Dépenses" detail="Catégories des tickets" />
+          <Row href="#/parametres/equipe" icon="users" tone="terre" label="Équipe" detail="Employés proposés pour les heures" />
           <Row href="#/parametres/sauvegarde" icon="save" tone="encre" label="Sauvegarde et import" detail="Export complet, reprise de l’ancienne version" />
         </Group>
 

@@ -18,6 +18,9 @@ import MorePage from './pages/More'
 import ExportPage from './pages/Export'
 import ExpenseList from './pages/ExpenseList'
 import ExpenseEditor from './pages/ExpenseEditor'
+import Planning from './pages/Planning'
+import HoursList from './pages/HoursList'
+import HoursEditor from './pages/HoursEditor'
 import { Icon, type IconName } from './components/Icons'
 import { useRoute } from './router'
 import type { Member } from './types'
@@ -94,6 +97,9 @@ function Main() {
       {route.name === 'invoice' && <InvoiceEditor key={route.id} id={route.id} />}
       {route.name === 'expenses' && <ExpenseList />}
       {route.name === 'expense' && <ExpenseEditor key={route.id} id={route.id} />}
+      {route.name === 'planning' && <Planning />}
+      {route.name === 'hours' && <HoursList />}
+      {route.name === 'hoursEntry' && <HoursEditor key={route.id} id={route.id} />}
 
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-vert/10 bg-white/95 backdrop-blur" aria-label="Navigation principale">
         <div className="mx-auto flex max-w-3xl px-1">
@@ -109,7 +115,7 @@ function Main() {
           <NavItem href="#/depenses" active={route.name === 'expenses' || route.name === 'expense'} label="Dépenses" icon="wallet" />
           <NavItem
             href="#/plus"
-            active={['more', 'settings', 'export', 'clients', 'client'].includes(route.name)}
+            active={['more', 'settings', 'export', 'clients', 'client', 'planning', 'hours', 'hoursEntry'].includes(route.name)}
             label="Plus"
             icon="more"
           />

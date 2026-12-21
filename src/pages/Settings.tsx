@@ -23,6 +23,7 @@ export const SECTION_TITLES: Record<SettingsSection, string> = {
   devis: 'Devis et relances',
   facturation: 'Facturation',
   depenses: 'Dépenses',
+  equipe: 'Équipe',
   sauvegarde: 'Sauvegarde et import',
 }
 
@@ -288,6 +289,8 @@ function SettingsForm({ initial, section }: { initial: Settings; section: Settin
 
         {section === 'depenses' && <ExpenseCategoriesCard s={s} update={update} />}
 
+        {section === 'equipe' && <TeamCard s={s} update={update} />}
+
         {section === 'devis' && (
         <Card title="Conditions (bas du PDF)">
           <TextArea
@@ -484,6 +487,63 @@ function ExpenseCategoriesCard({ s, update }: { s: Settings; update: (next: Sett
               onChange={(e) => set(cats.map((x, j) => (j === i ? e.target.value : x)))}
             />
             <Button variant="ghost" className="text-red-700" aria-label={`Supprimer ${c}`} onClick={() => set(cats.filter((_, j) => j !== i))}>
+              <Icon name="trash" size={20} />
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+/** Employés proposés dans la saisie des heures. */
+function TeamCard({ s, update }: { s: Settings; update: (next: Settings) => void }) {
+  const list = s.employees
+  const set = (next: Settings['employees']) => update({ ...s, employees: next })
+  return (
+    <Card
+      title="Employés"
+      actions={
+        <Button
+          variant="secondary"
+          className="shrink-0 whitespace-nowrap"
+          onClick={() => set([...list, { id: uid(), name: '', active: true }])}
+        >
+          + Ajouter
+        </Button>
+      }
+    >
+      <p className="mb-3 text-sm text-encre/60">
+        Proposés lors de la saisie des heures. Désactivez une personne qui ne travaille plus chez vous : ses heures passées restent
+        visibles.
+      </p>
+      {list.length === 0 && <p className="text-sm text-encre/60">Aucun employé pour l’instant.</p>}
+      <ul className="space-y-2">
+        {list.map((e, i) => (
+          <li key={e.id} className="flex items-center gap-2">
+            <input
+              className="min-h-11 w-full rounded-xl border border-vert/20 bg-creme-2 px-3 text-[16px] outline-none focus:border-vert focus:ring-2 focus:ring-vert/20"
+              value={e.name}
+              aria-label={`Employé ${i + 1}`}
+              placeholder="Prénom et nom"
+              onChange={(ev) => set(list.map((x) => (x.id === e.id ? { ...x, name: ev.target.value } : x)))}
+            />
+            <div className="shrink-0">
+              <Toggle
+                label={e.active ? 'Actif' : 'Inactif'}
+                checked={e.active}
+                onChange={(v) => set(list.map((x) => (x.id === e.id ? { ...x, active: v } : x)))}
+              />
+            </div>
+            <Button
+              variant="ghost"
+              className="text-red-700"
+              aria-label={`Retirer ${e.name}`}
+              onClick={() => {
+                if (confirm(`Retirer ${e.name || 'cet employé'} de la liste ? Les heures déjà saisies sont conservées.`))
+                  set(list.filter((x) => x.id !== e.id))
+              }}
+            >
               <Icon name="trash" size={20} />
             </Button>
           </li>
