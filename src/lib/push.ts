@@ -7,6 +7,8 @@ import { supabase } from '../data/supabaseClient'
 export interface PushPrefs {
   quotes: boolean
   invoices: boolean
+  /** Nouvelles demandes du formulaire du site */
+  requests: boolean
 }
 
 export type PushSupport =
@@ -78,12 +80,13 @@ export async function currentPush(): Promise<{ endpoint: string; prefs: PushPref
   if (!sub) return null
   const { data } = await supabase
     .from('push_subscriptions')
-    .select('quotes, invoices')
+    .select('quotes, invoices, requests')
     .eq('endpoint', sub.endpoint)
     .maybeSingle()
   // abonné côté navigateur mais inconnu de la base (autre compte, appareil supprimé) : à refaire
   if (!data) return null
-  return { endpoint: sub.endpoint, prefs: { quotes: data.quotes as boolean, invoices: data.invoices as boolean } }
+  const row = data as { quotes: boolean; invoices: boolean; requests?: boolean }
+  return { endpoint: sub.endpoint, prefs: { quotes: row.quotes, invoices: row.invoices, requests: row.requests ?? true } }
 }
 
 /** Demande l'autorisation puis abonne cet appareil. À appeler depuis un toucher (exigé par iOS). */
@@ -118,6 +121,8 @@ export async function enablePush(prefs: PushPrefs): Promise<void> {
     p_invoices: prefs.invoices,
   })
   if (res.error) throw new Error(res.error.message)
+  // (la fonction d'enregistrement ne connaît que devis et factures : les demandes à part)
+  await supabase.from('push_subscriptions').update({ requests: prefs.requests }).eq('endpoint', json.endpoint ?? sub.endpoint)
 }
 
 function sameKey(a: Uint8Array, b: Uint8Array): boolean {

@@ -17,7 +17,9 @@ import { DEFAULT_START, endTime, quoteDuration } from '../lib/planning'
 import { computeTotals } from '../lib/totals'
 import { downloadBlob, generateQuotePdf } from '../pdf/generate'
 import { backTarget, navigate } from '../router'
-import type { Client, Place, Quote, Settings } from '../types'
+import { matchClient, prefillQuote } from '../lib/requests'
+import { RequestFields } from './RequestDetail'
+import type { Client, Place, Quote, QuoteRequest, Settings } from '../types'
 
 /**
  * Nouveau devis : formulaire par étapes, puis récapitulatif avant de valider.
@@ -40,6 +42,8 @@ interface Draft {
   quote: Quote
   client: Client | null
   step: number
+  /** Demande du site à l'origine du devis */
+  requestId?: string
 }
 
 function readDraft(): Draft | null {
@@ -58,7 +62,16 @@ const clearDraft = () => localStorage.removeItem(STORAGE_KEY)
 /** Lignes remplies (une ligne vide n'est pas gardée) */
 const filledLines = (q: Quote) => q.lines.filter((l) => l.description.trim() || l.unitPrice)
 
-export default function NewQuote({ clientId }: { clientId: string | null }) {
+/** Client de la demande : celui qui a le même téléphone ou e-mail, sinon une nouvelle fiche. */
+async function requestClient(r: QuoteRequest): Promise<Client> {
+  const candidates = [
+    ...(r.phone.replace(/\D/g, '').length >= 6 ? await data.listClients(r.phone) : []),
+    ...(r.email ? await data.listClients(r.email) : []),
+  ]
+  return matchClient(candidates, r) ?? (await data.createClient({ name: r.name, phone: r.phone, email: r.email }))
+}
+
+export default function NewQuote({ clientId, requestId = null }: { clientId: string | null; requestId?: string | null }) {
   const { settings, loading } = useSettings()
   const [start, setStart] = useState<{ draft: Draft; resumed: boolean } | null>(null)
   const [error, setError] = useState('')
@@ -69,6 +82,23 @@ export default function NewQuote({ clientId }: { clientId: string | null }) {
     ;(async () => {
       try {
         const saved = readDraft()
+        if (requestId) {
+          // devis depuis une demande du site : reprise si c'est la même demande, sinon pré-rempli
+          if (saved?.requestId === requestId) {
+            if (active) setStart({ draft: saved, resumed: true })
+            return
+          }
+          const request = await data.getRequest(requestId)
+          if (!request) throw new Error('Demande introuvable')
+          if (request.status === 'devis' && request.quoteId) {
+            navigate(`/devis/${request.quoteId}`)
+            return
+          }
+          const client = await requestClient(request)
+          const quote = prefillQuote(blankQuote(uid(), '', settings), request)
+          if (active) setStart({ draft: { quote: { ...quote, clientId: client.id }, client, step: 1, requestId }, resumed: false })
+          return
+        }
         // une saisie en cours est reprise, sauf si on part d'une autre fiche client
         if (saved && (!clientId || saved.client?.id === clientId)) {
           if (active) setStart({ draft: saved, resumed: saved.step > 0 || !!saved.client })
@@ -83,7 +113,7 @@ export default function NewQuote({ clientId }: { clientId: string | null }) {
     return () => {
       active = false
     }
-  }, [loading, settings, clientId, start])
+  }, [loading, settings, clientId, requestId, start])
 
   if (error)
     return (
@@ -115,13 +145,27 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
   const [showResumed, setShowResumed] = useState(resumed)
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState('')
+  const requestId = initial.requestId
+  const [request, setRequest] = useState<QuoteRequest | null>(null)
   const clientTimer = useRef<number | undefined>(undefined)
   const top = useRef<HTMLDivElement>(null)
 
   // garde la saisie sur l'appareil (reprise si on quitte l'écran)
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ quote, client, step } satisfies Draft))
-  }, [quote, client, step])
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ quote, client, step, requestId } satisfies Draft))
+  }, [quote, client, step, requestId])
+
+  useEffect(() => {
+    if (!requestId) return
+    let active = true
+    data
+      .getRequest(requestId)
+      .then((r) => active && setRequest(r))
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [requestId])
 
   useEffect(() => () => window.clearTimeout(clientTimer.current), [])
 
@@ -199,7 +243,10 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
         discount: quote.discount,
         vatRate: quote.vatRate,
         validUntil: quote.validUntil,
+        source: requestId ? 'site' : created.source,
       })
+      // la demande passe à « devis créé » ; un échec ici ne doit pas bloquer le devis, déjà créé
+      if (requestId) await data.setRequestStatus(requestId, 'devis', created.id).catch(() => undefined)
       clearDraft()
       navigate(send ? `/devis/${created.id}/envoyer` : `/devis/${created.id}`)
     } catch (e) {
@@ -271,6 +318,20 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
         )}
 
         <h2 className="px-1 pt-1 font-titre text-2xl text-vert">{current.label}</h2>
+
+        {request && (
+          <details className="group rounded-2xl bg-terre/5 ring-1 ring-terre/20">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 py-2 font-semibold text-terre">
+              <Icon name="inbox" size={20} />
+              <span className="flex-1">Demande du client (site)</span>
+              <Icon name="chevron" size={18} className="transition group-open:rotate-90" />
+            </summary>
+            <div className="border-t border-terre/15 px-4 pb-4 pt-3">
+              <RequestFields request={request} />
+              <p className="mt-3 text-xs text-encre/50">Pour vous seulement : rien de ceci n’apparaît sur le devis du client.</p>
+            </div>
+          </details>
+        )}
 
         {current.key === 'client' && (
           <Card>

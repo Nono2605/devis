@@ -24,7 +24,9 @@ import type {
   QuoteEvent,
   QuoteSource,
   QuoteStatus,
+  QuoteRequest,
   QuoteSummary,
+  RequestStatus,
   Settings,
 } from '../types'
 import { DEFAULT_SETTINGS, mergeSettings, quoteDefaults } from './defaults'
@@ -377,6 +379,40 @@ function expenseColumns(e: Partial<Expense>): Partial<ExpenseRow> {
 }
 
 const RECEIPTS = 'receipts'
+
+interface RequestRow {
+  id: string
+  created_at: string
+  updated_at: string
+  status: RequestStatus
+  name: string
+  phone: string
+  email: string
+  desired_date: string
+  data: Record<string, unknown> | null
+  quote_id: string | null
+  source: string
+}
+
+function toRequest(r: RequestRow): QuoteRequest {
+  const data: Record<string, string> = {}
+  for (const [k, v] of Object.entries(r.data ?? {})) if (typeof v === 'string' && v) data[k] = v
+  return {
+    id: r.id,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    status: r.status,
+    name: r.name,
+    phone: r.phone,
+    email: r.email,
+    desiredDate: r.desired_date,
+    data,
+    quoteId: r.quote_id,
+    source: r.source,
+  }
+}
+
+const REQUEST_COLUMNS = 'id, created_at, updated_at, status, name, phone, email, desired_date, data, quote_id, source'
 
 interface WorkRow {
   id: string
@@ -871,6 +907,37 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
       if (res.error) fail(res.error, 'Suppression des heures')
       if ((res.data ?? []).length === 0)
         throw new DataError('Suppression refusée : seuls le patron et la personne qui a saisi ces heures peuvent les supprimer.')
+    },
+
+    async listRequests() {
+      const res = await sb.from('quote_requests').select(REQUEST_COLUMNS).order('created_at', { ascending: false }).limit(500)
+      return (must(res, 'Chargement des demandes') as RequestRow[]).map(toRequest)
+    },
+
+    async getRequest(id) {
+      const res = await sb.from('quote_requests').select(REQUEST_COLUMNS).eq('id', id).maybeSingle()
+      if (res.error) fail(res.error, 'Chargement de la demande')
+      return res.data ? toRequest(res.data as RequestRow) : null
+    },
+
+    async getQuoteRequest(quoteId) {
+      const res = await sb.from('quote_requests').select(REQUEST_COLUMNS).eq('quote_id', quoteId).limit(1).maybeSingle()
+      if (res.error) fail(res.error, 'Chargement de la demande')
+      return res.data ? toRequest(res.data as RequestRow) : null
+    },
+
+    async setRequestStatus(id, status, quoteId) {
+      const patch: { status: RequestStatus; quote_id?: string | null } = { status }
+      if (quoteId !== undefined) patch.quote_id = quoteId
+      const res = await sb.from('quote_requests').update(patch).eq('id', id).select('id')
+      if (res.error) fail(res.error, 'Mise à jour de la demande')
+      if ((res.data ?? []).length === 0) throw new DataError('Demande introuvable.')
+    },
+
+    async deleteRequest(id) {
+      const res = await sb.from('quote_requests').delete().eq('id', id).select('id')
+      if (res.error) fail(res.error, 'Suppression de la demande')
+      if ((res.data ?? []).length === 0) throw new DataError('Suppression refusée : seul le patron peut supprimer une demande.')
     },
 
     async syncCounters() {

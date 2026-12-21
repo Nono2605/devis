@@ -32,6 +32,7 @@ export type IconName =
   | 'phone'
   | 'mail'
   | 'pin'
+  | 'inbox'
 
 const PATHS: Record<IconName, ReactNode> = {
   home: (
@@ -182,6 +183,12 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" />
       <circle cx="12" cy="10" r="2.3" />
+    </>
+  ),
+  inbox: (
+    <>
+      <path d="M4 13.5 6.5 5h11l2.5 8.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19Z" />
+      <path d="M4 13.5h4.5l1 2.5h5l1-2.5H20" />
     </>
   ),
   trash: (

@@ -4,7 +4,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'list' }
   | { name: 'quote'; id: string; action?: QuoteAction }
-  | { name: 'newQuote'; clientId: string | null }
+  | { name: 'newQuote'; clientId: string | null; requestId: string | null }
   | { name: 'clients' }
   | { name: 'client'; id: string }
   | { name: 'settings'; section: SettingsSection }
@@ -17,6 +17,8 @@ export type Route =
   | { name: 'hoursEntry'; id: string }
   | { name: 'invoices' }
   | { name: 'invoice'; id: string }
+  | { name: 'requests' }
+  | { name: 'request'; id: string }
 
 export type QuoteAction = 'relancer' | 'envoyer'
 
@@ -27,7 +29,10 @@ export function parseHash(hash: string): Route {
   const path = hash.replace(/^#/, '') || '/'
   // nouveau devis : formulaire par étapes (option ?client=<id>)
   const fresh = /^\/devis\/nouveau(?:\?(.*))?$/.exec(path)
-  if (fresh) return { name: 'newQuote', clientId: new URLSearchParams(fresh[1] ?? '').get('client') }
+  if (fresh) {
+    const params = new URLSearchParams(fresh[1] ?? '')
+    return { name: 'newQuote', clientId: params.get('client'), requestId: params.get('demande') }
+  }
   const quote = /^\/devis\/([^/?]+)(?:\/(relancer|envoyer))?$/.exec(path)
   if (quote?.[1])
     return { name: 'quote', id: decodeURIComponent(quote[1]), ...(quote[2] ? { action: quote[2] as QuoteAction } : {}) }
@@ -50,13 +55,16 @@ export function parseHash(hash: string): Route {
   const invoice = /^\/factures\/([^/]+)$/.exec(path)
   if (invoice?.[1]) return { name: 'invoice', id: decodeURIComponent(invoice[1]) }
   if (path === '/factures') return { name: 'invoices' }
+  const request = /^\/demandes\/([^/]+)$/.exec(path)
+  if (request?.[1]) return { name: 'request', id: decodeURIComponent(request[1]) }
+  if (path === '/demandes') return { name: 'requests' }
   return { name: 'home' }
 }
 
 /** Dernier écran de liste visité (accueil, devis, clients…), pour le bouton retour d'un devis. */
 let backHash = '#/devis'
 function rememberBack(hash: string) {
-  if (!/^#\/(devis|factures|depenses|heures)\/./.test(hash)) backHash = hash || '#/'
+  if (!/^#\/(devis|factures|depenses|heures|demandes)\/./.test(hash)) backHash = hash || '#/'
 }
 if (typeof window !== 'undefined') rememberBack(window.location.hash)
 

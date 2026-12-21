@@ -18,6 +18,7 @@ import type {
   NewQuoteEvent,
   Quote,
   QuoteEvent,
+  QuoteRequest,
   QuoteSummary,
   Settings,
 } from '../types'
@@ -33,6 +34,7 @@ const K = {
   expenses: 'ginier.v2.expenses',
   receiptPhotos: 'ginier.v2.receiptPhotos',
   workEntries: 'ginier.v2.workEntries',
+  requests: 'ginier.v2.requests',
   settings: 'ginier.settings.v1',
 }
 
@@ -487,6 +489,29 @@ export function createLocalStore(): DataStore {
 
     async deleteWorkEntry(id) {
       write(K.workEntries, work().filter((x) => x.id !== id))
+    },
+
+    async listRequests() {
+      return read<QuoteRequest>(K.requests).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    },
+    async getRequest(id) {
+      return read<QuoteRequest>(K.requests).find((r) => r.id === id) ?? null
+    },
+    async getQuoteRequest(quoteId) {
+      return read<QuoteRequest>(K.requests).find((r) => r.quoteId === quoteId) ?? null
+    },
+    async setRequestStatus(id, status, quoteId) {
+      const all = read<QuoteRequest>(K.requests)
+      if (!all.some((r) => r.id === id)) throw new Error('Demande introuvable')
+      write(
+        K.requests,
+        all.map((r) =>
+          r.id === id ? { ...r, status, quoteId: quoteId === undefined ? r.quoteId : quoteId, updatedAt: new Date().toISOString() } : r,
+        ),
+      )
+    },
+    async deleteRequest(id) {
+      write(K.requests, read<QuoteRequest>(K.requests).filter((r) => r.id !== id))
     },
 
     async exportAll(): Promise<ExportFileV2> {

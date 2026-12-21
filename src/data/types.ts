@@ -11,7 +11,9 @@ import type {
   NewQuoteEvent,
   Quote,
   QuoteEvent,
+  QuoteRequest,
   QuoteSummary,
+  RequestStatus,
   Settings,
 } from '../types'
 
@@ -112,6 +114,16 @@ export interface DataStore {
   saveWorkEntry(entry: WorkEntry): Promise<void>
   /** Patron, ou personne qui a saisi les heures (règle en base). */
   deleteWorkEntry(id: string): Promise<void>
+
+  /** Demandes du formulaire du site, les plus récentes d'abord */
+  listRequests(): Promise<QuoteRequest[]>
+  getRequest(id: string): Promise<QuoteRequest | null>
+  /** Demande à l'origine d'un devis, s'il y en a une */
+  getQuoteRequest(quoteId: string): Promise<QuoteRequest | null>
+  /** Seuls le statut et le devis lié changent (le contenu reste celui envoyé par le client). */
+  setRequestStatus(id: string, status: RequestStatus, quoteId?: string | null): Promise<void>
+  /** Patron seulement (règle en base). */
+  deleteRequest(id: string): Promise<void>
 
   /** Import brut (numéro et dates d'origine conservés). Ignore un devis déjà présent. */
   importQuote(quote: Quote, events: QuoteEvent[]): Promise<boolean>

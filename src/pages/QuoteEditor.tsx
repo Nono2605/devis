@@ -9,7 +9,7 @@ import { SendSheet, type SendMode } from '../components/SendSheet'
 import { Button, Card, Field, StatusBadge, TextArea, Toggle } from '../components/ui'
 import { data } from '../data'
 import { emptyLine } from '../data/defaults'
-import { useMemberNames, useQuoteExpenses, useQuoteInvoices, useQuoteWorkEntries, useSettings } from '../data/hooks'
+import { useMemberNames, useQuoteExpenses, useQuoteInvoices, useQuoteRequest, useQuoteWorkEntries, useSettings } from '../data/hooks'
 import { ExpenseRow } from '../components/ExpenseBits'
 import { Icon } from '../components/Icons'
 import { formatCHF, formatDate, formatDateTime, toISODate } from '../lib/format'
@@ -113,6 +113,7 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
   }, [action, initial.quote.id])
   const [pdfBusy, setPdfBusy] = useState(false)
   const { data: invoices, reload: reloadInvoices } = useQuoteInvoices(initial.quote.id)
+  const { data: siteRequest } = useQuoteRequest(initial.quote.id)
   const [reopening, setReopening] = useState(false)
   const { data: expenses } = useQuoteExpenses(initial.quote.id)
   const { data: work } = useQuoteWorkEntries(initial.quote.id)
@@ -434,6 +435,17 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
           <div onClick={() => setActionError('')}>
             <ErrorBox message={actionError} />
           </div>
+        )}
+
+        {siteRequest && (
+          <a
+            href={`#/demandes/${encodeURIComponent(siteRequest.id)}`}
+            className="flex min-h-11 items-center gap-2 rounded-xl bg-terre/5 px-3 text-sm font-semibold text-terre ring-1 ring-terre/20"
+          >
+            <Icon name="inbox" size={18} />
+            <span className="flex-1">Demande du site du {formatDate(siteRequest.createdAt.slice(0, 10))}</span>
+            <Icon name="chevron" size={16} />
+          </a>
         )}
 
         <div className="flex items-center justify-between gap-2">

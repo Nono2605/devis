@@ -66,6 +66,25 @@ export interface Client {
   updatedAt: string
 }
 
+/** Demande de devis reçue depuis le formulaire du site */
+export type RequestStatus = 'nouvelle' | 'devis' | 'sans_suite'
+
+export interface QuoteRequest {
+  id: string
+  createdAt: string
+  updatedAt: string
+  status: RequestStatus
+  name: string
+  phone: string
+  email: string
+  desiredDate: string
+  /** Tous les champs envoyés par le formulaire (nom du champ → texte) */
+  data: Record<string, string>
+  /** Devis créé à partir de la demande */
+  quoteId: string | null
+  source: string
+}
+
 export interface Place {
   address: string
   floor: string

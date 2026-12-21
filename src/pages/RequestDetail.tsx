@@ -1,0 +1,169 @@
+import { useState } from 'react'
+import { useSession } from '../App'
+import { BackLink, Header } from '../components/Header'
+import { Icon } from '../components/Icons'
+import { ErrorBox } from '../components/QuoteCard'
+import { Button, Card } from '../components/ui'
+import { data } from '../data'
+import { useRequest, useSettings } from '../data/hooks'
+import { formatDateTime } from '../lib/format'
+import { whatsappUrl } from '../lib/phone'
+import { REQUEST_STATUS, requestSections } from '../lib/requests'
+import { navigate } from '../router'
+import type { QuoteRequest, RequestStatus } from '../types'
+
+/** Les détails de la demande, section par section (aussi affichés pendant la saisie du devis). */
+export function RequestFields({ request }: { request: QuoteRequest }) {
+  const sections = requestSections(request)
+  if (sections.length === 0) return <p className="text-sm text-encre/60">Aucun détail en plus des coordonnées.</p>
+  return (
+    <div className="space-y-4">
+      {sections.map((s) => (
+        <div key={s.title}>
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-encre/50">{s.title}</h3>
+          <dl className="space-y-1.5 text-sm">
+            {s.rows.map((row) => (
+              <div key={row.label} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3">
+                <dt className="text-encre/60">{row.label}</dt>
+                <dd className="whitespace-pre-line break-words">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export default function RequestDetail({ id }: { id: string }) {
+  const { member } = useSession()
+  const { settings } = useSettings()
+  const { data: request, loading, error, reload } = useRequest(id)
+  const [problem, setProblem] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function setStatus(status: RequestStatus) {
+    setBusy(true)
+    setProblem('')
+    try {
+      await data.setRequestStatus(id, status)
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : 'Mise à jour impossible')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function remove() {
+    if (!confirm('Supprimer définitivement cette demande ?')) return
+    setBusy(true)
+    try {
+      await data.deleteRequest(id)
+      navigate('/demandes')
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : 'Suppression impossible')
+      setBusy(false)
+    }
+  }
+
+  const header = <Header title="Demande" left={<BackLink href="#/demandes" />} />
+  if (error)
+    return (
+      <>
+        {header}
+        <main className="mx-auto max-w-3xl p-3">
+          <ErrorBox message={error} onRetry={reload} />
+        </main>
+      </>
+    )
+  if (!request)
+    return (
+      <>
+        {header}
+        <main className="mx-auto max-w-3xl p-3 text-sm text-encre/60">{loading ? 'Chargement…' : 'Demande introuvable.'}</main>
+      </>
+    )
+
+  const st = REQUEST_STATUS[request.status]
+  const company = settings.company.name.trim()
+  const photoText = `Bonjour ${request.name}, merci pour votre demande de devis${company ? ` auprès de ${company}` : ''}. Pour vous faire une offre précise, pourriez-vous nous envoyer quelques photos des meubles et des pièces ? Merci !`
+  const canWhatsApp = !!request.phone.replace(/\D/g, '')
+
+  return (
+    <>
+      <Header title={request.name || 'Demande'} subtitle={`Reçue le ${formatDateTime(request.createdAt)}`} left={<BackLink href="#/demandes" />} />
+      <main className="mx-auto max-w-3xl space-y-3 p-3 pb-10">
+        <div className="flex items-center gap-2 px-1">
+          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${st.tone}`}>{st.label}</span>
+          {request.desiredDate && <span className="text-sm text-encre/60">Date souhaitée : {request.desiredDate}</span>}
+        </div>
+
+        {problem && <ErrorBox message={problem} />}
+
+        {request.status === 'devis' && request.quoteId ? (
+          <a
+            href={`#/devis/${encodeURIComponent(request.quoteId)}`}
+            className="flex min-h-12 items-center gap-3 rounded-2xl bg-vert/10 px-4 py-3 font-semibold text-vert ring-1 ring-vert/20"
+          >
+            <Icon name="quote" size={20} /> <span className="flex-1">Voir le devis créé</span> <Icon name="chevron" size={18} />
+          </a>
+        ) : (
+          <Button className="w-full" disabled={busy} onClick={() => navigate(`/devis/nouveau?demande=${encodeURIComponent(request.id)}`)}>
+            <Icon name="quote" size={20} /> Créer le devis
+          </Button>
+        )}
+
+        <Card title="Coordonnées">
+          <p className="font-semibold">{request.name}</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            {request.phone && (
+              <a href={`tel:${request.phone.replace(/[^\d+]/g, '')}`} className="flex min-h-11 items-center gap-2 rounded-xl border border-vert/25 px-3 text-sm font-semibold text-vert">
+                <Icon name="phone" size={18} /> {request.phone}
+              </a>
+            )}
+            {request.email && (
+              <a href={`mailto:${request.email}`} className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-vert/25 px-3 text-sm font-semibold text-vert">
+                <Icon name="mail" size={18} /> <span className="truncate">{request.email}</span>
+              </a>
+            )}
+            {canWhatsApp && (
+              <a
+                href={whatsappUrl(request.phone, photoText)}
+                target="_blank"
+                rel="noreferrer"
+                className="flex min-h-11 items-center gap-2 rounded-xl bg-[#1f8f4e] px-3 text-sm font-semibold text-white"
+              >
+                <Icon name="camera" size={18} /> Demander des photos
+              </a>
+            )}
+          </div>
+        </Card>
+
+        <Card title="Ce que le client demande">
+          <RequestFields request={request} />
+        </Card>
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          {request.status === 'nouvelle' ? (
+            <Button variant="secondary" disabled={busy} onClick={() => void setStatus('sans_suite')}>
+              Classer sans suite
+            </Button>
+          ) : (
+            <Button variant="secondary" disabled={busy} onClick={() => void setStatus('nouvelle')}>
+              Remettre « à traiter »
+            </Button>
+          )}
+          {member.role === 'owner' && (
+            <Button variant="danger" disabled={busy} onClick={() => void remove()}>
+              <Icon name="trash" size={18} /> Supprimer
+            </Button>
+          )}
+        </div>
+        <p className="px-1 text-xs text-encre/50">
+          Données personnelles envoyées par le client via le site : à n’utiliser que pour sa demande. Supprimez une demande dont vous
+          n’avez plus besoin.
+        </p>
+      </main>
+    </>
+  )
+}

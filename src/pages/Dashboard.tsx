@@ -4,7 +4,7 @@ import { Icon, type IconName } from '../components/Icons'
 import { ErrorBox } from '../components/QuoteCard'
 import { MenuButton } from '../components/SideNav'
 import { data } from '../data'
-import { useExpenses, useInvoices, useQuotes, useSettings } from '../data/hooks'
+import { useExpenses, useInvoices, useQuotes, useRequests, useSettings } from '../data/hooks'
 import { today } from '../components/InvoiceBits'
 import { blankDraft, paidInPeriod, unpaidStats } from '../lib/invoices'
 import { expenseStats, inPeriod, monthRange, reimbursementsDue } from '../lib/expenses'
@@ -38,6 +38,8 @@ export default function Dashboard() {
   )
   const { data: invoices } = useInvoices()
   const { data: expenses } = useExpenses()
+  const { data: requests } = useRequests()
+  const newRequests = useMemo(() => requests.filter((r) => r.status === 'nouvelle'), [requests])
   const day = today()
   const upcoming = useMemo(() => plannedMoves(quotes).filter((q) => q.moveDate >= day).slice(0, 3), [quotes, day])
   const unpaid = useMemo(() => unpaidStats(invoices, day), [invoices, day])
@@ -68,7 +70,7 @@ export default function Dashboard() {
       return `/factures/${inv.id}`
     })
 
-  const todo = toRemind.length + unpaid.overdue + (dueTotal > 0 ? 1 : 0)
+  const todo = toRemind.length + unpaid.overdue + (dueTotal > 0 ? 1 : 0) + newRequests.length
 
   return (
     <>
@@ -96,6 +98,15 @@ export default function Dashboard() {
 
         <Section title={`À faire${todo ? ` (${todo})` : ''}`}>
           <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-vert/10">
+            {newRequests.length > 0 && (
+              <TodoLink
+                href={newRequests.length === 1 && newRequests[0] ? `#/demandes/${newRequests[0].id}` : '#/demandes'}
+                icon="inbox"
+                tone="terre"
+                title={newRequests.length === 1 ? `Nouvelle demande : ${newRequests[0]?.name ?? ''}` : `${newRequests.length} nouvelles demandes du site`}
+                detail="Préparer le devis"
+              />
+            )}
             {unpaid.overdue > 0 && (
               <TodoLink href="#/factures" icon="invoice" tone="ciel" title={`${unpaid.overdue} facture${unpaid.overdue > 1 ? 's' : ''} en retard`} detail="Envoyer un rappel de paiement" />
             )}

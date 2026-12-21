@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo } from 'react'
 import { dataMode } from './data'
 import { useAuth } from './data/auth'
-import { useInvoices, useQuotes, useSettings } from './data/hooks'
+import { useInvoices, useQuotes, useRequests, useSettings } from './data/hooks'
 import { today } from './components/InvoiceBits'
 import { unpaidStats } from './lib/invoices'
 import { needsReminder } from './lib/reminders'
@@ -22,6 +22,8 @@ import ExpenseEditor from './pages/ExpenseEditor'
 import Planning from './pages/Planning'
 import HoursList from './pages/HoursList'
 import HoursEditor from './pages/HoursEditor'
+import RequestList from './pages/RequestList'
+import RequestDetail from './pages/RequestDetail'
 import { SideNavLayout } from './components/SideNav'
 import { useRoute } from './router'
 import type { Member } from './types'
@@ -73,6 +75,8 @@ function Main() {
   const { data: quotes } = useQuotes()
   const { settings } = useSettings()
   const { data: invoices } = useInvoices()
+  const { data: requests } = useRequests()
+  const newRequests = useMemo(() => requests.filter((r) => r.status === 'nouvelle').length, [requests])
   const overdue = useMemo(() => unpaidStats(invoices, today()).overdue, [invoices])
   const toRemind = useMemo(
     () => quotes.filter((q) => needsReminder(q, settings.reminderDays)).length,
@@ -80,7 +84,7 @@ function Main() {
   )
 
   return (
-    <SideNavLayout route={route} badges={{ toRemind, overdue }}>
+    <SideNavLayout route={route} badges={{ toRemind, overdue, newRequests }}>
     <div className="min-h-dvh pb-safe">
       {dataMode === 'demo' && (
         <div className="pt-safe bg-amber-300 px-3 py-1 text-center text-xs font-semibold text-amber-950">
@@ -90,7 +94,9 @@ function Main() {
       {route.name === 'home' && <Dashboard />}
       {route.name === 'list' && <QuoteList />}
       {route.name === 'quote' && <QuoteEditor key={route.id} id={route.id} action={route.action} />}
-      {route.name === 'newQuote' && <NewQuote key={route.clientId ?? ''} clientId={route.clientId} />}
+      {route.name === 'newQuote' && (
+        <NewQuote key={`${route.clientId ?? ''}|${route.requestId ?? ''}`} clientId={route.clientId} requestId={route.requestId} />
+      )}
       {route.name === 'clients' && <ClientsList />}
       {route.name === 'client' && <ClientDetail key={route.id} id={route.id} />}
       {route.name === 'settings' && <SettingsPage key={route.section} section={route.section} />}
@@ -103,6 +109,8 @@ function Main() {
       {route.name === 'planning' && <Planning />}
       {route.name === 'hours' && <HoursList />}
       {route.name === 'hoursEntry' && <HoursEditor key={route.id} id={route.id} />}
+      {route.name === 'requests' && <RequestList />}
+      {route.name === 'request' && <RequestDetail key={route.id} id={route.id} />}
     </div>
     </SideNavLayout>
   )

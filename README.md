@@ -19,7 +19,8 @@ Le plan de développement complet, par phases, est dans [`PLAN.md`](PLAN.md).
 - **Tableau de bord** (accueil) : devis en attente (nombre et CHF), taux d'acceptation sur 30 et 90 jours (acceptés / envoyés), chiffre accepté du mois, liste « À relancer » avec un bouton qui ouvre directement la relance préparée. Badge sur l'onglet Accueil.
 - **Relances** : message préparé et modifiable, par WhatsApp, e-mail ou partage du PDF, enregistré dans l'historique. Nombre de relances visible partout. Option « Ne plus relancer » par devis.
 - **Relance automatique par e-mail** : retirée de l'interface (v0.8.2). La fonction `reminders` et ses colonnes restent dans le code et la base, mais l'app coupe le réglage : aucun e-mail automatique ne part. Les relances se font à la main depuis le devis.
-- **Notifications push** (Réglages → Notifications, à activer sur chaque appareil) : chaque matin, « Devis à relancer » (mêmes règles que la liste « À relancer ») et « Facture en retard » (échéance dépassée, sans rappel de paiement depuis N jours). Un même devis ou une même facture n'est rappelé qu'une fois tous les N jours (« Relancer après »). Toucher la notification ouvre le devis, la facture ou la liste. Choix devis / factures par appareil, bouton « Envoyer un essai ». Sur iPhone : iOS 16.4 au minimum et app ajoutée à l'écran d'accueil. Envoi par l'Edge Function `notify` (Web Push chiffré, sans service payant).
+- **Notifications push** (Réglages → Notifications, à activer sur chaque appareil) : tout de suite à chaque nouvelle demande du site ; chaque matin, « Devis à relancer » (mêmes règles que la liste « À relancer ») et « Facture en retard » (échéance dépassée, sans rappel de paiement depuis N jours). Un même devis ou une même facture n'est rappelé qu'une fois tous les N jours (« Relancer après »). Toucher la notification ouvre le devis, la facture ou la liste. Choix demandes / devis / factures par appareil, bouton « Envoyer un essai ». Sur iPhone : iOS 16.4 au minimum et app ajoutée à l'écran d'accueil. Envoi par l'Edge Function `notify` (Web Push chiffré, sans service payant).
+- **Demandes du site** (menu → Demandes du site, badge des nouvelles, aussi dans « À faire ») : le formulaire de devis de `ginier-co.ch` envoie, en plus de son e-mail, une copie à la fonction `demande`. Notification immédiate sur les appareils abonnés. Chaque demande s'affiche section par section (adresses et accès, volume, services, précisions) avec appel, e-mail et WhatsApp « Demander des photos ». « Créer le devis » retrouve ou crée le client et pré-remplit adresses, étages, ascenseurs, date et volume ; le détail reste visible pendant la saisie mais n'est jamais copié sur le devis du client. Statuts : à traiter, devis créé, sans suite. Mise en place : [docs/site-formulaire.md](docs/site-formulaire.md).
 - **Factures** (phase 3) : depuis un devis accepté (« Créer la facture » : une seule facture active par devis ; le bouton disparaît dès qu'une facture existe, même en brouillon, et ne revient que si elle est annulée par un avoir) ou à partir de rien. Brouillon modifiable, puis **émission** : numéro `F-AAAA-NNNN` attribué par la base, sans trou, et contenu figé (client, lignes, entreprise, coordonnées bancaires).
 - **Bulletin QR suisse** en bas de la page 1 du PDF (norme SIX, 210 × 105 mm, texte en Helvetica), avec une référence lisible : mois et année d'émission puis numéro de la facture (F-2026-0002 émise en décembre 2026 → `RF16 1226 0002`). **Référence RF** (ISO 11649) avec un IBAN ordinaire : les 2 chiffres après « RF » sont une clé de contrôle obligatoire calculée automatiquement (la banque refuse une référence mal recopiée). **QRR** (27 chiffres) si le compte est un QR-IBAN. Une facture déjà émise garde sa référence.
 - **Brouillon de facture** : même fiche lisible que le devis, avec « Modifier » par partie (client, objet, prestations, prix, remarques). Pour un avoir, seuls l'objet et le motif se modifient. Une fois émise, la facture n'a plus aucun « Modifier ».
@@ -28,7 +29,7 @@ Le plan de développement complet, par phases, est dans [`PLAN.md`](PLAN.md).
 - **Paiement** : « Marquer payée » avec la date, ou annuler le paiement. Statuts affichés : brouillon, à payer, en retard, payée, annulée, avoir.
 - **Envoi et rappel de paiement** : PDF par partage, WhatsApp ou e-mail avec message préparé, enregistré dans l'historique de la facture. Les rappels sont manuels.
 - **Liste des factures** (`#/factures`) : filtres (impayées, en retard, payées, brouillons, avoirs), recherche, total impayé, badge des retards sur l'onglet. **Export CSV** pour la comptabilité (séparateur `;`, UTF-8, avoirs en négatif). Carte « Factures impayées » à l'accueil, factures dans la fiche client et dans le devis.
-- **Navigation** : menu latéral. Sur téléphone, il s'ouvre avec le bouton ☰ en haut à gauche ou en glissant le doigt depuis le bord gauche de l'écran, et se ferme en touchant le fond, en glissant vers la gauche ou en choisissant une page. Sur grand écran (≥ 1024 px), il reste affiché. Rubriques : Accueil, Devis, Factures, Dépenses ; Équipe (Planning, Heures) ; Gestion (Clients, Export comptable, Réglages). Badges des relances et des factures en retard. Une couleur par espace (vert devis, bleu factures, terre dépenses).
+- **Navigation** : menu latéral. Sur téléphone, il s'ouvre avec le bouton ☰ en haut à gauche ou en glissant le doigt depuis le bord gauche de l'écran, et se ferme en touchant le fond, en glissant vers la gauche ou en choisissant une page. Sur grand écran (≥ 1024 px), il reste affiché. Rubriques : Accueil, Demandes du site, Devis, Factures, Dépenses ; Équipe (Planning, Heures) ; Gestion (Clients, Export comptable, Réglages). Badges des relances et des factures en retard. Une couleur par espace (vert devis, bleu factures, terre dépenses).
 - **Accueil** : actions rapides (+ Devis, + Facture, + Ticket), « À faire » (relances, factures en retard, dépenses à rembourser), le mois en cours (devis acceptés, encaissé, dépensé) et le suivi (devis en attente, impayés, taux d'acceptation).
 - **Dépenses** : photo du ticket (appareil photo ou galerie, réduite à 1600 px en JPEG, stockage privé `receipts`), montant TTC au centime (un ticket n'est pas arrondi à 0.05), date, fournisseur, catégorie, mode de paiement, TVA facultative, déménagement concerné, remarque. « Payé de ma poche » → à rembourser, puis « Déjà remboursé ». Total du mois par catégorie. Dans un devis : dépenses liées et marge (avant salaires). Suppression par le patron ou la personne qui a saisi le ticket.
 - **Planning** (menu → Planning) : calendrier du mois avec les devis acceptés à leur date (option : aussi les devis en attente). Seule l'heure de début se saisit dans le devis (facultative ; sans heure, le planning compte 08:00). La durée est calculée d'après le devis : la plus longue ligne en heures (« h », « heure(s) ») ou en minutes, par exemple « Camion + 3 déménageurs : 5 h » → 08:00 – 13:00 ; sans ligne en heures (forfait), 4 h. Pour chaque déménagement : client, téléphone et e-mail cliquables, adresses de départ et d'arrivée (lien vers Plans), étage et ascenseur, volume, remarques. Les 3 prochains apparaissent à l'accueil.
@@ -60,6 +61,7 @@ npm run test:db    # migrations (2 passages) + RLS, numérotation, règles méti
 npm run test:api   # couche Supabase de l'app via PostgREST local (binaire postgrest requis)
 npm run test:functions  # Edge Function « reminders » (Deno + PostgREST + faux Resend)
 npm run test:notify     # Edge Function « notify » (Deno + PostgREST + faux service push qui déchiffre)
+npm run test:demande    # Edge Function « demande » (formulaire du site : origine, robots, limites, notification)
 ```
 
 Vérification de la RLS sur le **vrai** projet (clé anon, sans session : rien ne doit être lisible) :
@@ -117,13 +119,14 @@ Edge Function de relance en local : créer `supabase/functions/.env` (non versio
 ```
 supabase/
   migrations/     schéma, RLS, fonctions SQL (relançables sans erreur)
-  functions/      Edge Functions (Deno) : notify (notifications push), reminders (retirée) + règles partagées (_shared)
+  functions/      Edge Functions (Deno) : notify (notifications push), demande (formulaire du site),
+                  reminders (retirée) + règles partagées (_shared)
   config.jsonc    configuration de la stack locale (npm run db:start)
   seed.sql        comptes et données de test, base locale uniquement
   install_all.sql toutes les migrations en un fichier (généré : npm run db:bundle)
   setup_owner.sql ajout du patron dans members (à lancer une fois)
   cron_notify.sql tâche quotidienne des notifications push
-  dashboard/notify.ts fonction notify en un fichier, à coller dans l'éditeur Supabase (npm run push:bundle)
+  dashboard/      notify.ts et demande.ts : chaque fonction en un fichier, à coller dans l'éditeur Supabase (npm run push:bundle)
   cron_reminders.sql ancienne relance auto par e-mail (à ne plus lancer)
   tests/          simulation Supabase + tests RLS pour PostgreSQL local
 src/
@@ -224,6 +227,12 @@ Contrôle sans rien envoyer :
 ```bash
 curl -X POST "https://<ref>.supabase.co/functions/v1/notify?dry=1" -H "x-cron-secret: <CRON_SECRET>"
 ```
+
+### 1 quater. Demandes du formulaire du site
+
+Voir [docs/site-formulaire.md](docs/site-formulaire.md) : migration `20261228090000_requests.sql`, fonction `demande`
+(fichier [`supabase/dashboard/demande.ts`](supabase/dashboard/demande.ts), JWT désactivé), puis quelques lignes à
+ajouter dans `site.js` du site.
 
 ### 2. Vercel
 

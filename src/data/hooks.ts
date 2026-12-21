@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Client, Expense, WorkEntry, Invoice, Member, QuoteSummary, Settings } from '../types'
+import type { Client, Expense, WorkEntry, Invoice, Member, QuoteRequest, QuoteSummary, Settings } from '../types'
 import { data, subscribe } from '.'
 import { DEFAULT_SETTINGS } from './defaults'
 import type { ClientEvent } from './types'
@@ -106,4 +106,16 @@ export function useDebounced<T>(value: T, delay = 250): T {
     return () => clearTimeout(t)
   }, [value, delay])
   return v
+}
+
+export function useRequests(): Loaded<QuoteRequest[]> {
+  return useData(() => data.listRequests(), [], [])
+}
+
+export function useRequest(id: string): Loaded<QuoteRequest | null> {
+  return useData(() => data.getRequest(id), null, [id])
+}
+
+export function useQuoteRequest(quoteId: string): Loaded<QuoteRequest | null> {
+  return useData(() => data.getQuoteRequest(quoteId), null, [quoteId])
 }

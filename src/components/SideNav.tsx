@@ -60,7 +60,7 @@ export function SideNavLayout({
   children,
 }: {
   route: Route
-  badges: { toRemind: number; overdue: number }
+  badges: { toRemind: number; overdue: number; newRequests: number }
   children: ReactNode
 }) {
   const session = useSession()
@@ -135,6 +135,7 @@ export function SideNavLayout({
 
   const main: Item[] = [
     { href: '#/', label: 'Accueil', icon: 'home', tone: 'vert', match: ['home'], badge: badges.toRemind },
+    { href: '#/demandes', label: 'Demandes du site', icon: 'inbox', tone: 'terre', match: ['requests', 'request'], badge: badges.newRequests },
     { href: '#/devis', label: 'Devis', icon: 'quote', tone: 'vert', match: ['list', 'quote', 'newQuote'] },
     { href: '#/factures', label: 'Factures', icon: 'invoice', tone: 'ciel', match: ['invoices', 'invoice'], badge: badges.overdue },
     { href: '#/depenses', label: 'Dépenses', icon: 'wallet', tone: 'terre', match: ['expenses', 'expense'] },

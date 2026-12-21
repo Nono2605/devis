@@ -67,3 +67,75 @@ describe('demandes du site', () => {
     expect(allowedOrigins(' https://a.ch/, https://b.ch ')).toEqual(['https://a.ch', 'https://b.ch'])
   })
 })
+
+import { blankQuote, DEFAULT_SETTINGS } from '../../data/defaults'
+import { dateFromForm, floorFromForm, matchClient, prefillQuote, requestSections, requestSummary, volumeFromForm } from '../requests'
+import type { Client, QuoteRequest } from '../../types'
+
+const request = (data: Record<string, string>, extra: Partial<QuoteRequest> = {}): QuoteRequest => ({
+  id: 'r1',
+  createdAt: '2027-01-10T08:00:00Z',
+  updatedAt: '2027-01-10T08:00:00Z',
+  status: 'nouvelle',
+  name: 'Mme Martin',
+  phone: '+41 79 123 45 67',
+  email: 'martin@example.ch',
+  desiredDate: data.Date_souhaitee ?? '',
+  data,
+  quoteId: null,
+  source: 'site',
+  ...extra,
+})
+
+describe('devis pré-rempli depuis une demande', () => {
+  it('étages, dates et volume du formulaire', () => {
+    expect(floorFromForm('Rez-de-chaussée')).toBe('rez')
+    expect(floorFromForm('5e et +')).toBe('5+')
+    expect(floorFromForm('2')).toBe('2')
+    expect(floorFromForm('')).toBe('')
+    expect(dateFromForm('15.03.2027')).toBe('2027-03-15')
+    expect(dateFromForm('5/3/27')).toBe('2027-03-05')
+    expect(dateFromForm('2027-03-15')).toBe('2027-03-15')
+    expect(dateFromForm('31.02.2027')).toBe('')
+    expect(dateFromForm('début mars')).toBe('')
+    expect(volumeFromForm({ Nombre_pieces: '4.5', Surface_m2: '90' })).toBe('4.5 pièces · 90 m²')
+    expect(volumeFromForm({ Surface_m2: 'environ 80' })).toBe('environ 80')
+  })
+
+  it('remplit adresses, accès, date et volume, sans rien mettre dans les remarques du client', () => {
+    const r = request({
+      Adresse_depart: 'Rue du Rhône 1, Genève',
+      Etage_depart: 'Rez-de-chaussée',
+      Ascenseur_depart: 'Aucun',
+      Adresse_arrivee: 'Lausanne',
+      Etage_arrivee: '5e et +',
+      Ascenseur_arrivee: 'Grand (monte-charge)',
+      Date_souhaitee: '15.03.2027',
+      Nombre_pieces: '3',
+      Precisions: 'Piano au 2e',
+    })
+    const q = prefillQuote(blankQuote('q1', '', DEFAULT_SETTINGS), r)
+    expect(q.origin).toEqual({ address: 'Rue du Rhône 1, Genève', floor: 'rez', elevator: false })
+    expect(q.destination).toEqual({ address: 'Lausanne', floor: '5+', elevator: true })
+    expect(q.moveDate).toBe('2027-03-15')
+    expect(q.volume).toBe('3 pièces')
+    expect(q.source).toBe('site')
+    expect(q.notes).not.toContain('Piano')
+  })
+
+  it('retrouve le client par téléphone (formats différents) ou e-mail', () => {
+    const c = (id: string, phone: string, email = ''): Client => ({ id, name: id, phone, email, address: '', notes: '', createdAt: '', updatedAt: '' })
+    const r = request({})
+    expect(matchClient([c('a', '022 000 00 00'), c('b', '079 123 45 67')], r)?.id).toBe('b')
+    expect(matchClient([c('a', '', 'MARTIN@example.ch ')], r)?.id).toBe('a')
+    expect(matchClient([c('a', '079 999 99 99', 'autre@example.ch')], r)).toBeNull()
+  })
+
+  it('sections lisibles : vides retirées, champs inconnus gardés', () => {
+    const r = request({ Prestation: 'Débarras', Adresse_depart: 'Genève', Champ_nouveau: 'oui', Nom: 'x' })
+    const s = requestSections(r)
+    expect(s.map((x) => x.title)).toEqual(['Demande', 'Adresses et accès', 'Autres informations'])
+    expect(s[2]?.rows).toEqual([{ label: 'Champ nouveau', value: 'oui' }])
+    expect(requestSummary(r)).toBe('Débarras · Genève')
+  })
+})

@@ -16,7 +16,7 @@ export function PushCard() {
   const support = pushSupport()
   const [state, setState] = useState<'loading' | 'off' | 'on'>('loading')
   const [endpoint, setEndpoint] = useState('')
-  const [prefs, setPrefs] = useState<PushPrefs>({ quotes: true, invoices: true })
+  const [prefs, setPrefs] = useState<PushPrefs>({ quotes: true, invoices: true, requests: true })
   const [busy, setBusy] = useState(false)
   const [info, setInfo] = useState('')
   const [error, setError] = useState('')
@@ -68,8 +68,9 @@ export function PushCard() {
   return (
     <Card title="Notifications sur cet appareil">
       <p className="mb-3 text-sm text-encre/70">
-        Chaque matin, un rappel quand un devis attend une relance ou qu’une facture est en retard de paiement. Un même
-        devis ou une même facture n’est rappelé qu’une fois tous les N jours (« Relancer après », dans Devis et relances).
+        Tout de suite à chaque nouvelle demande de devis du site. Chaque matin, un rappel quand un devis attend une relance
+        ou qu’une facture est en retard de paiement : un même devis ou une même facture n’est rappelé qu’une fois tous les
+        N jours (« Relancer après », dans Devis et relances).
       </p>
 
       {support === 'demo' && <p className="text-sm text-encre/60">Indisponible en mode démo.</p>}
@@ -106,6 +107,11 @@ export function PushCard() {
 
       {support === 'ok' && state === 'on' && (
         <div className="space-y-1">
+          <Toggle
+            label="Nouvelles demandes du site"
+            checked={prefs.requests}
+            onChange={(v) => void changePrefs({ ...prefs, requests: v })}
+          />
           <Toggle label="Devis à relancer" checked={prefs.quotes} onChange={(v) => void changePrefs({ ...prefs, quotes: v })} />
           <Toggle
             label="Factures en retard"

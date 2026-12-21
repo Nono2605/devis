@@ -1,0 +1,170 @@
+/**
+ * Demandes du site : présentation lisible des champs du formulaire et pré-remplissage du devis.
+ * Les noms de champs sont ceux de ginier-co.ch/devis.html ; un champ inconnu s'affiche quand même (« Autres »).
+ */
+import type { Client, Quote, QuoteRequest, RequestStatus } from '../types'
+
+export const REQUEST_STATUS: Record<RequestStatus, { label: string; tone: string }> = {
+  nouvelle: { label: 'Nouvelle', tone: 'bg-terre text-white' },
+  devis: { label: 'Devis créé', tone: 'bg-vert/10 text-vert' },
+  sans_suite: { label: 'Sans suite', tone: 'bg-encre/10 text-encre/60' },
+}
+
+export interface RequestSection {
+  title: string
+  fields: { key: string; label: string }[]
+}
+
+export const REQUEST_SECTIONS: RequestSection[] = [
+  {
+    title: 'Demande',
+    fields: [
+      { key: 'Prestation', label: 'Prestation' },
+      { key: 'Profil', label: 'Client' },
+      { key: 'Date_souhaitee', label: 'Date souhaitée' },
+    ],
+  },
+  {
+    title: 'Adresses et accès',
+    fields: [
+      { key: 'Adresse_depart', label: 'Départ' },
+      { key: 'Etage_depart', label: 'Étage au départ' },
+      { key: 'Ascenseur_depart', label: 'Ascenseur au départ' },
+      { key: 'Adresse_arrivee', label: 'Arrivée' },
+      { key: 'Etage_arrivee', label: 'Étage à l’arrivée' },
+      { key: 'Ascenseur_arrivee', label: 'Ascenseur à l’arrivée' },
+      { key: 'Stationnement', label: 'Stationnement du camion' },
+    ],
+  },
+  {
+    title: 'Volume',
+    fields: [
+      { key: 'Type_logement', label: 'Logement' },
+      { key: 'Nombre_pieces', label: 'Pièces' },
+      { key: 'Surface_m2', label: 'Surface (m²)' },
+      { key: 'Nombre_meubles', label: 'Nombre de meubles' },
+      { key: 'Descriptif_meubles', label: 'Meubles' },
+      { key: 'Cartons_S', label: 'Cartons S' },
+      { key: 'Cartons_M', label: 'Cartons M' },
+      { key: 'Cartons_L', label: 'Cartons L' },
+    ],
+  },
+  {
+    title: 'Services demandés',
+    fields: [
+      { key: 'Meubles', label: 'Meubles et cartons' },
+      { key: 'Amenagement', label: 'Aménagement' },
+    ],
+  },
+  { title: 'Précisions du client', fields: [{ key: 'Precisions', label: 'Précisions' }] },
+]
+
+/** Coordonnées : déjà affichées à part */
+const CONTACT_KEYS = ['Nom', 'Telephone', 'email']
+
+export interface ShownSection {
+  title: string
+  rows: { label: string; value: string }[]
+}
+
+/** Sections à afficher (vides retirées) ; les champs non prévus vont dans « Autres informations ». */
+export function requestSections(r: QuoteRequest): ShownSection[] {
+  const known = new Set([...CONTACT_KEYS, ...REQUEST_SECTIONS.flatMap((s) => s.fields.map((f) => f.key))])
+  const shown: ShownSection[] = REQUEST_SECTIONS.map((s) => ({
+    title: s.title,
+    rows: s.fields.flatMap((f) => {
+      const value = r.data[f.key]?.trim()
+      return value ? [{ label: f.label, value }] : []
+    }),
+  }))
+  const other = Object.entries(r.data)
+    .filter(([k, v]) => !known.has(k) && v.trim())
+    .map(([k, v]) => ({ label: k.replace(/_/g, ' '), value: v.trim() }))
+  if (other.length) shown.push({ title: 'Autres informations', rows: other })
+  return shown.filter((s) => s.rows.length > 0)
+}
+
+/** Résumé d'une ligne pour la liste : prestation et trajet. */
+export function requestSummary(r: QuoteRequest): string {
+  const from = r.data.Adresse_depart?.trim()
+  const to = r.data.Adresse_arrivee?.trim()
+  const route = from && to ? `${from} → ${to}` : from || to || ''
+  return [r.data.Prestation?.trim(), route].filter(Boolean).join(' · ')
+}
+
+/** « Rez-de-chaussée » → « rez », « 5e et + » → « 5+ », « 3 » → « 3 » ; vide sinon. */
+export function floorFromForm(v: string | undefined): string {
+  const s = (v ?? '').trim()
+  if (!s) return ''
+  if (/^rez/i.test(s)) return 'rez'
+  const n = /^(\d+)/.exec(s)?.[1]
+  if (!n) return s
+  return /\+/.test(s) ? `${n}+` : n
+}
+
+/** Ascenseur, sauf « Aucun » ou champ vide. */
+export function elevatorFromForm(v: string | undefined): boolean {
+  const s = (v ?? '').trim()
+  return !!s && !/^aucun/i.test(s) && !/^non/i.test(s)
+}
+
+/** Date saisie librement : 2027-03-15, 15.03.2027, 15/03/2027, 15-3-27 → « yyyy-mm-dd », sinon ''. */
+export function dateFromForm(v: string | undefined): string {
+  const s = (v ?? '').trim()
+  let y: number, m: number, d: number
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s)
+  const ch = /^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/.exec(s)
+  if (iso) [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])]
+  else if (ch) [d, m, y] = [Number(ch[1]), Number(ch[2]), Number(ch[3])]
+  else return ''
+  if (y < 100) y += 2000
+  const date = new Date(Date.UTC(y, m - 1, d))
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return ''
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+}
+
+/** Volume indicatif pour le devis : « 4 pièces · 90 m² » */
+export function volumeFromForm(data: Record<string, string>): string {
+  const rooms = data.Nombre_pieces?.trim()
+  const surface = data.Surface_m2?.trim()
+  return [rooms ? (/^\d+([.,]5)?$/.test(rooms) ? `${rooms} pièces` : rooms) : '', surface ? (/^\d+$/.test(surface) ? `${surface} m²` : surface) : '']
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/**
+ * Remplit le devis à partir de la demande : adresses, étages, ascenseurs, date, volume.
+ * Les détails (meubles, précisions…) ne vont PAS dans les remarques du devis, qui sont imprimées
+ * sur le PDF du client : ils restent visibles à côté, dans « Demande du client ».
+ */
+export function prefillQuote(q: Quote, r: QuoteRequest): Quote {
+  const d = r.data
+  return {
+    ...q,
+    source: 'site',
+    origin: { address: d.Adresse_depart?.trim() ?? '', floor: floorFromForm(d.Etage_depart), elevator: elevatorFromForm(d.Ascenseur_depart) },
+    destination: {
+      address: d.Adresse_arrivee?.trim() ?? '',
+      floor: floorFromForm(d.Etage_arrivee),
+      elevator: elevatorFromForm(d.Ascenseur_arrivee),
+    },
+    moveDate: dateFromForm(r.desiredDate || d.Date_souhaitee) || q.moveDate,
+    volume: volumeFromForm(d) || q.volume,
+  }
+}
+
+const phoneDigits = (p: string) => {
+  const digits = p.replace(/\D/g, '')
+  // 0041 79… / +41 79… / 079… → 79…
+  return digits.replace(/^(00)?41/, '').replace(/^0/, '')
+}
+
+/** Client existant ayant le même téléphone ou le même e-mail que la demande. */
+export function matchClient(clients: Client[], r: QuoteRequest): Client | null {
+  const phone = phoneDigits(r.phone)
+  const email = r.email.trim().toLowerCase()
+  return (
+    clients.find((c) => (phone.length >= 6 && phoneDigits(c.phone) === phone) || (email && c.email.trim().toLowerCase() === email)) ??
+    null
+  )
+}

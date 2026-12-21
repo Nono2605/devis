@@ -157,6 +157,25 @@ describe.skipIf(!URL)('Supabase (intégration)', () => {
     expect(await createSupabaseStore(client(userToken(STRANGER))).listWorkEntries()).toHaveLength(0)
   })
 
+  it('demandes du site : lecture, lien au devis, contenu figé, suppression par le patron', async () => {
+    // demande « Mme Site » laissée par supabase/tests/rls_test.sql (insérée comme le ferait la fonction « demande »)
+    const staff = createSupabaseStore(client(userToken(STAFF)))
+    const owner = createSupabaseStore(client(userToken(OWNER)))
+    const list = await staff.listRequests()
+    const r = list.find((x) => x.name === 'Mme Site')
+    expect(r).toMatchObject({ status: 'nouvelle', phone: '079 000 00 00', data: { Prestation: 'Déménagement' }, quoteId: null })
+    const quote = await staff.createQuote()
+    await staff.setRequestStatus(r?.id ?? '', 'devis', quote.id)
+    expect(await staff.getQuoteRequest(quote.id)).toMatchObject({ id: r?.id, status: 'devis' })
+    await staff.setRequestStatus(r?.id ?? '', 'nouvelle')
+    expect((await staff.getRequest(r?.id ?? ''))?.quoteId).toBe(quote.id)
+    await expect(staff.deleteRequest(r?.id ?? '')).rejects.toThrow(/seul le patron/)
+    const stranger = createSupabaseStore(client(userToken(STRANGER)))
+    expect(await stranger.listRequests()).toEqual([])
+    await owner.deleteRequest(r?.id ?? '')
+    expect(await owner.getRequest(r?.id ?? '')).toBeNull()
+  })
+
   it('le patron modifie les paramètres', async () => {
     const store = createSupabaseStore(client(userToken(OWNER)))
     await store.saveSettings({ ...DEFAULT_SETTINGS, reminderDays: 7 })
