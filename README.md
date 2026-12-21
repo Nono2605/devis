@@ -202,7 +202,8 @@ supprimer la tâche planifiée dans Supabase (Database → Cron).
 
 2. Enregistrer les secrets de la fonction : Supabase → Edge Functions → Secrets (ou `npx supabase secrets set …`) :
    - `VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY` : les deux lignes affichées à l'étape 1 ;
-   - `VAPID_SUBJECT` : `mailto:` suivi de l'e-mail de l'entreprise (exigé par Apple et Google) ;
+   - `VAPID_SUBJECT` : `https://ginier-co.ch` (adresse du site, exigée par Apple comme simple identifiant de l'expéditeur ;
+     aucun e-mail n'est envoyé, les notifications arrivent uniquement dans l'app sur l'iPhone) ;
    - `CRON_SECRET` : une longue chaîne aléatoire de votre choix.
 
    La clé privée reste uniquement dans ces secrets : ni Vercel, ni GitHub.

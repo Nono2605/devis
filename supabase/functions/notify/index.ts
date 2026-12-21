@@ -6,7 +6,7 @@
  *                                  ?dry=1 : liste ce qui serait envoyé, sans rien envoyer ni écrire.
  * - POST + jeton d'un membre     → notification d'essai sur ses propres appareils.
  *
- * Secrets : VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (« mailto:… »), CRON_SECRET.
+ * Secrets : VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (« https://ginier-co.ch », simple identifiant), CRON_SECRET.
  * Déploiement : supabase functions deploy notify --no-verify-jwt (le contrôle est fait ici).
  */
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
