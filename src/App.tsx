@@ -12,6 +12,7 @@ import InvoiceEditor from './pages/InvoiceEditor'
 import InvoiceList from './pages/InvoiceList'
 import { LoadingPage, LoginPage, MessagePage } from './pages/Login'
 import QuoteEditor from './pages/QuoteEditor'
+import NewQuote from './pages/NewQuote'
 import QuoteList from './pages/QuoteList'
 import SettingsPage from './pages/Settings'
 import MorePage from './pages/More'
@@ -89,6 +90,7 @@ function Main() {
       {route.name === 'home' && <Dashboard />}
       {route.name === 'list' && <QuoteList />}
       {route.name === 'quote' && <QuoteEditor key={route.id} id={route.id} action={route.action} />}
+      {route.name === 'newQuote' && <NewQuote key={route.clientId ?? ''} clientId={route.clientId} />}
       {route.name === 'clients' && <ClientsList />}
       {route.name === 'client' && <ClientDetail key={route.id} id={route.id} />}
       {route.name === 'settings' && <SettingsPage key={route.section} section={route.section} />}

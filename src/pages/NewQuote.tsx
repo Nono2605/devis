@@ -1,0 +1,527 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ClientPicker } from '../components/ClientPicker'
+import { BackLink, Header } from '../components/Header'
+import { Icon } from '../components/Icons'
+import { LinesEditor } from '../components/LinesEditor'
+import { NumberInput } from '../components/NumberInput'
+import { PlaceFields } from '../components/QuoteFields'
+import { ErrorBox } from '../components/QuoteCard'
+import { Button, Card, Field, TextArea, Toggle } from '../components/ui'
+import { data } from '../data'
+import { blankQuote } from '../data/defaults'
+import { useSettings } from '../data/hooks'
+import { formatCHF, formatDate } from '../lib/format'
+import { formatMinutes } from '../lib/hours'
+import { uid } from '../lib/id'
+import { DEFAULT_START, endTime, quoteDuration } from '../lib/planning'
+import { computeTotals } from '../lib/totals'
+import { downloadBlob, generateQuotePdf } from '../pdf/generate'
+import { backTarget, navigate } from '../router'
+import type { Client, Place, Quote, Settings } from '../types'
+
+/**
+ * Nouveau devis : formulaire par étapes, puis récapitulatif avant de valider.
+ * Rien n'est créé en base avant la validation (pas de numéro gaspillé) ; la saisie en cours est gardée
+ * sur l'appareil et reprise si on quitte l'écran.
+ */
+
+const STEPS = [
+  { key: 'client', label: 'Client' },
+  { key: 'demenagement', label: 'Déménagement' },
+  { key: 'prestations', label: 'Prestations' },
+  { key: 'conditions', label: 'Prix et conditions' },
+  { key: 'resume', label: 'Récapitulatif' },
+] as const
+const LAST = STEPS.length - 1
+
+const STORAGE_KEY = 'ginier.v2.quoteWizard'
+
+interface Draft {
+  quote: Quote
+  client: Client | null
+  step: number
+}
+
+function readDraft(): Draft | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return null
+    const d = JSON.parse(raw) as Draft
+    return d && typeof d === 'object' && d.quote && Array.isArray(d.quote.lines) ? d : null
+  } catch {
+    return null
+  }
+}
+
+const clearDraft = () => localStorage.removeItem(STORAGE_KEY)
+
+/** Lignes remplies (une ligne vide n'est pas gardée) */
+const filledLines = (q: Quote) => q.lines.filter((l) => l.description.trim() || l.unitPrice)
+
+export default function NewQuote({ clientId }: { clientId: string | null }) {
+  const { settings, loading } = useSettings()
+  const [start, setStart] = useState<{ draft: Draft; resumed: boolean } | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (loading || start) return
+    let active = true
+    ;(async () => {
+      try {
+        const saved = readDraft()
+        // une saisie en cours est reprise, sauf si on part d'une autre fiche client
+        if (saved && (!clientId || saved.client?.id === clientId)) {
+          if (active) setStart({ draft: saved, resumed: saved.step > 0 || !!saved.client })
+          return
+        }
+        const client = clientId ? await data.getClient(clientId) : null
+        if (active) setStart({ draft: { quote: blankQuote(uid(), '', settings), client, step: client ? 1 : 0 }, resumed: false })
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : 'Chargement impossible')
+      }
+    })()
+    return () => {
+      active = false
+    }
+  }, [loading, settings, clientId, start])
+
+  if (error)
+    return (
+      <>
+        <Header title="Nouveau devis" left={<BackLink href={backTarget()} />} />
+        <main className="mx-auto max-w-3xl p-3">
+          <ErrorBox message={error} />
+        </main>
+      </>
+    )
+  if (!start) return <Header title="Nouveau devis" left={<BackLink href={backTarget()} />} />
+  return (
+    <Wizard
+      initial={start.draft}
+      resumed={start.resumed}
+      settings={settings}
+      onRestart={() => {
+        clearDraft()
+        setStart(null)
+      }}
+    />
+  )
+}
+
+function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; resumed: boolean; settings: Settings; onRestart: () => void }) {
+  const [quote, setQuote] = useState<Quote>(initial.quote)
+  const [client, setClient] = useState<Client | null>(initial.client)
+  const [step, setStep] = useState(initial.step)
+  const [showResumed, setShowResumed] = useState(resumed)
+  const [problem, setProblem] = useState('')
+  const [busy, setBusy] = useState('')
+  const clientTimer = useRef<number | undefined>(undefined)
+  const top = useRef<HTMLDivElement>(null)
+
+  // garde la saisie sur l'appareil (reprise si on quitte l'écran)
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ quote, client, step } satisfies Draft))
+  }, [quote, client, step])
+
+  useEffect(() => () => window.clearTimeout(clientTimer.current), [])
+
+  const totals = computeTotals(quote.lines, quote.discount, quote.vatRate)
+  const duration = quoteDuration(quote.lines)
+  const set = <K extends keyof Quote>(key: K, value: Quote[K]) => setQuote((q) => ({ ...q, [key]: value }))
+  const setPlace = (key: 'origin' | 'destination', patch: Partial<Place>) => setQuote((q) => ({ ...q, [key]: { ...q[key], ...patch } }))
+
+  function editClient(c: Client) {
+    setClient(c)
+    window.clearTimeout(clientTimer.current)
+    clientTimer.current = window.setTimeout(() => void data.updateClient(c).catch(() => undefined), 700)
+  }
+
+  /** Ce qui empêche de passer à l'étape suivante */
+  function blocker(i: number): string {
+    if (STEPS[i]?.key === 'client' && !client) return 'Choisissez ou créez le client.'
+    if (STEPS[i]?.key === 'prestations' && (filledLines(quote).length === 0 || totals.total <= 0))
+      return 'Ajoutez au moins une prestation avec un prix.'
+    return ''
+  }
+
+  function go(next: number) {
+    if (next > step) {
+      for (let i = step; i < next; i++) {
+        const b = blocker(i)
+        if (b) {
+          setStep(i)
+          setProblem(b)
+          return
+        }
+      }
+    }
+    setProblem('')
+    setStep(Math.max(0, Math.min(LAST, next)))
+    top.current?.scrollIntoView({ block: 'start' })
+    window.scrollTo({ top: 0 })
+  }
+
+  async function onPreview() {
+    setBusy('Aperçu…')
+    try {
+      const blob = await generateQuotePdf({ ...quote, number: 'Aperçu', lines: filledLines(quote) }, client, settings)
+      downloadBlob(blob, 'Devis-apercu.pdf')
+    } catch {
+      setProblem('Impossible de générer l’aperçu PDF.')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  /** Crée le devis (numéro attribué maintenant), puis l'ouvre ou ouvre l'envoi */
+  async function finish(send: boolean) {
+    if (busy) return
+    for (let i = 0; i < LAST; i++) {
+      const b = blocker(i)
+      if (b) return go(i)
+    }
+    setBusy(send ? 'Validation…' : 'Enregistrement…')
+    setProblem('')
+    try {
+      window.clearTimeout(clientTimer.current)
+      if (client) await data.updateClient(client)
+      const created = await data.createQuote({ clientId: client?.id ?? null })
+      await data.saveQuote({
+        ...created,
+        clientId: client?.id ?? null,
+        origin: quote.origin,
+        destination: quote.destination,
+        moveDate: quote.moveDate,
+        moveTime: quote.moveTime,
+        volume: quote.volume,
+        notes: quote.notes,
+        lines: filledLines(quote),
+        discount: quote.discount,
+        vatRate: quote.vatRate,
+        validUntil: quote.validUntil,
+      })
+      clearDraft()
+      navigate(send ? `/devis/${created.id}/envoyer` : `/devis/${created.id}`)
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : 'Création du devis impossible')
+      setBusy('')
+    }
+  }
+
+  function abandon() {
+    if (!confirm('Abandonner ce devis ? La saisie sera perdue.')) return
+    clearDraft()
+    navigate(backTarget().replace(/^#/, '') || '/devis')
+  }
+
+  const current = STEPS[step] ?? STEPS[0]
+  const back =
+    step > 0 ? (
+      <button type="button" onClick={() => go(step - 1)} aria-label="Étape précédente" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-vert-2">
+        <Icon name="back" />
+      </button>
+    ) : (
+      <BackLink href={backTarget()} />
+    )
+
+  return (
+    <>
+      <Header
+        title="Nouveau devis"
+        subtitle={`Étape ${step + 1} sur ${STEPS.length} · ${current.label}`}
+        left={back}
+        right={
+          <button type="button" onClick={abandon} className="min-h-11 shrink-0 rounded-xl px-3 text-sm font-semibold text-creme/80 hover:bg-vert-2">
+            Abandonner
+          </button>
+        }
+      />
+
+      {/* Progression : chaque étape déjà vue se rouvre d'un toucher */}
+      <nav aria-label="Étapes" className="sticky top-[calc(env(safe-area-inset-top)+3.5rem)] z-20 border-b border-vert/10 bg-creme-2/95 backdrop-blur">
+        <ol className="mx-auto flex max-w-3xl gap-1 px-3 py-2">
+          {STEPS.map((s, i) => (
+            <li key={s.key} className="flex-1">
+              <button
+                type="button"
+                onClick={() => go(i)}
+                aria-current={i === step ? 'step' : undefined}
+                aria-label={`${i + 1}. ${s.label}`}
+                className="flex w-full flex-col items-center gap-1 py-1"
+              >
+                <span className={`h-1.5 w-full rounded-full ${i < step ? 'bg-vert' : i === step ? 'bg-terre' : 'bg-vert/15'}`} />
+                <span className={`hidden text-[11px] sm:block ${i === step ? 'font-bold text-vert' : 'text-encre/50'}`}>{s.label}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      <main ref={top} className="mx-auto max-w-3xl space-y-3 p-3 pb-36">
+        {showResumed && (
+          <div className="flex items-center gap-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-950 ring-1 ring-amber-200">
+            <span className="flex-1">Saisie en cours reprise là où vous l’aviez laissée.</span>
+            <button type="button" className="min-h-11 shrink-0 rounded-xl px-3 font-semibold text-vert hover:bg-white" onClick={onRestart}>
+              Recommencer
+            </button>
+            <button type="button" aria-label="Fermer" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-white" onClick={() => setShowResumed(false)}>
+              <Icon name="close" size={18} />
+            </button>
+          </div>
+        )}
+
+        <h2 className="px-1 pt-1 font-titre text-2xl text-vert">{current.label}</h2>
+
+        {current.key === 'client' && (
+          <Card>
+            <p className="mb-3 text-sm text-encre/60">Recherchez un client existant (nom, téléphone, e-mail) ou créez-le.</p>
+            <ClientPicker client={client} onSelect={setClient} onEdit={editClient} />
+          </Card>
+        )}
+
+        {current.key === 'demenagement' && (
+          <>
+            <Card>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <PlaceFields title="Départ" place={quote.origin} onChange={(p) => setPlace('origin', p)} />
+                <PlaceFields title="Arrivée" place={quote.destination} onChange={(p) => setPlace('destination', p)} />
+              </div>
+            </Card>
+            <Card>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Date du déménagement" type="date" value={quote.moveDate} onChange={(e) => set('moveDate', e.target.value)} />
+                <div>
+                  <Field label="Heure de début" type="time" value={quote.moveTime} onChange={(e) => set('moveTime', e.target.value)} />
+                  <p className="mt-1 text-xs text-encre/50">Facultatif : sans heure, le planning compte {DEFAULT_START}. La durée viendra des prestations.</p>
+                </div>
+                <Field label="Volume estimé" value={quote.volume} placeholder="ex. 25 m³" onChange={(e) => set('volume', e.target.value)} />
+              </div>
+            </Card>
+          </>
+        )}
+
+        {current.key === 'prestations' && (
+          <Card>
+            <p className="mb-3 text-sm text-encre/60">
+              Mettez l’unité « h » sur la ligne des heures : elle sert à calculer la durée du déménagement dans le planning.
+            </p>
+            <LinesEditor lines={quote.lines} catalog={settings.catalog} onChange={(lines) => set('lines', lines)} />
+            <div className="mt-3 flex justify-between border-t border-vert/10 pt-2 font-bold text-vert">
+              <span>Sous-total</span>
+              <span className="tabular-nums">{formatCHF(totals.subtotal)}</span>
+            </div>
+            {duration && (
+              <p className="mt-1 text-sm text-encre/60">
+                Durée prévue : {formatMinutes(duration)}
+                {quote.moveTime ? ` (de ${quote.moveTime} à ${endTime(quote.moveTime, duration)})` : ''}
+              </p>
+            )}
+          </Card>
+        )}
+
+        {current.key === 'conditions' && (
+          <Card>
+            <div className="space-y-3">
+              <label className="flex items-center justify-between gap-3">
+                <span className="text-sm font-medium">Rabais (CHF)</span>
+                <NumberInput money value={quote.discount} onChange={(n) => set('discount', n)} className="max-w-36" />
+              </label>
+              <Toggle
+                label={`TVA ${quote.vatRate ?? settings.vat.rate} %`}
+                checked={quote.vatRate !== null}
+                onChange={(v) => set('vatRate', v ? settings.vat.rate : null)}
+              />
+              <Totals quote={quote} />
+              <Field label="Valable jusqu’au" type="date" value={quote.validUntil} onChange={(e) => set('validUntil', e.target.value)} />
+              <TextArea
+                label="Remarques (visibles sur le PDF)"
+                value={quote.notes}
+                onChange={(e) => set('notes', e.target.value)}
+                placeholder="Accès, objets fragiles, démontage…"
+                rows={4}
+              />
+            </div>
+          </Card>
+        )}
+
+        {current.key === 'resume' && <Summary quote={quote} client={client} goTo={go} onPreview={() => void onPreview()} busy={!!busy} />}
+      </main>
+
+      {/* Barre d'actions, toujours visible */}
+      <div className="bottom-safe fixed inset-x-0 z-30 px-3">
+        <div className="mx-auto max-w-3xl space-y-2">
+          {problem && (
+            <p role="alert" className="rounded-2xl bg-red-100 p-3 text-sm text-red-800 shadow-lg">
+              {problem}
+            </p>
+          )}
+          {step < LAST ? (
+            <div className="flex gap-2">
+              {step > 0 && (
+                <Button variant="secondary" className="shadow-lg" onClick={() => go(step - 1)}>
+                  Retour
+                </Button>
+              )}
+              <Button className="flex-1 shadow-lg" onClick={() => go(step + 1)}>
+                {step === LAST - 1 ? 'Voir le récapitulatif' : 'Continuer'} <Icon name="chevron" size={18} />
+              </Button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <Button variant="secondary" className="shadow-lg" disabled={!!busy} onClick={() => void finish(false)}>
+                Brouillon
+              </Button>
+              <Button className="flex-1 shadow-lg" disabled={!!busy} onClick={() => void finish(true)}>
+                <Icon name="check" size={20} /> {busy || 'Valider et envoyer'}
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  )
+}
+
+function Totals({ quote }: { quote: Quote }) {
+  const t = computeTotals(quote.lines, quote.discount, quote.vatRate)
+  return (
+    <dl className="space-y-1 border-t border-vert/10 pt-2 text-sm">
+      <Line label="Sous-total" value={formatCHF(t.subtotal)} />
+      {t.discount > 0 && <Line label="Rabais" value={`- ${formatCHF(t.discount)}`} />}
+      {t.vatRate && (
+        <>
+          <Line label="Total HT" value={formatCHF(t.totalHT)} />
+          <Line label={`TVA ${t.vatRate} %`} value={formatCHF(t.totalVAT)} />
+        </>
+      )}
+      <div className="flex justify-between pt-1 text-lg font-bold text-vert">
+        <dt>Total{t.vatRate ? ' TTC' : ''}</dt>
+        <dd className="tabular-nums">{formatCHF(t.total)}</dd>
+      </div>
+    </dl>
+  )
+}
+
+function Line({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="text-encre/70">{label}</dt>
+      <dd className="tabular-nums">{value}</dd>
+    </div>
+  )
+}
+
+function placeText(p: Place): string {
+  if (!p.address.trim()) return ''
+  const extra = [p.floor ? `étage ${p.floor}` : '', p.elevator ? 'ascenseur' : p.floor ? 'sans ascenseur' : ''].filter(Boolean).join(', ')
+  return `${p.address}${extra ? ` (${extra})` : ''}`
+}
+
+function Summary({
+  quote,
+  client,
+  goTo,
+  onPreview,
+  busy,
+}: {
+  quote: Quote
+  client: Client | null
+  goTo: (step: number) => void
+  onPreview: () => void
+  busy: boolean
+}) {
+  const lines = filledLines(quote)
+  const duration = quoteDuration(lines)
+  const start = quote.moveTime || DEFAULT_START
+  const warnings = [
+    !quote.moveDate && 'Date du déménagement non indiquée.',
+    !quote.origin.address.trim() && 'Adresse de départ non indiquée.',
+    !quote.destination.address.trim() && 'Adresse d’arrivée non indiquée.',
+    client && !client.phone.trim() && !client.email.trim() && 'Le client n’a ni téléphone ni e-mail : envoi par partage du PDF seulement.',
+  ].filter((w): w is string => !!w)
+
+  return (
+    <>
+      {warnings.length > 0 && (
+        <ul className="space-y-1 rounded-2xl bg-amber-50 p-3 text-sm text-amber-950 ring-1 ring-amber-200">
+          {warnings.map((w) => (
+            <li key={w} className="flex gap-2">
+              <span aria-hidden>⚠️</span> {w}
+            </li>
+          ))}
+          <li className="pt-1 text-xs text-amber-900/80">Vous pouvez valider quand même et compléter plus tard.</li>
+        </ul>
+      )}
+
+      <Section title="Client" onEdit={() => goTo(0)}>
+        {client ? (
+          <div className="space-y-0.5 text-sm">
+            <p className="font-semibold">{client.name || 'Sans nom'}</p>
+            {client.phone && <p>{client.phone}</p>}
+            {client.email && <p>{client.email}</p>}
+            {client.address && <p className="text-encre/60">{client.address}</p>}
+          </div>
+        ) : (
+          <p className="text-sm text-encre/60">Aucun client.</p>
+        )}
+      </Section>
+
+      <Section title="Déménagement" onEdit={() => goTo(1)}>
+        <dl className="space-y-1 text-sm">
+          <Line
+            label="Date"
+            value={quote.moveDate ? `${formatDate(quote.moveDate)} · ${duration ? `${start} – ${endTime(start, duration)}` : start}` : '—'}
+          />
+          <Line label="Départ" value={placeText(quote.origin) || '—'} />
+          <Line label="Arrivée" value={placeText(quote.destination) || '—'} />
+          {quote.volume && <Line label="Volume" value={quote.volume} />}
+        </dl>
+      </Section>
+
+      <Section title="Prestations" onEdit={() => goTo(2)}>
+        <ul className="divide-y divide-vert/10 text-sm">
+          {lines.map((l) => (
+            <li key={l.id} className="flex justify-between gap-3 py-1.5">
+              <span className="min-w-0">
+                <span className="block">{l.description || 'Sans description'}</span>
+                <span className="text-xs text-encre/60">
+                  {l.quantity} {l.unit} × {formatCHF(l.unitPrice)}
+                </span>
+              </span>
+              <span className="shrink-0 tabular-nums">{formatCHF(l.quantity * l.unitPrice)}</span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section title="Prix et conditions" onEdit={() => goTo(3)}>
+        <Totals quote={{ ...quote, lines }} />
+        <p className="mt-2 text-sm text-encre/70">Valable jusqu’au {formatDate(quote.validUntil) || '—'}</p>
+        {quote.notes.trim() && <p className="mt-2 whitespace-pre-line rounded-xl bg-creme p-2 text-sm">{quote.notes.trim()}</p>}
+      </Section>
+
+      <Button variant="secondary" className="w-full" onClick={onPreview} disabled={busy}>
+        📄 Aperçu du PDF
+      </Button>
+      <p className="px-1 text-xs text-encre/50">
+        « Valider et envoyer » crée le devis (avec son numéro) et ouvre l’envoi au client : WhatsApp, e-mail ou partage du PDF. «
+        Brouillon » le crée sans l’envoyer.
+      </p>
+    </>
+  )
+}
+
+function Section({ title, onEdit, children }: { title: string; onEdit: () => void; children: ReactNode }) {
+  return (
+    <Card
+      title={title}
+      actions={
+        <button type="button" onClick={onEdit} className="min-h-10 rounded-xl px-3 text-sm font-semibold text-vert hover:bg-vert/10">
+          Modifier
+        </button>
+      }
+    >
+      {children}
+    </Card>
+  )
+}

@@ -3,7 +3,6 @@ import { Header, HeaderAction } from '../components/Header'
 import { Icon } from '../components/Icons'
 import { ErrorBox, QuoteCard } from '../components/QuoteCard'
 import { Button, SearchField } from '../components/ui'
-import { data } from '../data'
 import { useQuotes, useSettings } from '../data/hooks'
 import { needsReminder } from '../lib/reminders'
 import { navigate } from '../router'
@@ -22,8 +21,6 @@ export default function QuoteList() {
   const { settings } = useSettings()
   const [filter, setFilter] = useState<Filter>('tous')
   const [search, setSearch] = useState('')
-  const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState('')
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -41,17 +38,9 @@ export default function QuoteList() {
 
   const toRemind = quotes.filter((q) => needsReminder(q, settings.reminderDays)).length
 
-  async function onNew() {
-    setCreating(true)
-    setCreateError('')
-    try {
-      const quote = await data.createQuote()
-      navigate(`/devis/${quote.id}`)
-    } catch (e) {
-      setCreateError(e instanceof Error ? e.message : 'Création impossible')
-    } finally {
-      setCreating(false)
-    }
+  /** Nouveau devis : formulaire par étapes */
+  function onNew() {
+    navigate('/devis/nouveau')
   }
 
   return (
@@ -59,14 +48,13 @@ export default function QuoteList() {
       <Header
         title="Devis"
         right={
-          <HeaderAction onClick={() => !creating && void onNew()}>
+          <HeaderAction onClick={onNew}>
             <Icon name="plus" size={18} /> Nouveau
           </HeaderAction>
         }
       />
       <main className="mx-auto max-w-3xl space-y-3 p-3">
         {error && <ErrorBox message={error} onRetry={reload} />}
-        {createError && <ErrorBox message={createError} />}
         {toRemind > 0 && filter !== 'a_relancer' && (
           <button
             type="button"
@@ -102,7 +90,7 @@ export default function QuoteList() {
             {quotes.length === 0 ? (
               <>
                 <p className="mb-4">Aucun devis pour l’instant.</p>
-                <Button onClick={onNew} disabled={creating}>
+                <Button onClick={onNew}>
                   Créer le premier devis
                 </Button>
               </>

@@ -135,7 +135,7 @@ export function SideNavLayout({
 
   const main: Item[] = [
     { href: '#/', label: 'Accueil', icon: 'home', tone: 'vert', match: ['home'], badge: badges.toRemind },
-    { href: '#/devis', label: 'Devis', icon: 'quote', tone: 'vert', match: ['list', 'quote'] },
+    { href: '#/devis', label: 'Devis', icon: 'quote', tone: 'vert', match: ['list', 'quote', 'newQuote'] },
     { href: '#/factures', label: 'Factures', icon: 'invoice', tone: 'ciel', match: ['invoices', 'invoice'], badge: badges.overdue },
     { href: '#/depenses', label: 'Dépenses', icon: 'wallet', tone: 'terre', match: ['expenses', 'expense'] },
   ]

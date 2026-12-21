@@ -61,7 +61,7 @@ export default function Dashboard() {
       setBusy(false)
     }
   }
-  const newQuote = () => run(async () => `/devis/${(await data.createQuote()).id}`)
+  const newQuote = () => navigate('/devis/nouveau')
   const newInvoice = () =>
     run(async () => {
       const inv = await data.createInvoice({ kind: 'invoice', quoteId: null, clientId: null, creditNoteFor: null, snapshot: blankDraft(null, settings) })

@@ -19,9 +19,10 @@ import { computeTotals } from '../lib/totals'
 import { formatMinutes, sumMinutes, totalsByEmployee } from '../lib/hours'
 import { DEFAULT_START, endTime, movesToIcs, quoteDuration, timeLabel } from '../lib/planning'
 import { downloadBlob, generateQuotePdf, pdfFileName } from '../pdf/generate'
-import { backTarget, navigate } from '../router'
+import { backTarget, navigate, type QuoteAction } from '../router'
 import { CHANNEL_LABELS, type Channel, type Client, type NewQuoteEvent, type Place, type Quote, type QuoteEvent } from '../types'
 import { EVENT_LABELS } from './eventLabels'
+import { PlaceFields } from '../components/QuoteFields'
 
 type SaveState = 'saved' | 'pending' | 'saving' | 'error'
 
@@ -33,7 +34,7 @@ interface Loaded {
 
 const errorMessage = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback)
 
-export default function QuoteEditor({ id, action }: { id: string; action?: 'relancer' }) {
+export default function QuoteEditor({ id, action }: { id: string; action?: QuoteAction }) {
   const [state, setState] = useState<Loaded | null | undefined>(undefined)
   const [error, setError] = useState('')
 
@@ -78,14 +79,14 @@ export default function QuoteEditor({ id, action }: { id: string; action?: 'rela
         </main>
       </>
     )
-  return <Editor initial={state} openReminder={action === 'relancer'} />
+  return <Editor initial={state} action={action} />
 }
 
 function BackButton() {
   return <BackLink href={backTarget()} />
 }
 
-function Editor({ initial, openReminder }: { initial: Loaded; openReminder: boolean }) {
+function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) {
   const { settings } = useSettings()
   const [quote, setQuote] = useState<Quote>(initial.quote)
   const [client, setClient] = useState<Client | null>(initial.client)
@@ -95,8 +96,16 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
   const [tab, setTab] = useState<'devis' | 'historique'>('devis')
   const [sendMode, setSendMode] = useState<SendMode | null>(() => {
     const canRemind = initial.quote.status === 'envoye' || initial.quote.status === 'relance'
-    return openReminder && canRemind ? 'reminder' : null
+    if (action === 'relancer') return canRemind ? 'reminder' : null
+    // « envoyer » : juste après le formulaire de création (devis validé)
+    if (action === 'envoyer') return initial.quote.status === 'brouillon' ? 'send' : null
+    return null
   })
+
+  // l'adresse redevient celle du devis : recharger la page ne rouvre pas l'envoi
+  useEffect(() => {
+    if (action) history.replaceState(null, '', `#/devis/${encodeURIComponent(initial.quote.id)}`)
+  }, [action, initial.quote.id])
   const [pdfBusy, setPdfBusy] = useState(false)
   const { data: invoices } = useQuoteInvoices(initial.quote.id)
   const { data: expenses } = useQuoteExpenses(initial.quote.id)
@@ -728,22 +737,6 @@ function Row({ label, value }: { label: string; value: string }) {
       <dt className="text-encre/70">{label}</dt>
       <dd>{value}</dd>
     </div>
-  )
-}
-
-function PlaceFields({ title, place, onChange }: { title: string; place: Place; onChange: (p: Partial<Place>) => void }) {
-  return (
-    <fieldset className="space-y-2 rounded-xl bg-creme-2 p-3">
-      <legend className="px-1 text-sm font-semibold text-vert">{title}</legend>
-      <Field label="Adresse" value={place.address} onChange={(e) => onChange({ address: e.target.value })} />
-      <Field
-        label="Étage"
-        value={place.floor}
-        placeholder="ex. 3e, rez"
-        onChange={(e) => onChange({ floor: e.target.value })}
-      />
-      <Toggle label="Ascenseur" checked={place.elevator} onChange={(v) => onChange({ elevator: v })} />
-    </fieldset>
   )
 }
 

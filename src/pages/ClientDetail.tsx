@@ -68,13 +68,8 @@ function ClientView({ initial, back }: { initial: Client; back: React.ReactNode 
     }, 700)
   }
 
-  async function newQuote() {
-    try {
-      const q = await data.createQuote({ clientId: client.id })
-      navigate(`/devis/${q.id}`)
-    } catch (e) {
-      alert(e instanceof Error ? e.message : 'Création impossible')
-    }
+  function newQuote() {
+    navigate(`/devis/nouveau?client=${encodeURIComponent(client.id)}`)
   }
 
   const accepted = quotes.filter((q) => q.status === 'accepte').reduce((s, q) => s + q.total, 0)

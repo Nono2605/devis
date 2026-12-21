@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 export type Route =
   | { name: 'home' }
   | { name: 'list' }
-  | { name: 'quote'; id: string; action?: 'relancer' }
+  | { name: 'quote'; id: string; action?: QuoteAction }
+  | { name: 'newQuote'; clientId: string | null }
   | { name: 'clients' }
   | { name: 'client'; id: string }
   | { name: 'settings'; section: SettingsSection }
@@ -17,14 +18,19 @@ export type Route =
   | { name: 'invoices' }
   | { name: 'invoice'; id: string }
 
+export type QuoteAction = 'relancer' | 'envoyer'
+
 export const SETTINGS_SECTIONS = ['entreprise', 'devis', 'facturation', 'depenses', 'equipe', 'sauvegarde'] as const
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 
 export function parseHash(hash: string): Route {
   const path = hash.replace(/^#/, '') || '/'
-  const quote = /^\/devis\/([^/]+)(\/relancer)?$/.exec(path)
+  // nouveau devis : formulaire par étapes (option ?client=<id>)
+  const fresh = /^\/devis\/nouveau(?:\?(.*))?$/.exec(path)
+  if (fresh) return { name: 'newQuote', clientId: new URLSearchParams(fresh[1] ?? '').get('client') }
+  const quote = /^\/devis\/([^/?]+)(?:\/(relancer|envoyer))?$/.exec(path)
   if (quote?.[1])
-    return { name: 'quote', id: decodeURIComponent(quote[1]), ...(quote[2] ? { action: 'relancer' as const } : {}) }
+    return { name: 'quote', id: decodeURIComponent(quote[1]), ...(quote[2] ? { action: quote[2] as QuoteAction } : {}) }
   if (path === '/devis') return { name: 'list' }
   const client = /^\/clients\/([^/]+)$/.exec(path)
   if (client?.[1]) return { name: 'client', id: decodeURIComponent(client[1]) }
