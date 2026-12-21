@@ -147,6 +147,33 @@ function Checks({ label, options, value, onChange }: { label: string; options: s
   )
 }
 
+const STEPS = [
+  { key: 'demande', label: 'Votre demande' },
+  { key: 'adresses', label: 'Adresses' },
+  { key: 'volume', label: 'Volume' },
+  { key: 'services', label: 'Services' },
+  { key: 'coordonnees', label: 'Coordonnées' },
+] as const
+const LAST = STEPS.length - 1
+
+interface Saved {
+  f: Record<string, string>
+  furniture: string[]
+  fitting: string[]
+  step: number
+}
+
+/** Saisie en cours gardée sur le téléphone du client (reprise s'il ferme la page avant d'envoyer). */
+const draftKey = (token: string) => `ginier.formulaire.${token.slice(0, 16)}`
+function readSaved(token: string): Saved | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(draftKey(token)) ?? 'null') as Saved | null
+    return v && typeof v.f === 'object' && Array.isArray(v.furniture) && Array.isArray(v.fitting) ? v : null
+  } catch {
+    return null
+  }
+}
+
 function RequestForm({
   token,
   info,
@@ -158,15 +185,32 @@ function RequestForm({
   onSent: () => void
   onClosed: (i: LinkInfo) => void
 }) {
-  const [f, setF] = useState<Record<string, string>>({ Nom: info.name, Telephone: info.phone, email: info.email })
-  const [furniture, setFurniture] = useState<string[]>([])
-  const [fitting, setFitting] = useState<string[]>([])
+  const [saved] = useState(() => readSaved(token))
+  const [f, setF] = useState<Record<string, string>>(saved?.f ?? { Nom: info.name, Telephone: info.phone, email: info.email })
+  const [furniture, setFurniture] = useState<string[]>(saved?.furniture ?? [])
+  const [fitting, setFitting] = useState<string[]>(saved?.fitting ?? [])
+  const [step, setStep] = useState(Math.min(LAST, Math.max(0, saved?.step ?? 0)))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const v = (k: string) => f[k] ?? ''
   const set = (k: string) => (value: string) => setF((x) => ({ ...x, [k]: value }))
   const input = (k: string) => ({ value: v(k), onChange: (e: { target: { value: string } }) => set(k)(e.target.value) })
   const moving = v('Prestation') !== 'Aménagement d’intérieur'
+  const current = STEPS[step] ?? STEPS[0]
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(draftKey(token), JSON.stringify({ f, furniture, fitting, step } satisfies Saved))
+    } catch {
+      // stockage plein ou bloqué : tant pis, la saisie reste à l'écran
+    }
+  }, [token, f, furniture, fitting, step])
+
+  function go(next: number) {
+    setError('')
+    setStep(Math.max(0, Math.min(LAST, next)))
+    window.scrollTo({ top: 0 })
+  }
 
   async function submit() {
     setError('')
@@ -175,89 +219,151 @@ function RequestForm({
     setBusy(true)
     const fields: Record<string, string> = {}
     for (const [k, value] of Object.entries(f)) if (value.trim()) fields[k] = value.trim()
+    if (!moving) for (const k of ['Adresse_arrivee', 'Etage_arrivee', 'Ascenseur_arrivee', 'Stationnement']) delete fields[k]
     if (furniture.length) fields.Meubles = furniture.join(', ')
     if (fitting.length) fields.Amenagement = fitting.join(', ')
     const problem = await submitLinkForm(token, fields)
     setBusy(false)
-    if (!problem) return onSent()
-    if (problem.status === 'used' || problem.status === 'expired' || problem.status === 'invalid') return onClosed(problem)
+    if (!problem) {
+      localStorage.removeItem(draftKey(token))
+      return onSent()
+    }
+    if (problem.status === 'used' || problem.status === 'expired' || problem.status === 'invalid') {
+      localStorage.removeItem(draftKey(token))
+      return onClosed(problem)
+    }
     setError(problem.message)
   }
 
   return (
     <form
-      className="space-y-3"
+      className="space-y-3 pb-28"
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        void submit()
+        if (step < LAST) go(step + 1)
+        else void submit()
       }}
     >
-      <p className="px-1 pt-1 text-encre/70">
-        {info.name ? `Bonjour ${info.name}, ` : 'Bonjour, '}quelques informations pour préparer votre devis. Tout est facultatif sauf vos
-        coordonnées.
-      </p>
+      {/* Progression : une étape déjà vue se rouvre d'un toucher */}
+      <nav aria-label="Étapes" className="sticky top-0 z-10 -mx-3 border-b border-vert/10 bg-creme/95 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur">
+        <ol className="flex gap-1">
+          {STEPS.map((st, i) => (
+            <li key={st.key} className="flex-1">
+              <button
+                type="button"
+                onClick={() => i <= step && go(i)}
+                aria-current={i === step ? 'step' : undefined}
+                aria-label={`${i + 1}. ${st.label}`}
+                className="block w-full py-1"
+              >
+                <span className={`block h-1.5 w-full rounded-full ${i < step ? 'bg-vert' : i === step ? 'bg-terre' : 'bg-vert/15'}`} />
+              </button>
+            </li>
+          ))}
+        </ol>
+        <p className="text-sm text-encre/60">
+          Étape {step + 1} sur {STEPS.length} · <span className="font-semibold text-vert">{current.label}</span>
+        </p>
+      </nav>
 
-      <Section title="Votre demande">
-        <Choice label="Vous êtes" options={['Particulier', 'Entreprise']} value={v('Profil')} onChange={set('Profil')} />
-        <Choice label="Prestation" options={SERVICES} value={v('Prestation')} onChange={set('Prestation')} />
-        <Field label="Date souhaitée" placeholder="ex. 15.03.2027 ou début mars" {...input('Date_souhaitee')} />
-      </Section>
+      {step === 0 && (
+        <>
+          <p className="px-1 text-encre/70">
+            {info.name ? `Bonjour ${info.name}, ` : 'Bonjour, '}quelques questions pour préparer votre devis : cela prend 2 minutes.
+            Tout est facultatif sauf vos coordonnées, à la fin.
+          </p>
+          <Section title="Votre demande">
+            <Choice label="Vous êtes" options={['Particulier', 'Entreprise']} value={v('Profil')} onChange={set('Profil')} />
+            <Choice label="Prestation" options={SERVICES} value={v('Prestation')} onChange={set('Prestation')} />
+            <Field label="Date souhaitée" placeholder="ex. 15.03.2027 ou début mars" {...input('Date_souhaitee')} />
+          </Section>
+        </>
+      )}
 
-      <Section title={moving ? 'Départ' : 'Adresse'}>
-        <Field label="Adresse" autoComplete="street-address" {...input('Adresse_depart')} />
-        <div className="grid grid-cols-2 gap-3">
-          <Select label="Étage" options={FLOORS} value={v('Etage_depart')} onChange={set('Etage_depart')} />
-          <Select label="Ascenseur" options={ELEVATORS} value={v('Ascenseur_depart')} onChange={set('Ascenseur_depart')} />
-        </div>
-      </Section>
+      {step === 1 && (
+        <>
+          <Section title={moving ? 'Départ' : 'Adresse'}>
+            <Field label="Adresse" autoComplete="street-address" {...input('Adresse_depart')} />
+            <div className="grid grid-cols-2 gap-3">
+              <Select label="Étage" options={FLOORS} value={v('Etage_depart')} onChange={set('Etage_depart')} />
+              <Select label="Ascenseur" options={ELEVATORS} value={v('Ascenseur_depart')} onChange={set('Ascenseur_depart')} />
+            </div>
+          </Section>
+          {moving && (
+            <Section title="Arrivée">
+              <Field label="Adresse" {...input('Adresse_arrivee')} />
+              <div className="grid grid-cols-2 gap-3">
+                <Select label="Étage" options={FLOORS} value={v('Etage_arrivee')} onChange={set('Etage_arrivee')} />
+                <Select label="Ascenseur" options={ELEVATORS} value={v('Ascenseur_arrivee')} onChange={set('Ascenseur_arrivee')} />
+              </div>
+              <Select label="Stationnement du camion" options={PARKING} value={v('Stationnement')} onChange={set('Stationnement')} />
+            </Section>
+          )}
+        </>
+      )}
 
-      {moving && (
-        <Section title="Arrivée">
-          <Field label="Adresse" {...input('Adresse_arrivee')} />
+      {step === 2 && (
+        <Section title="Volume">
+          <Choice label="Logement" options={['Appartement', 'Maison']} value={v('Type_logement')} onChange={set('Type_logement')} />
           <div className="grid grid-cols-2 gap-3">
-            <Select label="Étage" options={FLOORS} value={v('Etage_arrivee')} onChange={set('Etage_arrivee')} />
-            <Select label="Ascenseur" options={ELEVATORS} value={v('Ascenseur_arrivee')} onChange={set('Ascenseur_arrivee')} />
+            <Field label="Nombre de pièces" inputMode="decimal" {...input('Nombre_pieces')} />
+            <Field label="Surface (m²)" inputMode="numeric" {...input('Surface_m2')} />
           </div>
-          <Select label="Stationnement du camion" options={PARKING} value={v('Stationnement')} onChange={set('Stationnement')} />
+          <Field label="Nombre de meubles (environ)" inputMode="numeric" {...input('Nombre_meubles')} />
+          <TextArea label="Meubles et objets lourds ou fragiles" placeholder="ex. piano, armoire 3 portes, frigo américain…" {...input('Descriptif_meubles')} />
+          <div className="grid grid-cols-3 gap-3">
+            <Field label="Cartons S" inputMode="numeric" {...input('Cartons_S')} />
+            <Field label="Cartons M" inputMode="numeric" {...input('Cartons_M')} />
+            <Field label="Cartons L" inputMode="numeric" {...input('Cartons_L')} />
+          </div>
         </Section>
       )}
 
-      <Section title="Volume">
-        <Choice label="Logement" options={['Appartement', 'Maison']} value={v('Type_logement')} onChange={set('Type_logement')} />
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Nombre de pièces" inputMode="decimal" {...input('Nombre_pieces')} />
-          <Field label="Surface (m²)" inputMode="numeric" {...input('Surface_m2')} />
-        </div>
-        <Field label="Nombre de meubles (environ)" inputMode="numeric" {...input('Nombre_meubles')} />
-        <TextArea label="Meubles et objets lourds ou fragiles" placeholder="ex. piano, armoire 3 portes, frigo américain…" {...input('Descriptif_meubles')} />
-        <div className="grid grid-cols-3 gap-3">
-          <Field label="Cartons S" inputMode="numeric" {...input('Cartons_S')} />
-          <Field label="Cartons M" inputMode="numeric" {...input('Cartons_M')} />
-          <Field label="Cartons L" inputMode="numeric" {...input('Cartons_L')} />
-        </div>
-      </Section>
+      {step === 3 && (
+        <>
+          <Section title="Services en plus">
+            <Checks label="Meubles et cartons" options={FURNITURE_OPTIONS} value={furniture} onChange={setFurniture} />
+            <Checks label="Aménagement" options={FITTING_OPTIONS} value={fitting} onChange={setFitting} />
+          </Section>
+          <Section title="Précisions">
+            <TextArea label="Autre chose à nous dire ?" {...input('Precisions')} />
+          </Section>
+        </>
+      )}
 
-      <Section title="Services en plus">
-        <Checks label="Meubles et cartons" options={FURNITURE_OPTIONS} value={furniture} onChange={setFurniture} />
-        <Checks label="Aménagement" options={FITTING_OPTIONS} value={fitting} onChange={setFitting} />
-      </Section>
-
-      <Section title="Précisions">
-        <TextArea label="Autre chose à nous dire ?" {...input('Precisions')} />
-      </Section>
-
-      <Section title="Vos coordonnées">
-        <Field label="Nom et prénom *" autoComplete="name" {...input('Nom')} />
-        <Field label="Téléphone" type="tel" autoComplete="tel" {...input('Telephone')} />
-        <Field label="E-mail" type="email" autoComplete="email" {...input('email')} />
-      </Section>
+      {step === LAST && (
+        <Section title="Vos coordonnées">
+          <p className="text-sm text-encre/60">Pour vous envoyer le devis et vous joindre si une précision manque.</p>
+          <Field label="Nom et prénom *" autoComplete="name" {...input('Nom')} />
+          <Field label="Téléphone" type="tel" autoComplete="tel" {...input('Telephone')} />
+          <Field label="E-mail" type="email" autoComplete="email" {...input('email')} />
+          <p className="text-xs text-encre/50">* Nom obligatoire, et un téléphone ou un e-mail.</p>
+        </Section>
+      )}
 
       {error && <p className="rounded-xl bg-terre/10 p-3 text-sm text-terre">{error}</p>}
-      <Button type="submit" className="w-full" disabled={busy}>
-        {busy ? 'Envoi…' : 'Envoyer ma demande'}
-      </Button>
-      <div className="pb-6" />
+
+      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-vert/10 bg-creme/95 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+        <div className="mx-auto flex max-w-2xl gap-2">
+          {step > 0 && (
+            <Button variant="secondary" onClick={() => go(step - 1)} disabled={busy}>
+              Retour
+            </Button>
+          )}
+          <Button type="submit" className="flex-1" disabled={busy}>
+            {step < LAST ? (
+              <>
+                Continuer <Icon name="chevron" size={18} />
+              </>
+            ) : busy ? (
+              'Envoi…'
+            ) : (
+              'Envoyer ma demande'
+            )}
+          </Button>
+        </div>
+      </div>
     </form>
   )
 }
