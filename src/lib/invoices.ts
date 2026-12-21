@@ -317,6 +317,11 @@ export function quoteLockInvoice(invoices: Invoice[], quoteId: string): Invoice 
   return invoices.find((i) => i.quoteId === quoteId && i.kind === 'invoice' && i.status === 'paid') ?? null
 }
 
+/** Factures émises (non payées) du devis : à annuler par un avoir avant de rouvrir le devis. */
+export function invoicesBlockingReopen(invoices: Invoice[], quoteId: string): Invoice[] {
+  return invoices.filter((i) => i.quoteId === quoteId && i.kind === 'invoice' && i.status === 'issued')
+}
+
 export function unpaidStats(invoices: Invoice[], today: string): { count: number; total: number; overdue: number } {
   let count = 0
   let total = 0

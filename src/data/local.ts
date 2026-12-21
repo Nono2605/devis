@@ -4,7 +4,7 @@
  */
 import { uid } from '../lib/id'
 import { byDateDesc, entryProblem } from '../lib/hours'
-import { invoiceReference, quoteLockInvoice } from '../lib/invoices'
+import { invoiceReference, quoteLockInvoice, invoicesBlockingReopen } from '../lib/invoices'
 import { nextNumber, nextQuoteNumber } from '../lib/numbering'
 import { countReminders, lastContactFromEvents } from '../lib/reminders'
 import { computeTotals } from '../lib/totals'
@@ -162,6 +162,13 @@ export function createLocalStore(): DataStore {
       if (lock && same(all[idx]!) !== same(quote))
         throw new Error(
           `Devis verrouillé : la facture ${lock.number ?? ''} est payée. Annulez-la par un avoir (ou annulez le paiement) pour modifier le devis.`,
+        )
+      const prev = all[idx]!
+      const reopening = ['accepte', 'refuse', 'annule'].includes(prev.status) && ['brouillon', 'envoye', 'relance'].includes(quote.status)
+      const billed = reopening ? invoicesBlockingReopen(invoices(), quote.id)[0] : undefined
+      if (billed)
+        throw new Error(
+          `Devis facturé : la facture ${billed.number ?? ''} est émise. Annulez-la par un avoir avant de rouvrir le devis.`,
         )
       all[idx] = { ...quote, updatedAt: new Date().toISOString() }
       write(K.quotes, all)

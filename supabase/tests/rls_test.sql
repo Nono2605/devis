@@ -457,3 +457,33 @@ select tests.ok(tests.visible('select * from public.push_subscriptions') = -1 or
 select tests.ok(tests.fails($$select public.save_push_subscription('https://push.example/an', 'cle', 'auth', '', true, true)$$),
   'visiteur (anon) : abonnement refusé');
 rollback;
+
+------------------------------------------------------------------ rouvrir un devis facturé
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte",
+  "lines":[{"id":"66666666-6666-6666-6666-666666666666","description":"Déménageurs","quantity":2,"unit":"h","unit_price":100}]}');
+insert into public.invoices (id, quote_id, client_id, snapshot)
+values ('33333333-3333-3333-3333-33333333333b', '22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111', '{}');
+select tests.ok(not tests.fails($$select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"envoye"}')$$)
+            and not tests.fails($$select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte"}')$$),
+  'facture en brouillon : le devis se rouvre');
+select public.issue_invoice('33333333-3333-3333-3333-33333333333b', '{"totals":{"total":200}}', null, null);
+do $$ begin
+  perform public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"envoye"}');
+  raise exception 'pas de refus';
+exception when others then
+  if sqlerrm not like 'Devis facturé : la facture F-%' then raise exception 'mauvais refus : %', sqlerrm; end if;
+  raise notice 'ok — facture émise non payée : réouverture refusée avec le bon message';
+end $$;
+select tests.ok((select status = 'accepte' from public.quotes where id = '22222222-2222-2222-2222-222222222222'),
+  'devis resté accepté');
+insert into public.invoices (id, kind, credit_note_for, quote_id, client_id, snapshot)
+values ('55555555-5555-5555-5555-55555555555b', 'credit_note', '33333333-3333-3333-3333-33333333333b', '22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111', '{}');
+select public.issue_invoice('55555555-5555-5555-5555-55555555555b', '{"totals":{"total":200}}', null, null);
+select tests.ok(not tests.fails($$select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"envoye"}')$$),
+  'facture annulée par un avoir : le devis se rouvre');
+select tests.ok((select status = 'envoye' from public.quotes where id = '22222222-2222-2222-2222-222222222222'),
+  'devis rouvert (statut envoyé)');
+rollback;

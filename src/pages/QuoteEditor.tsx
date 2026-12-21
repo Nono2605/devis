@@ -12,9 +12,9 @@ import { emptyLine } from '../data/defaults'
 import { useMemberNames, useQuoteExpenses, useQuoteInvoices, useQuoteWorkEntries, useSettings } from '../data/hooks'
 import { ExpenseRow } from '../components/ExpenseBits'
 import { Icon } from '../components/Icons'
-import { formatCHF, formatDate, formatDateTime } from '../lib/format'
+import { formatCHF, formatDate, formatDateTime, toISODate } from '../lib/format'
 import { countReminders, lastContactFromEvents, needsReminder } from '../lib/reminders'
-import { draftFromQuote, quoteLockInvoice } from '../lib/invoices'
+import { creditNoteDraft, draftFromQuote, finalizeSnapshot, invoicesBlockingReopen, quoteLockInvoice } from '../lib/invoices'
 import { computeTotals } from '../lib/totals'
 import { formatMinutes, sumMinutes, totalsByEmployee } from '../lib/hours'
 import { DEFAULT_START, endTime, movesToIcs, quoteDuration, timeLabel } from '../lib/planning'
@@ -107,7 +107,8 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
     if (action) history.replaceState(null, '', `#/devis/${encodeURIComponent(initial.quote.id)}`)
   }, [action, initial.quote.id])
   const [pdfBusy, setPdfBusy] = useState(false)
-  const { data: invoices } = useQuoteInvoices(initial.quote.id)
+  const { data: invoices, reload: reloadInvoices } = useQuoteInvoices(initial.quote.id)
+  const [reopening, setReopening] = useState(false)
   const { data: expenses } = useQuoteExpenses(initial.quote.id)
   const { data: work } = useQuoteWorkEntries(initial.quote.id)
   /** Facture payée : le devis ne se modifie plus (règle aussi appliquée par la base) */
@@ -277,6 +278,56 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
     void logEvent({ type })
   }
 
+  /**
+   * Rouvrir un devis facturé : chaque facture émise est d'abord annulée par un avoir, émis tout de suite
+   * (une facture émise ne se modifie ni ne se supprime). La base refuse aussi la réouverture sans cela.
+   */
+  async function onReopen() {
+    const billed = invoicesBlockingReopen(invoices, quote.id)
+    if (billed.length) {
+      const list = billed.map((i) => `${i.number ?? ''} (${formatCHF(i.snapshot.totals.total)})`).join(', ')
+      const one = billed.length === 1
+      const ok = confirm(
+        `Ce devis est facturé : ${list}.\n\n` +
+          `Le rouvrir ANNULE ${one ? 'cette facture' : 'ces factures'} par un avoir, émis tout de suite. ` +
+          `Une facture annulée ne peut pas être rétablie : après vos modifications, il faudra créer une nouvelle facture` +
+          `${one ? '' : 's'} depuis le devis.\n\nRouvrir le devis et annuler ${one ? 'la facture' : 'les factures'} ?`,
+      )
+      if (!ok) return
+      setReopening(true)
+      setActionError('')
+      try {
+        for (const inv of billed) {
+          const draft = invoices.find((c) => c.kind === 'credit_note' && c.creditNoteFor === inv.id && c.status === 'draft')
+          const credit =
+            draft ??
+            (await data.createInvoice({
+              kind: 'credit_note',
+              quoteId: inv.quoteId,
+              clientId: inv.clientId,
+              creditNoteFor: inv.id,
+              snapshot: creditNoteDraft(inv),
+            }))
+          const snapshot = finalizeSnapshot(
+            { ...credit.snapshot, notes: credit.snapshot.notes.trim() || 'Annulation : devis rouvert pour modification.' },
+            client && client.id === inv.clientId ? client : null,
+            settings,
+          )
+          const issued = await data.issueInvoice(credit.id, snapshot, toISODate(new Date()), null)
+          await logEvent({ type: 'note', message: `Facture ${inv.number ?? ''} annulée par l’avoir ${issued.number ?? ''} (devis rouvert)` })
+        }
+      } catch (e) {
+        setActionError(`Devis non rouvert : ${errorMessage(e, 'annulation de la facture impossible')}`)
+        reloadInvoices()
+        setReopening(false)
+        return
+      }
+      reloadInvoices()
+      setReopening(false)
+    }
+    setStatus('reopened')
+  }
+
   async function onPdf() {
     setPdfBusy(true)
     try {
@@ -424,9 +475,18 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
             </>
           )}
           {closed && !lock && (
-            <Button variant="secondary" className="col-span-2" onClick={() => setStatus('reopened')}>
-              Rouvrir le devis
+            <Button variant="secondary" className="col-span-2" disabled={reopening} onClick={() => void onReopen()}>
+              {reopening ? 'Annulation de la facture…' : 'Rouvrir le devis'}
             </Button>
+          )}
+          {closed && !lock && invoicesBlockingReopen(invoices, quote.id).length > 0 && (
+            <p className="col-span-2 -mt-1 text-xs text-encre/60">
+              Rouvrir annulera par un avoir la facture{' '}
+              {invoicesBlockingReopen(invoices, quote.id)
+                .map((i) => i.number)
+                .join(', ')}
+              , après confirmation.
+            </p>
           )}
           <Button variant="secondary" onClick={onPdf} disabled={pdfBusy}>
             {pdfBusy ? 'PDF…' : '📄 PDF'}
