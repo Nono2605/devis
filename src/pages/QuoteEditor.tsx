@@ -17,12 +17,12 @@ import { countReminders, lastContactFromEvents, needsReminder } from '../lib/rem
 import { creditNoteDraft, draftFromQuote, finalizeSnapshot, invoicesBlockingReopen, quoteLockInvoice } from '../lib/invoices'
 import { computeTotals } from '../lib/totals'
 import { formatMinutes, sumMinutes, totalsByEmployee } from '../lib/hours'
-import { DEFAULT_START, endTime, movesToIcs, quoteDuration, timeLabel } from '../lib/planning'
+import { DEFAULT_START, endTime, mapsUrl, movesToIcs, quoteDuration, timeLabel } from '../lib/planning'
 import { downloadBlob, generateQuotePdf, pdfFileName } from '../pdf/generate'
 import { backTarget, navigate, type QuoteAction } from '../router'
 import { CHANNEL_LABELS, type Channel, type Client, type NewQuoteEvent, type Place, type Quote, type QuoteEvent } from '../types'
 import { EVENT_LABELS } from './eventLabels'
-import { PlaceFields } from '../components/QuoteFields'
+import { EditableSection, InfoLine, Missing, PlaceFields, placeText, TotalsList } from '../components/QuoteFields'
 import { TeamWhatsApp } from '../components/TeamWhatsApp'
 
 type SaveState = 'saved' | 'pending' | 'saving' | 'error'
@@ -33,6 +33,7 @@ interface Loaded {
   events: QuoteEvent[]
 }
 
+const chip = 'inline-flex min-h-11 items-center gap-2 rounded-xl bg-creme px-3 text-sm font-medium text-vert'
 const errorMessage = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback)
 
 export default function QuoteEditor({ id, action }: { id: string; action?: QuoteAction }) {
@@ -95,6 +96,8 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
   const [saveState, setSaveState] = useState<SaveState>('saved')
   const [actionError, setActionError] = useState('')
   const [tab, setTab] = useState<'devis' | 'historique'>('devis')
+  /** Partie du devis ouverte en modification (une à la fois) */
+  const [editing, setEditing] = useState<'client' | 'move' | 'lines' | 'price' | 'notes' | null>(null)
   const [sendMode, setSendMode] = useState<SendMode | null>(() => {
     const canRemind = initial.quote.status === 'envoye' || initial.quote.status === 'relance'
     if (action === 'relancer') return canRemind ? 'reminder' : null
@@ -189,6 +192,7 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
   const totals = computeTotals(quote.lines, quote.discount, quote.vatRate)
   /** Durée prévue d'après les lignes en heures (planning et calendrier) */
   const duration = quoteDuration(quote.lines)
+  const shownLines = quote.lines.filter((l) => l.description.trim() || l.unitPrice)
 
   /** Fichier .ics du déménagement (à partir de l'écran, donc avec les dernières modifications) */
   function onCalendar() {
@@ -534,6 +538,186 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
           </section>
         )}
 
+        {tab === 'historique' ? (
+          <History quote={quote} events={events} />
+        ) : (
+          <div className="space-y-3">
+            <EditableSection
+              title="Client"
+              canEdit={!lock}
+              editing={editing === 'client'}
+              onEdit={() => setEditing('client')}
+              onDone={() => setEditing(null)}
+              edit={<ClientPicker client={client} onSelect={selectClient} onEdit={editClient} />}
+            >
+              {client ? (
+                <div className="space-y-1 text-sm">
+                  <p className="text-base font-semibold">{client.name || 'Sans nom'}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {client.phone && (
+                      <a href={`tel:${client.phone.replace(/\s/g, '')}`} className={chip}>
+                        <Icon name="phone" size={18} /> {client.phone}
+                      </a>
+                    )}
+                    {client.email && (
+                      <a href={`mailto:${client.email}`} className={`${chip} min-w-0`}>
+                        <Icon name="mail" size={18} /> <span className="truncate">{client.email}</span>
+                      </a>
+                    )}
+                  </div>
+                  {client.address ? <p className="text-encre/70">{client.address}</p> : null}
+                  {!client.phone && !client.email && <p><Missing>ni téléphone ni e-mail</Missing></p>}
+                </div>
+              ) : (
+                <p className="text-sm">
+                  <Missing>Aucun client choisi</Missing>
+                </p>
+              )}
+            </EditableSection>
+
+            <EditableSection
+              title="Déménagement"
+              canEdit={!lock}
+              editing={editing === 'move'}
+              onEdit={() => setEditing('move')}
+              onDone={() => setEditing(null)}
+              edit={
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <PlaceFields title="Départ" place={quote.origin} onChange={(p) => setPlace('origin', p)} />
+                  <PlaceFields title="Arrivée" place={quote.destination} onChange={(p) => setPlace('destination', p)} />
+                  <Field label="Date" type="date" value={quote.moveDate} onChange={(e) => set('moveDate', e.target.value)} />
+                  <div>
+                    <Field label="Heure de début" type="time" value={quote.moveTime} onChange={(e) => set('moveTime', e.target.value)} />
+                    <p className="mt-1 text-xs text-encre/50">
+                      {quote.moveTime ? '' : `Facultatif : sans heure, le planning compte ${DEFAULT_START}. `}
+                      {duration
+                        ? `Durée selon le devis : ${formatMinutes(duration)} (fin vers ${endTime(quote.moveTime || DEFAULT_START, duration)}).`
+                        : 'Aucune ligne en heures (forfait) : 4 h dans le calendrier.'}
+                    </p>
+                  </div>
+                  <Field label="Volume estimé" value={quote.volume} placeholder="ex. 25 m³" onChange={(e) => set('volume', e.target.value)} />
+                </div>
+              }
+            >
+              <dl className="space-y-2 text-sm">
+                <InfoLine
+                  label="Date"
+                  value={
+                    quote.moveDate ? (
+                      <>
+                        <span className="font-semibold">{formatDate(quote.moveDate)}</span>
+                        {' · '}
+                        {timeLabel(quote, duration)}
+                        {!quote.moveTime && <span className="block text-xs text-encre/50">heure non précisée ({DEFAULT_START} par défaut)</span>}
+                      </>
+                    ) : (
+                      <Missing />
+                    )
+                  }
+                />
+                {(['origin', 'destination'] as const).map((k) => (
+                  <InfoLine
+                    key={k}
+                    label={k === 'origin' ? 'Départ' : 'Arrivée'}
+                    value={
+                      quote[k].address.trim() ? (
+                        <a href={mapsUrl(quote[k].address)} target="_blank" rel="noreferrer" className="text-vert underline decoration-vert/30 underline-offset-2">
+                          {placeText(quote[k])}
+                        </a>
+                      ) : (
+                        <Missing />
+                      )
+                    }
+                  />
+                ))}
+                <InfoLine label="Volume" value={quote.volume.trim() || <Missing />} />
+              </dl>
+            </EditableSection>
+
+            <EditableSection
+              title="Prestations"
+              canEdit={!lock}
+              editing={editing === 'lines'}
+              onEdit={() => setEditing('lines')}
+              onDone={() => setEditing(null)}
+              edit={<LinesEditor lines={quote.lines} catalog={settings.catalog} onChange={(lines) => set('lines', lines)} />}
+            >
+              {shownLines.length === 0 ? (
+                <p className="text-sm">
+                  <Missing>Aucune prestation</Missing>
+                </p>
+              ) : (
+                <ul className="divide-y divide-vert/10 text-sm">
+                  {shownLines.map((l) => (
+                    <li key={l.id} className="flex justify-between gap-3 py-1.5">
+                      <span className="min-w-0">
+                        <span className="block">{l.description || 'Sans description'}</span>
+                        <span className="text-xs text-encre/60">
+                          {l.quantity} {l.unit} × {formatCHF(l.unitPrice)}
+                        </span>
+                      </span>
+                      <span className="shrink-0 tabular-nums">{formatCHF(l.quantity * l.unitPrice)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </EditableSection>
+
+            <EditableSection
+              title="Prix et conditions"
+              canEdit={!lock}
+              editing={editing === 'price'}
+              onEdit={() => setEditing('price')}
+              onDone={() => setEditing(null)}
+              edit={
+                <div className="space-y-2">
+                  <label className="flex items-center justify-between gap-3">
+                    <span className="text-sm font-medium">Rabais (CHF)</span>
+                    <NumberInput money value={quote.discount} onChange={(n) => set('discount', n)} className="max-w-36" />
+                  </label>
+                  <Toggle
+                    label={`TVA ${quote.vatRate ?? settings.vat.rate} %`}
+                    checked={quote.vatRate !== null}
+                    onChange={(v) => set('vatRate', v ? settings.vat.rate : null)}
+                  />
+                  <TotalsList quote={quote} />
+                  <Field label="Valable jusqu’au" type="date" value={quote.validUntil} onChange={(e) => set('validUntil', e.target.value)} />
+                </div>
+              }
+            >
+              <TotalsList quote={quote} />
+              <dl className="mt-2 space-y-1 text-sm">
+                <InfoLine label="TVA" value={quote.vatRate !== null ? `${quote.vatRate} %` : 'sans TVA'} />
+                <InfoLine label="Valable jusqu’au" value={formatDate(quote.validUntil) || <Missing />} />
+              </dl>
+            </EditableSection>
+
+            <EditableSection
+              title="Remarques"
+              canEdit={!lock}
+              editing={editing === 'notes'}
+              onEdit={() => setEditing('notes')}
+              onDone={() => setEditing(null)}
+              edit={
+                <TextArea
+                  value={quote.notes}
+                  onChange={(e) => set('notes', e.target.value)}
+                  placeholder="Visibles sur le PDF (accès, objets fragiles, démontage…)"
+                  rows={4}
+                />
+              }
+            >
+              {quote.notes.trim() ? (
+                <p className="whitespace-pre-line text-sm">{quote.notes.trim()}</p>
+              ) : (
+                <p className="text-sm">
+                  <Missing>Aucune remarque</Missing>
+                </p>
+              )}
+            </EditableSection>
+          </div>
+        )}
+
         {(quote.status === 'accepte' || invoices.length > 0) && (
           <Card title="Facturation">
             {invoices.length > 0 && (
@@ -634,106 +818,26 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
           </Card>
         )}
 
-        {tab === 'historique' ? (
-          <History quote={quote} events={events} />
-        ) : (
-          <>
-            <fieldset disabled={!!lock} className="min-w-0 space-y-3 disabled:opacity-75">
-            <Card title="Client">
-              <ClientPicker client={client} onSelect={selectClient} onEdit={editClient} />
-            </Card>
-
-            <Card title="Déménagement">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <PlaceFields title="Départ" place={quote.origin} onChange={(p) => setPlace('origin', p)} />
-                <PlaceFields title="Arrivée" place={quote.destination} onChange={(p) => setPlace('destination', p)} />
-                <Field label="Date" type="date" value={quote.moveDate} onChange={(e) => set('moveDate', e.target.value)} />
-                <div>
-                  <Field label="Heure de début" type="time" value={quote.moveTime} onChange={(e) => set('moveTime', e.target.value)} />
-                  <p className="mt-1 text-xs text-encre/50">
-                    {quote.moveTime ? '' : `Facultatif : sans heure, le planning compte ${DEFAULT_START}. `}
-                    {duration
-                      ? `Durée selon le devis : ${formatMinutes(duration)} (fin vers ${endTime(quote.moveTime || DEFAULT_START, duration)}).`
-                      : 'Aucune ligne en heures (forfait) : 4 h dans le calendrier.'}
-                  </p>
-                </div>
-                <Field
-                  label="Volume estimé"
-                  value={quote.volume}
-                  placeholder="ex. 25 m³"
-                  onChange={(e) => set('volume', e.target.value)}
-                />
-              </div>
-            </Card>
-
-            <Card title="Prestations">
-              <LinesEditor lines={quote.lines} catalog={settings.catalog} onChange={(lines) => set('lines', lines)} />
-            </Card>
-
-            <Card title="Total">
-              <div className="space-y-2">
-                <label className="flex items-center justify-between gap-3">
-                  <span className="text-sm font-medium">Rabais (CHF)</span>
-                  <NumberInput money value={quote.discount} onChange={(n) => set('discount', n)} className="max-w-36" />
-                </label>
-                <Toggle
-                  label={`TVA ${quote.vatRate ?? settings.vat.rate} %`}
-                  checked={quote.vatRate !== null}
-                  onChange={(v) => set('vatRate', v ? settings.vat.rate : null)}
-                />
-                <dl className="space-y-1 border-t border-vert/10 pt-2 text-sm">
-                  <Row label="Sous-total" value={formatCHF(totals.subtotal)} />
-                  {totals.discount > 0 && <Row label="Rabais" value={`- ${formatCHF(totals.discount)}`} />}
-                  {totals.vatRate && (
-                    <>
-                      <Row label="Total HT" value={formatCHF(totals.totalHT)} />
-                      <Row label={`TVA ${totals.vatRate} %`} value={formatCHF(totals.totalVAT)} />
-                    </>
-                  )}
-                  <div className="flex justify-between pt-1 text-lg font-bold text-vert">
-                    <dt>Total{totals.vatRate ? ' TTC' : ''}</dt>
-                    <dd>{formatCHF(totals.total)}</dd>
-                  </div>
-                </dl>
-                <Field
-                  label="Valable jusqu’au"
-                  type="date"
-                  value={quote.validUntil}
-                  onChange={(e) => set('validUntil', e.target.value)}
-                />
-              </div>
-            </Card>
-
-            <Card title="Remarques">
-              <TextArea
-                value={quote.notes}
-                onChange={(e) => set('notes', e.target.value)}
-                placeholder="Visibles sur le PDF (accès, objets fragiles, démontage…)"
-                rows={4}
-              />
-            </Card>
-            </fieldset>
-
-            <div className="flex flex-wrap gap-2 pt-2">
-              {deletable ? (
-                <Button variant="danger" onClick={onDelete}>
-                  Supprimer le brouillon
+        {tab === 'devis' && (
+          <div className="flex flex-wrap gap-2 pt-2">
+            {deletable ? (
+              <Button variant="danger" onClick={onDelete}>
+                Supprimer le brouillon
+              </Button>
+            ) : (
+              quote.status !== 'annule' &&
+              !lock && (
+                <Button variant="danger" onClick={onCancel}>
+                  Annuler le devis
                 </Button>
-              ) : (
-                quote.status !== 'annule' &&
-                !lock && (
-                  <Button variant="danger" onClick={onCancel}>
-                    Annuler le devis
-                  </Button>
-                )
-              )}
-              {open && (
-                <Button variant="ghost" onClick={onDuplicate}>
-                  Dupliquer
-                </Button>
-              )}
-            </div>
-          </>
+              )
+            )}
+            {open && (
+              <Button variant="ghost" onClick={onDuplicate}>
+                Dupliquer
+              </Button>
+            )}
+          </div>
         )}
         {(quote.status === 'accepte' || work.length > 0) && (
           <Card
@@ -782,15 +886,6 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
         onSent={onSent}
       />
     </>
-  )
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex justify-between">
-      <dt className="text-encre/70">{label}</dt>
-      <dd>{value}</dd>
-    </div>
   )
 }
 

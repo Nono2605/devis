@@ -1,5 +1,8 @@
-import type { Place } from '../types'
-import { Field, Toggle } from './ui'
+import type { ReactNode } from 'react'
+import { formatCHF } from '../lib/format'
+import { computeTotals } from '../lib/totals'
+import type { Place, Quote } from '../types'
+import { Card, Field, Toggle } from './ui'
 
 /** Adresse, étage et ascenseur (départ ou arrivée) */
 export function PlaceFields({ title, place, onChange }: { title: string; place: Place; onChange: (p: Partial<Place>) => void }) {
@@ -16,4 +19,89 @@ export function PlaceFields({ title, place, onChange }: { title: string; place: 
       <Toggle label="Ascenseur" checked={place.elevator} onChange={(v) => onChange({ elevator: v })} />
     </fieldset>
   )
+}
+
+/** « Rue du Rhône 12 (étage 3, ascenseur) » ; vide sans adresse */
+export function placeText(p: Place): string {
+  if (!p.address.trim()) return ''
+  const extra = [p.floor ? `étage ${p.floor}` : '', p.elevator ? 'ascenseur' : p.floor ? 'sans ascenseur' : ''].filter(Boolean).join(', ')
+  return `${p.address}${extra ? ` (${extra})` : ''}`
+}
+
+export function InfoLine({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="shrink-0 text-encre/70">{label}</dt>
+      <dd className="min-w-0 text-right tabular-nums">{value}</dd>
+    </div>
+  )
+}
+
+/** Sous-total, rabais, TVA et total du devis (lecture seule) */
+export function TotalsList({ quote }: { quote: Pick<Quote, 'lines' | 'discount' | 'vatRate'> }) {
+  const t = computeTotals(quote.lines, quote.discount, quote.vatRate)
+  return (
+    <dl className="space-y-1 border-t border-vert/10 pt-2 text-sm">
+      <InfoLine label="Sous-total" value={formatCHF(t.subtotal)} />
+      {t.discount > 0 && <InfoLine label="Rabais" value={`- ${formatCHF(t.discount)}`} />}
+      {t.vatRate && (
+        <>
+          <InfoLine label="Total HT" value={formatCHF(t.totalHT)} />
+          <InfoLine label={`TVA ${t.vatRate} %`} value={formatCHF(t.totalVAT)} />
+        </>
+      )}
+      <div className="flex justify-between pt-1 text-lg font-bold text-vert">
+        <dt>Total{t.vatRate ? ' TTC' : ''}</dt>
+        <dd className="tabular-nums">{formatCHF(t.total)}</dd>
+      </div>
+    </dl>
+  )
+}
+
+const actionClass = 'min-h-10 rounded-xl px-3 text-sm font-semibold'
+
+/** Carte affichée en lecture ; « Modifier » ouvre le formulaire de cette partie, « Terminé » le referme. */
+export function EditableSection({
+  title,
+  editing,
+  canEdit = true,
+  onEdit,
+  onDone,
+  edit,
+  children,
+}: {
+  title: string
+  editing: boolean
+  canEdit?: boolean
+  onEdit: () => void
+  onDone?: () => void
+  /** Formulaire de la partie */
+  edit?: ReactNode
+  /** Affichage en lecture */
+  children: ReactNode
+}) {
+  const open = editing && canEdit && edit !== undefined
+  return (
+    <Card
+      title={title}
+      actions={
+        !canEdit ? undefined : open ? (
+          <button type="button" onClick={onDone} className={`${actionClass} bg-vert text-creme-2 hover:bg-vert/90`}>
+            ✓ Terminé
+          </button>
+        ) : (
+          <button type="button" onClick={onEdit} className={`${actionClass} text-vert hover:bg-vert/10`}>
+            Modifier
+          </button>
+        )
+      }
+    >
+      {open ? edit : children}
+    </Card>
+  )
+}
+
+/** Texte grisé pour une information non renseignée */
+export function Missing({ children = 'à compléter' }: { children?: ReactNode }) {
+  return <span className="text-encre/45 italic">{children}</span>
 }

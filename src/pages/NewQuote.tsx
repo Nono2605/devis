@@ -4,7 +4,7 @@ import { BackLink, Header } from '../components/Header'
 import { Icon } from '../components/Icons'
 import { LinesEditor } from '../components/LinesEditor'
 import { NumberInput } from '../components/NumberInput'
-import { PlaceFields } from '../components/QuoteFields'
+import { EditableSection, InfoLine, PlaceFields, placeText, TotalsList } from '../components/QuoteFields'
 import { ErrorBox } from '../components/QuoteCard'
 import { Button, Card, Field, TextArea, Toggle } from '../components/ui'
 import { data } from '../data'
@@ -331,7 +331,7 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
                 checked={quote.vatRate !== null}
                 onChange={(v) => set('vatRate', v ? settings.vat.rate : null)}
               />
-              <Totals quote={quote} />
+              <TotalsList quote={quote} />
               <Field label="Valable jusqu’au" type="date" value={quote.validUntil} onChange={(e) => set('validUntil', e.target.value)} />
               <TextArea
                 label="Remarques (visibles sur le PDF)"
@@ -380,41 +380,6 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
       </div>
     </>
   )
-}
-
-function Totals({ quote }: { quote: Quote }) {
-  const t = computeTotals(quote.lines, quote.discount, quote.vatRate)
-  return (
-    <dl className="space-y-1 border-t border-vert/10 pt-2 text-sm">
-      <Line label="Sous-total" value={formatCHF(t.subtotal)} />
-      {t.discount > 0 && <Line label="Rabais" value={`- ${formatCHF(t.discount)}`} />}
-      {t.vatRate && (
-        <>
-          <Line label="Total HT" value={formatCHF(t.totalHT)} />
-          <Line label={`TVA ${t.vatRate} %`} value={formatCHF(t.totalVAT)} />
-        </>
-      )}
-      <div className="flex justify-between pt-1 text-lg font-bold text-vert">
-        <dt>Total{t.vatRate ? ' TTC' : ''}</dt>
-        <dd className="tabular-nums">{formatCHF(t.total)}</dd>
-      </div>
-    </dl>
-  )
-}
-
-function Line({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex justify-between gap-3">
-      <dt className="text-encre/70">{label}</dt>
-      <dd className="tabular-nums">{value}</dd>
-    </div>
-  )
-}
-
-function placeText(p: Place): string {
-  if (!p.address.trim()) return ''
-  const extra = [p.floor ? `étage ${p.floor}` : '', p.elevator ? 'ascenseur' : p.floor ? 'sans ascenseur' : ''].filter(Boolean).join(', ')
-  return `${p.address}${extra ? ` (${extra})` : ''}`
 }
 
 function Summary({
@@ -468,13 +433,13 @@ function Summary({
 
       <Section title="Déménagement" onEdit={() => goTo(1)}>
         <dl className="space-y-1 text-sm">
-          <Line
+          <InfoLine
             label="Date"
             value={quote.moveDate ? `${formatDate(quote.moveDate)} · ${duration ? `${start} – ${endTime(start, duration)}` : start}` : '—'}
           />
-          <Line label="Départ" value={placeText(quote.origin) || '—'} />
-          <Line label="Arrivée" value={placeText(quote.destination) || '—'} />
-          {quote.volume && <Line label="Volume" value={quote.volume} />}
+          <InfoLine label="Départ" value={placeText(quote.origin) || '—'} />
+          <InfoLine label="Arrivée" value={placeText(quote.destination) || '—'} />
+          {quote.volume && <InfoLine label="Volume" value={quote.volume} />}
         </dl>
       </Section>
 
@@ -495,7 +460,7 @@ function Summary({
       </Section>
 
       <Section title="Prix et conditions" onEdit={() => goTo(3)}>
-        <Totals quote={{ ...quote, lines }} />
+        <TotalsList quote={{ ...quote, lines }} />
         <p className="mt-2 text-sm text-encre/70">Valable jusqu’au {formatDate(quote.validUntil) || '—'}</p>
         {quote.notes.trim() && <p className="mt-2 whitespace-pre-line rounded-xl bg-creme p-2 text-sm">{quote.notes.trim()}</p>}
       </Section>
@@ -513,15 +478,8 @@ function Summary({
 
 function Section({ title, onEdit, children }: { title: string; onEdit: () => void; children: ReactNode }) {
   return (
-    <Card
-      title={title}
-      actions={
-        <button type="button" onClick={onEdit} className="min-h-10 rounded-xl px-3 text-sm font-semibold text-vert hover:bg-vert/10">
-          Modifier
-        </button>
-      }
-    >
+    <EditableSection title={title} editing={false} onEdit={onEdit}>
       {children}
-    </Card>
+    </EditableSection>
   )
 }
