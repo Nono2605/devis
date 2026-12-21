@@ -532,7 +532,7 @@ export function createLocalStore(): DataStore {
         name: init.name.trim(),
         phone: init.phone.trim(),
         email: init.email.trim(),
-        expiresAt: new Date(now.getTime() + 30 * 24 * 3600 * 1000).toISOString(),
+        expiresAt: new Date(now.getTime() + 48 * 3600 * 1000).toISOString(),
         usedAt: null,
         requestId: null,
       }

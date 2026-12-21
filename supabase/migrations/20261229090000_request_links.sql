@@ -1,5 +1,5 @@
 -- Liens de formulaire envoyés à un client (bouche à oreille, appel…) : le client remplit le formulaire de demande
--- sans passer par le site. Un lien = une personne, utilisable une fois, valable 30 jours.
+-- sans passer par le site. Un lien = une personne, utilisable une fois (durée : voir 20261231090000_request_links_48h.sql).
 -- La demande remplie arrive dans quote_requests (source « lien ») par l'Edge Function « demande ».
 -- Relançable sans erreur.
 

@@ -95,7 +95,7 @@ besoin, et à vérifier avec votre client que la page de confidentialité du sit
 Pour un client venu autrement (bouche à oreille, appel) : Demandes → « + Formulaire » (ou « Formulaire » sur la fiche
 du client). L'app crée un lien personnel `https://<adresse de l'app>/#/formulaire/<jeton>` :
 
-- une seule demande par lien, valable 30 jours ; « Renvoyer » ou retirer dans « Formulaires envoyés, en attente » ;
+- une seule demande par lien (le lien ne marche plus une fois le formulaire envoyé), valable 48 heures ; « Renvoyer » ou retirer dans « Formulaires envoyés, en attente » ;
 - le client n'a besoin d'aucun compte ; il voit le même formulaire que sur le site, avec son nom pré-rempli ;
 - la fonction `demande` vérifie le jeton (64 caractères aléatoires), refuse un lien utilisé, expiré ou retiré,
   et ne renvoie au formulaire que le prénom/téléphone pré-remplis et le nom de l'entreprise ;

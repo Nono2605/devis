@@ -494,10 +494,10 @@ set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
 select tests.ok(tests.fails($$insert into public.request_links (name) values ('x')$$), 'non-membre : pas de lien');
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 select tests.ok(not tests.fails($$insert into public.request_links (name, phone) values ('M. Bouche', '079 222 33 44')$$), 'employé : crée un lien');
-select tests.ok((select length(token) = 64 and created_by = '00000000-0000-0000-0000-00000000000b' and expires_at > now() + interval '29 days'
-  from public.request_links), 'lien : jeton de 64 caractères, auteur, valable 30 jours');
+select tests.ok((select length(token) = 64 and created_by = '00000000-0000-0000-0000-00000000000b' and expires_at > now() + interval '47 hours' and expires_at <= now() + interval '48 hours'
+  from public.request_links), 'lien : jeton de 64 caractères, auteur, valable 48 heures');
 select tests.ok(tests.fails($$insert into public.request_links (name, used_at) values ('x', now())$$), 'employé : ne crée pas un lien déjà utilisé');
-select tests.ok(tests.fails($$insert into public.request_links (name, expires_at) values ('x', now() + interval '1 year')$$), 'lien : 90 jours au plus');
+select tests.ok(tests.fails($$insert into public.request_links (name, expires_at) values ('x', now() + interval '3 days')$$), 'lien : 48 heures au plus');
 select tests.ok(tests.fails($$update public.request_links set used_at = now()$$), 'employé : ne marque pas un lien comme utilisé');
 select tests.ok(tests.affected($$delete from public.request_links$$) = 1, 'employé : retire un lien');
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';

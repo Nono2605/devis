@@ -181,7 +181,7 @@ describe.skipIf(!URL)('Supabase (intégration)', () => {
     const link = await staff.createRequestLink({ name: ' M. Bouche ', phone: '079 222 33 44', email: '' })
     expect(link).toMatchObject({ name: 'M. Bouche', usedAt: null, requestId: null })
     expect(link.token).toMatch(/^[0-9a-f]{64}$/)
-    expect(new Date(link.expiresAt).getTime() - Date.now()).toBeGreaterThan(29 * 24 * 3600 * 1000)
+    expect(new Date(link.expiresAt).getTime() - Date.now()).toBeGreaterThan(47 * 3600 * 1000)
     expect((await staff.listRequestLinks()).some((l) => l.id === link.id)).toBe(true)
     expect(await createSupabaseStore(client(userToken(STRANGER))).listRequestLinks()).toEqual([])
     await staff.deleteRequestLink(link.id)

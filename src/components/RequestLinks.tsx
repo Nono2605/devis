@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { data } from '../data'
 import { useRequestLinks, useSettings } from '../data/hooks'
-import { formatDate } from '../lib/format'
+import { formatDate, formatDateTime } from '../lib/format'
 import { mailtoUrl, normalizePhoneForWhatsApp, whatsappUrl } from '../lib/phone'
 import { linkMessage, linkUrl } from '../lib/publicForm'
 import type { RequestLink } from '../types'
@@ -58,7 +58,7 @@ function SendLink({ link }: { link: RequestLink }) {
         </button>
       </div>
       <p className="text-xs text-encre/50">
-        Valable jusqu’au {formatDate(link.expiresAt.slice(0, 10))}, pour une seule demande. La demande remplie arrive dans cette page,
+        Valable 48 h (jusqu’au {formatDateTime(link.expiresAt)}), pour une seule demande : une fois le formulaire envoyé, le lien ne marche plus. La demande remplie arrive dans cette page,
         avec une notification.
       </p>
     </div>
@@ -151,7 +151,7 @@ export function PendingLinks() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{l.name || l.phone || 'Sans nom'}</span>
                 <span className="block text-xs text-encre/55">
-                  Envoyé le {formatDate(l.createdAt.slice(0, 10))} · {st === 'expiré' ? 'expiré' : `valable jusqu’au ${formatDate(l.expiresAt.slice(0, 10))}`}
+                  Envoyé le {formatDate(l.createdAt.slice(0, 10))} · {st === 'expiré' ? 'expiré' : `valable jusqu’au ${formatDateTime(l.expiresAt)}`}
                 </span>
               </span>
               {st === 'en attente' && (
