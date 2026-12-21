@@ -1,3 +1,4 @@
+import { DEFAULT_CARTONS, normalizeCartons } from '../lib/lines'
 import { addDays, toISODate } from '../lib/format'
 import { uid } from '../lib/id'
 import type { Client, Employee, Place, Quote, QuoteLine, Settings } from '../types'
@@ -37,6 +38,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reminderDays: 5,
   conditions: DEFAULT_CONDITIONS,
   catalog: [],
+  cartons: DEFAULT_CARTONS,
   autoReminder: { enabled: false },
   messages: {
     send:
@@ -135,6 +137,7 @@ export function mergeSettings(partial: unknown): Settings {
     autoReminder: { ...DEFAULT_SETTINGS.autoReminder, ...(p.autoReminder ?? {}) },
     bank: { ...DEFAULT_SETTINGS.bank, ...(p.bank ?? {}) },
     catalog: Array.isArray(p.catalog) ? p.catalog : [],
+    cartons: normalizeCartons(p.cartons),
     expenseCategories:
       Array.isArray(p.expenseCategories) && p.expenseCategories.length
         ? p.expenseCategories.filter((c): c is string => typeof c === 'string')

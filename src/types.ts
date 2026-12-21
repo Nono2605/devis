@@ -189,6 +189,18 @@ export interface CatalogItem {
   unitPrice: number
 }
 
+export interface CartonSize {
+  size: 'S' | 'M' | 'L'
+  /** « Petit », « Moyen »… */
+  name: string
+  /** « 40 × 30 × 30 cm » */
+  dims: string
+  /** Pour quoi : « livres, vaisselle » */
+  use: string
+  /** Prix d'un carton (CHF), repris dans le devis */
+  price: number
+}
+
 export interface Settings {
   company: {
     name: string
@@ -205,6 +217,8 @@ export interface Settings {
   reminderDays: number
   conditions: string
   catalog: CatalogItem[]
+  /** Cartons proposés au client (formulaire) et ajoutés au devis : tailles S, M, L */
+  cartons: CartonSize[]
   messages: {
     send: string
     reminder: string

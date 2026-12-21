@@ -3,7 +3,8 @@
  * Les noms de champs sont ceux de ginier-co.ch/devis.html ; un champ inconnu s'affiche quand même (« Autres »).
  */
 import { countryCode, shortPlace, type PostalAddress } from './address'
-import type { Client, Quote, QuoteRequest, RequestStatus } from '../types'
+import { cartonLines } from './lines'
+import type { CartonSize, Client, Quote, QuoteRequest, RequestStatus } from '../types'
 
 export const REQUEST_STATUS: Record<RequestStatus, { label: string; tone: string }> = {
   nouvelle: { label: 'Nouvelle', tone: 'bg-terre text-white' },
@@ -53,9 +54,9 @@ export const REQUEST_SECTIONS: RequestSection[] = [
       { key: 'Nombre_meubles', label: 'Nombre de meubles' },
       { key: 'Descriptif_meubles', label: 'Meubles' },
       { key: 'Besoin_cartons', label: 'Besoin de cartons' },
-      { key: 'Cartons_S', label: 'Cartons S (40 × 30 × 30)' },
-      { key: 'Cartons_M', label: 'Cartons M (50 × 35 × 35)' },
-      { key: 'Cartons_L', label: 'Cartons L (60 × 40 × 40)' },
+      { key: 'Cartons_S', label: 'Cartons S' },
+      { key: 'Cartons_M', label: 'Cartons M' },
+      { key: 'Cartons_L', label: 'Cartons L' },
     ],
   },
   {
@@ -159,7 +160,7 @@ export function placeFromForm(d: Record<string, string>, side: 'depart' | 'arriv
  * Les détails (meubles, précisions…) ne vont PAS dans les remarques du devis, qui sont imprimées
  * sur le PDF du client : ils restent visibles à côté, dans « Demande du client ».
  */
-export function prefillQuote(q: Quote, r: QuoteRequest): Quote {
+export function prefillQuote(q: Quote, r: QuoteRequest, cartons: CartonSize[] = []): Quote {
   const d = r.data
   return {
     ...q,
@@ -170,6 +171,8 @@ export function prefillQuote(q: Quote, r: QuoteRequest): Quote {
       floor: floorFromForm(d.Etage_arrivee),
       elevator: elevatorFromForm(d.Ascenseur_arrivee),
     },
+    // cartons demandés : une ligne par taille avec le nombre et le prix des Réglages
+    lines: [...q.lines.filter((l) => l.description.trim() || l.unitPrice), ...cartonLines(d, cartons)],
     moveDate: dateFromForm(r.desiredDate || d.Date_souhaitee) || q.moveDate,
     volume: volumeFromForm(d) || q.volume,
   }

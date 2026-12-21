@@ -2,6 +2,7 @@ import { emptyLine } from '../data/defaults'
 import { formatCHF } from '../lib/format'
 import { lineTotal } from '../lib/totals'
 import type { CatalogItem, QuoteLine } from '../types'
+import { UNITS } from '../lib/lines'
 import { NumberInput } from './NumberInput'
 import { Button } from './ui'
 
@@ -9,10 +10,13 @@ export function LinesEditor({
   lines,
   catalog,
   onChange,
+  withActions = true,
 }: {
   lines: QuoteLine[]
   catalog: CatalogItem[]
   onChange: (lines: QuoteLine[]) => void
+  /** Boutons « Depuis le catalogue » et « Ajouter une ligne » en tête ; false s'ils sont placés ailleurs (LineActions) */
+  withActions?: boolean
 }) {
   const update = (id: string, patch: Partial<QuoteLine>) =>
     onChange(lines.map((l) => (l.id === id ? { ...l, ...patch } : l)))
@@ -27,6 +31,8 @@ export function LinesEditor({
 
   return (
     <div className="space-y-3">
+      {withActions && <LineActions lines={lines} catalog={catalog} onChange={onChange} />}
+      {lines.length === 0 && <p className="py-2 text-center text-sm text-encre/50">Aucune ligne : ajoutez une prestation.</p>}
       {lines.map((line, i) => (
         <div key={line.id} className="rounded-xl border border-vert/15 bg-creme-2/60 p-3">
           <input
@@ -43,12 +49,7 @@ export function LinesEditor({
             </label>
             <label className="text-xs text-encre/60">
               Unité
-              <input
-                value={line.unit}
-                onChange={(e) => update(line.id, { unit: e.target.value })}
-                placeholder="h, forfait…"
-                className="min-h-11 w-full rounded-xl border border-vert/20 bg-white px-3 text-[16px] outline-none focus:border-vert"
-              />
+              <UnitSelect value={line.unit} onChange={(unit) => update(line.id, { unit })} />
             </label>
             <label className="text-xs text-encre/60">
               Prix unitaire (CHF)
@@ -78,34 +79,69 @@ export function LinesEditor({
         </div>
       ))}
 
-      <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" onClick={() => onChange([...lines, emptyLine()])}>
-          + Ajouter une ligne
-        </Button>
-        {catalog.length > 0 && (
-          <select
-            value=""
-            onChange={(e) => {
-              const item = catalog.find((c) => c.id === e.target.value)
-              if (item)
-                onChange([
-                  ...lines.filter((l) => l.description.trim() || l.unitPrice),
-                  emptyLine({ description: item.description, unit: item.unit, unitPrice: item.unitPrice }),
-                ])
-            }}
-            className="min-h-11 rounded-xl border border-vert/25 bg-white px-3 font-semibold text-vert"
-            aria-label="Ajouter depuis le catalogue"
-          >
-            <option value="">+ Depuis le catalogue…</option>
-            {catalog.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.description} — {formatCHF(c.unitPrice)}
-                {c.unit ? ` / ${c.unit}` : ''}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
     </div>
+  )
+}
+
+/** « + Depuis le catalogue… » puis « + Ajouter une ligne » (au-dessus des lignes) */
+export function LineActions({
+  lines,
+  catalog,
+  onChange,
+}: {
+  lines: QuoteLine[]
+  catalog: CatalogItem[]
+  onChange: (lines: QuoteLine[]) => void
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {catalog.length > 0 && (
+        <select
+          value=""
+          onChange={(e) => {
+            const item = catalog.find((c) => c.id === e.target.value)
+            if (item)
+              onChange([
+                ...lines.filter((l) => l.description.trim() || l.unitPrice),
+                emptyLine({ description: item.description, unit: item.unit, unitPrice: item.unitPrice }),
+              ])
+          }}
+          className="min-h-11 rounded-xl border border-vert/25 bg-white px-3 font-semibold text-vert"
+          aria-label="Ajouter depuis le catalogue"
+        >
+          <option value="">+ Depuis le catalogue…</option>
+          {catalog.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.description} — {formatCHF(c.unitPrice)}
+              {c.unit ? ` / ${c.unit}` : ''}
+            </option>
+          ))}
+        </select>
+      )}
+      <Button variant="secondary" onClick={() => onChange([...lines, emptyLine()])}>
+        + Ajouter une ligne
+      </Button>
+    </div>
+  )
+}
+
+/** Unité choisie dans une liste (évite les fautes de frappe) ; une ancienne unité libre reste affichée */
+export function UnitSelect({ value, onChange }: { value: string; onChange: (unit: string) => void }) {
+  const unit = value.trim()
+  return (
+    <select
+      value={unit}
+      onChange={(e) => onChange(e.target.value)}
+      aria-label="Unité"
+      className="min-h-11 w-full rounded-xl border border-vert/20 bg-white px-2 text-[16px] outline-none focus:border-vert"
+    >
+      <option value="">—</option>
+      {UNITS.map((u) => (
+        <option key={u} value={u}>
+          {u}
+        </option>
+      ))}
+      {unit && !UNITS.includes(unit) ? <option value={unit}>{unit}</option> : null}
+    </select>
   )
 }

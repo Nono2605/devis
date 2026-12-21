@@ -6,10 +6,17 @@
 import { LOCAL_KEYS } from '../data/local'
 import { functionsUrl, supabase } from '../data/supabaseClient'
 import { uid } from './id'
-import type { QuoteRequest, RequestLink, Settings } from '../types'
+import { normalizeCartons } from './lines'
+import type { CartonSize, QuoteRequest, RequestLink, Settings } from '../types'
 
 export type LinkProblem = { status: 'used' | 'expired' | 'invalid' | 'error'; message: string }
-export type LinkInfo = { status: 'ok'; name: string; phone: string; email: string; company: { name: string; phone: string } } | LinkProblem
+/** Cartons montrés au client : sans les prix */
+export type PublicCarton = Omit<CartonSize, 'price'>
+export type LinkInfo =
+  | { status: 'ok'; name: string; phone: string; email: string; company: { name: string; phone: string }; cartons: PublicCarton[] }
+  | LinkProblem
+
+const publicCartons = (raw: unknown): PublicCarton[] => normalizeCartons(raw).map(({ size, name, dims, use }) => ({ size, name, dims, use }))
 
 export const FLOORS = ['Rez-de-chaussée', '1', '2', '3', '4', '5e et +']
 export const ELEVATORS = ['Aucun', 'Petit (2–4 personnes)', 'Grand (monte-charge)']
@@ -24,12 +31,6 @@ export const PARKING = ['Devant l’entrée', 'À moins de 50 m', 'Plus de 50 m 
 export const SERVICES = ['Déménagement', 'Transport de marchandise', 'Débarras', 'Aménagement d’intérieur']
 export const FURNITURE_OPTIONS = ['Démontage au départ', 'Remontage à l’arrivée', 'Emballage par nos soins']
 
-/** Cartons de déménagement : tailles courantes (dimensions indicatives, longueur × largeur × hauteur). */
-export const CARTONS: { key: 'Cartons_S' | 'Cartons_M' | 'Cartons_L'; size: string; name: string; dims: string; use: string }[] = [
-  { key: 'Cartons_S', size: 'S', name: 'Petit', dims: '40 × 30 × 30 cm', use: 'livres, vaisselle, objets lourds' },
-  { key: 'Cartons_M', size: 'M', name: 'Moyen', dims: '50 × 35 × 35 cm', use: 'objets courants, cuisine, salle de bain' },
-  { key: 'Cartons_L', size: 'L', name: 'Grand', dims: '60 × 40 × 40 cm', use: 'linge, coussins, objets légers' },
-]
 export const FITTING_OPTIONS = ['Pose de luminaires', 'Fixation TV au mur', 'Étagères / meubles muraux', 'Montage de meubles neufs']
 
 /** Lien de partage d'un jeton, sur l'adresse de l'app. */
@@ -77,13 +78,15 @@ export async function linkInfo(token: string): Promise<LinkInfo> {
     const problem = demoStatus(link)
     if (problem || !link) return problem ?? { status: 'invalid', message: 'Lien invalide' }
     let company = { name: '', phone: '' }
+    let cartons = publicCartons(null)
     try {
       const s = JSON.parse(localStorage.getItem(LOCAL_KEYS.settings) ?? '{}') as Partial<Settings>
       company = { name: s.company?.name ?? '', phone: s.company?.phone ?? '' }
+      cartons = publicCartons(s.cartons)
     } catch {
-      // réglages illisibles : sans nom d'entreprise
+      // réglages illisibles : sans nom d'entreprise, cartons par défaut
     }
-    return { status: 'ok', name: link.name, phone: link.phone, email: link.email, company }
+    return { status: 'ok', name: link.name, phone: link.phone, email: link.email, company, cartons }
   }
   try {
     const { status, body } = await call(token)
@@ -95,6 +98,8 @@ export async function linkInfo(token: string): Promise<LinkInfo> {
         phone: String(body.phone ?? ''),
         email: String(body.email ?? ''),
         company: { name: c.name ?? '', phone: c.phone ?? '' },
+        // ancienne fonction sans « cartons » : tailles par défaut
+        cartons: publicCartons(body.cartons),
       }
     }
     return failure(status, body)

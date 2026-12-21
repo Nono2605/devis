@@ -55,13 +55,20 @@ Deno.serve(async (req) => {
     if (req.method === 'GET') {
       // de quoi pré-remplir et afficher le nom de l'entreprise, rien d'autre
       const settings = await sb.from('settings').select('data').eq('id', 1).maybeSingle()
-      const company = (settings.data?.data as { company?: { name?: string; phone?: string } } | null)?.company
+      const data = settings.data?.data as { company?: { name?: string; phone?: string }; cartons?: unknown } | null
+      const company = data?.company
+      // tailles de cartons (sans les prix) : nom, dimensions, usage
+      const cartons = (Array.isArray(data?.cartons) ? data.cartons : [])
+        .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object')
+        .map((c) => ({ size: String(c.size ?? ''), name: String(c.name ?? ''), dims: String(c.dims ?? ''), use: String(c.use ?? '') }))
+        .filter((c) => ['S', 'M', 'L'].includes(c.size))
       return json({
         ok: true,
         name: link.name,
         phone: link.phone,
         email: link.email,
         company: { name: company?.name ?? '', phone: company?.phone ?? '' },
+        cartons,
       })
     }
   }

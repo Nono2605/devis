@@ -313,7 +313,18 @@ Deno.serve(async (req) => {
 			expired: true
 		}, 410);
 		if (req.method === "GET") {
-			const company = ((await sb.from("settings").select("data").eq("id", 1).maybeSingle()).data?.data)?.company;
+			const data = (await sb.from("settings").select("data").eq("id", 1).maybeSingle()).data?.data;
+			const company = data?.company;
+			const cartons = (Array.isArray(data?.cartons) ? data.cartons : []).filter((c) => !!c && typeof c === "object").map((c) => ({
+				size: String(c.size ?? ""),
+				name: String(c.name ?? ""),
+				dims: String(c.dims ?? ""),
+				use: String(c.use ?? "")
+			})).filter((c) => [
+				"S",
+				"M",
+				"L"
+			].includes(c.size));
 			return json({
 				ok: true,
 				name: link.name,
@@ -322,7 +333,8 @@ Deno.serve(async (req) => {
 				company: {
 					name: company?.name ?? "",
 					phone: company?.phone ?? ""
-				}
+				},
+				cartons
 			});
 		}
 	}

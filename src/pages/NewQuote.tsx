@@ -1,9 +1,10 @@
+import { labourLine } from '../lib/lines'
 import { formatAddress, hasAddress } from '../lib/address'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ClientPicker } from '../components/ClientPicker'
 import { BackLink, Header } from '../components/Header'
 import { Icon } from '../components/Icons'
-import { LinesEditor } from '../components/LinesEditor'
+import { LineActions, LinesEditor } from '../components/LinesEditor'
 import { NumberInput } from '../components/NumberInput'
 import { EditableSection, InfoLine, PlaceFields, placeText, TotalsList } from '../components/QuoteFields'
 import { ErrorBox } from '../components/QuoteCard'
@@ -72,6 +73,11 @@ async function requestClient(r: QuoteRequest): Promise<Client> {
   return matchClient(candidates, r) ?? (await data.createClient({ name: r.name, phone: r.phone, email: r.email }))
 }
 
+/** Nouveau devis : commence par une ligne « Main d’œuvre » (en heures) */
+function newQuote(settings: Settings): Quote {
+  return { ...blankQuote(uid(), '', settings), lines: [labourLine(settings.catalog)] }
+}
+
 export default function NewQuote({ clientId, requestId = null }: { clientId: string | null; requestId?: string | null }) {
   const { settings, loading } = useSettings()
   const [start, setStart] = useState<{ draft: Draft; resumed: boolean } | null>(null)
@@ -96,7 +102,7 @@ export default function NewQuote({ clientId, requestId = null }: { clientId: str
             return
           }
           const client = await requestClient(request)
-          const quote = prefillQuote(blankQuote(uid(), '', settings), request)
+          const quote = prefillQuote(newQuote(settings), request, settings.cartons)
           if (active) setStart({ draft: { quote: { ...quote, clientId: client.id }, client, step: 1, requestId }, resumed: false })
           return
         }
@@ -106,7 +112,7 @@ export default function NewQuote({ clientId, requestId = null }: { clientId: str
           return
         }
         const client = clientId ? await data.getClient(clientId) : null
-        if (active) setStart({ draft: { quote: blankQuote(uid(), '', settings), client, step: client ? 1 : 0 }, resumed: false })
+        if (active) setStart({ draft: { quote: newQuote(settings), client, step: client ? 1 : 0 }, resumed: false })
       } catch (e) {
         if (active) setError(e instanceof Error ? e.message : 'Chargement impossible')
       }
@@ -363,11 +369,10 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
         )}
 
         {current.key === 'prestations' && (
-          <Card>
-            <p className="mb-3 text-sm text-encre/60">
-              Mettez l’unité « h » sur la ligne des heures : elle sert à calculer la durée du déménagement dans le planning.
-            </p>
-            <LinesEditor lines={quote.lines} catalog={settings.catalog} onChange={(lines) => set('lines', lines)} />
+          <>
+            <LineActions lines={quote.lines} catalog={settings.catalog} onChange={(lines) => set('lines', lines)} />
+            <Card>
+            <LinesEditor lines={quote.lines} catalog={settings.catalog} withActions={false} onChange={(lines) => set('lines', lines)} />
             <div className="mt-3 flex justify-between border-t border-vert/10 pt-2 font-bold text-vert">
               <span>Sous-total</span>
               <span className="tabular-nums">{formatCHF(totals.subtotal)}</span>
@@ -378,7 +383,9 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
                 {quote.moveTime ? ` (de ${quote.moveTime} à ${endTime(quote.moveTime, duration)})` : ''}
               </p>
             )}
-          </Card>
+            <p className="mt-2 text-xs text-encre/50">L’unité « h » sert à calculer la durée du déménagement dans le planning.</p>
+            </Card>
+          </>
         )}
 
         {current.key === 'conditions' && (

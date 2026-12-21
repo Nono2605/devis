@@ -1,10 +1,10 @@
+import { cartonField } from '../lib/lines'
 import { COUNTRIES } from '../lib/address'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Icon } from '../components/Icons'
 import { Button, Field, TextArea } from '../components/ui'
 import {
   CARTON_COUNTS,
-  CARTONS,
   ELEVATORS,
   FITTING_OPTIONS,
   FLOORS,
@@ -17,6 +17,7 @@ import {
   SURFACES,
   submitLinkForm,
   type LinkInfo,
+  type PublicCarton,
 } from '../lib/publicForm'
 
 /**
@@ -170,14 +171,23 @@ function PlaceInputs({
 }
 
 /** Nombres de cartons S, M, L ; « ? » affiche les dimensions de la taille sous les champs */
-function CartonsFields({ v, set }: { v: (k: string) => string; set: (k: string) => (value: string) => void }) {
+function CartonsFields({
+  cartons,
+  v,
+  set,
+}: {
+  cartons: PublicCarton[]
+  v: (k: string) => string
+  set: (k: string) => (value: string) => void
+}) {
   const [help, setHelp] = useState<string | null>(null)
-  const shown = CARTONS.find((c) => c.key === help)
+  const list = cartons.map((c) => ({ ...c, key: cartonField(c.size) }))
+  const shown = list.find((c) => c.key === help)
   return (
     <div className="space-y-2 rounded-xl bg-creme p-3">
       <p className="text-sm text-encre/70">Combien environ ? Touchez « ? » pour voir les dimensions.</p>
       <div className="grid grid-cols-3 gap-3">
-        {CARTONS.map((c) => (
+        {list.map((c) => (
           <div key={c.key}>
             <div className="mb-1 flex items-center justify-between gap-1">
               <label htmlFor={c.key} className="text-sm font-medium text-encre/70">
@@ -210,10 +220,16 @@ function CartonsFields({ v, set }: { v: (k: string) => string; set: (k: string) 
       {shown && (
         <p role="status" className="rounded-lg bg-white px-3 py-2 text-sm text-encre/80">
           <span className="font-semibold">
-            Carton {shown.size} ({shown.name.toLowerCase()}) : {shown.dims}
+            Carton {shown.size}
+            {shown.name.trim() ? ` (${shown.name.trim().toLowerCase()})` : ''}
+            {shown.dims.trim() ? ` : ${shown.dims.trim()}` : ''}
           </span>
-          <br />
-          Pour {shown.use}.
+          {shown.use.trim() && (
+            <>
+              <br />
+              Pour {shown.use.trim()}.
+            </>
+          )}
         </p>
       )}
     </div>
@@ -328,7 +344,7 @@ function RequestForm({
     for (const [k, value] of Object.entries(f)) if (value.trim()) fields[k] = value.trim()
     if (!moving)
       for (const k of ['Adresse_arrivee', 'NPA_arrivee', 'Ville_arrivee', 'Pays_arrivee', 'Etage_arrivee', 'Ascenseur_arrivee']) delete fields[k]
-    if (fields.Besoin_cartons !== 'Oui') for (const c of CARTONS) delete fields[c.key]
+    if (fields.Besoin_cartons !== 'Oui') for (const size of ['S', 'M', 'L'] as const) delete fields[cartonField(size)]
     const services = furniture.filter((o) => FURNITURE_OPTIONS.includes(o))
     if (services.length) fields.Meubles = services.join(', ')
     if (fitting.length) fields.Amenagement = fitting.join(', ')
@@ -447,7 +463,7 @@ function RequestForm({
             />
             <span className="font-medium">Besoin de cartons</span>
           </label>
-          {v('Besoin_cartons') === 'Oui' && <CartonsFields v={v} set={set} />}
+          {v('Besoin_cartons') === 'Oui' && <CartonsFields cartons={info.cartons} v={v} set={set} />}
         </Section>
       )}
 

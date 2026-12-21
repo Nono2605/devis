@@ -1,3 +1,4 @@
+import { UnitSelect } from '../components/LinesEditor'
 import { useEffect, useRef, useState } from 'react'
 import { Header } from '../components/Header'
 import { PushCard } from '../components/PushCard'
@@ -17,7 +18,7 @@ import { cleanIban, INVOICE_MESSAGE_VARIABLES } from '../lib/invoices'
 import { MESSAGE_VARIABLES } from '../lib/messages'
 import { isIBANValid, isQRIBAN } from 'swissqrbill/utils'
 import { downloadBlob } from '../pdf/generate'
-import type { BankSettings, CatalogItem, Settings } from '../types'
+import type { BankSettings, CartonSize, CatalogItem, Settings } from '../types'
 import type { SettingsSection } from '../router'
 
 export const SECTION_TITLES: Record<SettingsSection, string> = {
@@ -236,7 +237,10 @@ function SettingsForm({ initial, section }: { initial: Settings; section: Settin
                   <li key={item.id} className="rounded-xl bg-creme-2 p-3">
                     <Field label="Description" value={item.description} onChange={(e) => patch({ description: e.target.value })} />
                     <div className="mt-2 grid grid-cols-[1fr_1.2fr_auto] items-end gap-2">
-                      <Field label="Unité" value={item.unit} placeholder="h, forfait…" onChange={(e) => patch({ unit: e.target.value })} />
+                      <label className="text-sm font-medium text-encre/70">
+                        Unité
+                        <UnitSelect value={item.unit} onChange={(unit) => patch({ unit })} />
+                      </label>
                       <label className="text-sm font-medium text-encre/70">
                         Prix (CHF)
                         <NumberInput money value={item.unitPrice} onChange={(n) => patch({ unitPrice: n })} />
@@ -255,6 +259,32 @@ function SettingsForm({ initial, section }: { initial: Settings; section: Settin
               })}
             </ul>
           )}
+        </Card>
+
+        <Card title="Cartons">
+          <p className="mb-3 text-sm text-encre/60">
+            Proposés dans le formulaire envoyé au client (« ? » montre le nom, les dimensions et l’usage, jamais le prix). Quand le
+            client en demande, le devis reprend une ligne par taille avec le nombre et le prix à la pièce.
+          </p>
+          <ul className="space-y-3">
+            {s.cartons.map((c) => {
+              const patch = (p: Partial<CartonSize>) => update({ ...s, cartons: s.cartons.map((x) => (x.size === c.size ? { ...x, ...p } : x)) })
+              return (
+                <li key={c.size} className="rounded-xl bg-creme-2 p-3">
+                  <p className="mb-2 font-semibold text-vert">Carton {c.size}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label="Nom" value={c.name} placeholder="ex. Petit" onChange={(e) => patch({ name: e.target.value })} />
+                    <label className="text-sm font-medium text-encre/70">
+                      Prix à la pièce (CHF)
+                      <NumberInput money value={c.price} onChange={(n) => patch({ price: n })} />
+                    </label>
+                  </div>
+                  <Field className="mt-2" label="Dimensions" value={c.dims} placeholder="ex. 40 × 30 × 30 cm" onChange={(e) => patch({ dims: e.target.value })} />
+                  <Field className="mt-2" label="Usage" value={c.use} placeholder="ex. livres, vaisselle" onChange={(e) => patch({ use: e.target.value })} />
+                </li>
+              )
+            })}
+          </ul>
         </Card>
 
         <Card title="Messages">
