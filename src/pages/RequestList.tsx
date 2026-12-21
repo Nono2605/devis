@@ -21,6 +21,14 @@ export default function RequestList() {
       <main className="mx-auto max-w-3xl space-y-3 p-3">
         {error && <ErrorBox message={error} onRetry={reload} />}
 
+        <div className="flex items-start gap-3 rounded-2xl bg-amber-50 p-3 text-sm text-amber-950 ring-1 ring-amber-200">
+          <span className="shrink-0 rounded-full bg-amber-500 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-white">À venir</span>
+          <span>
+            Le formulaire de ginier-co.ch n’est pas encore relié à l’app. En attendant, les demandes arrivent toujours par
+            e-mail ; dès que le site sera branché, elles apparaîtront ici avec une notification.
+          </span>
+        </div>
+
         <div className="grid grid-cols-2 gap-1 rounded-2xl bg-white p-1 shadow-sm ring-1 ring-vert/10" role="tablist">
           {(['nouvelles', 'toutes'] as Tab[]).map((t) => (
             <button
