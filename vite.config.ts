@@ -12,7 +12,9 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // la mise à jour est pilotée par src/components/UpdateBanner.tsx (vérification au retour dans l'app)
+      registerType: 'prompt',
+      injectRegister: false,
       includeAssets: ['icone.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'Devis Ginier & Co',
