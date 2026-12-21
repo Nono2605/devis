@@ -9,9 +9,10 @@ import { data, dataMode } from '../data'
 import { useData, useQuotes, useSettings } from '../data/hooks'
 import { formatDate } from '../lib/format'
 import { entryProblem, formatMinutes, workedMinutes } from '../lib/hours'
-import { DEFAULT_START } from '../lib/planning'
+import { workTimesFromQuote } from '../lib/planning'
+import { uid } from '../lib/id'
 import { backTarget, navigate } from '../router'
-import type { WorkEntry } from '../types'
+import type { Quote, WorkEntry } from '../types'
 
 /** `id` : identifiant de la saisie, ou « nouveau » (options `?date=yyyy-mm-dd&devis=<id>`). */
 export default function HoursEditor({ id }: { id: string }) {
@@ -60,14 +61,17 @@ const freeId = (name: string) => `libre:${name.trim().toLowerCase()}`
 
 function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; back: ReactNode }) {
   const session = useSession()
-  const { settings } = useSettings()
+  const { settings, reload: reloadSettings } = useSettings()
   const { data: quotes } = useQuotes()
   const [e, setE] = useState<WorkEntry>(initial)
   const [picked, setPicked] = useState<string[]>(initial.employeeId ? [initial.employeeId] : [])
-  const [other, setOther] = useState('')
+  /** Personnes ajoutées pendant la saisie (hors équipe enregistrée) */
+  const [extras, setExtras] = useState<{ id: string; name: string }[]>([])
+  const [newName, setNewName] = useState<string | null>(null)
+  /** Horaire saisi à la main ; sinon il suit le devis lié */
+  const [manual, setManual] = useState(!isNew)
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
-  const [startTouched, setStartTouched] = useState(!isNew)
 
   const isOwner = session.member.role === 'owner'
   const canEdit = isNew || isOwner || dataMode === 'demo' || e.createdBy === session.userId
@@ -77,8 +81,9 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
     // Saisie existante d'une personne retirée ou désactivée : on la garde visible
     if (!isNew && e.employeeId && !list.some((x) => x.id === e.employeeId) && !e.employeeId.startsWith('libre:'))
       list.push({ id: e.employeeId, name: e.employeeName })
+    for (const x of extras) if (!list.some((c) => c.id === x.id)) list.push(x)
     return list
-  }, [active, isNew, e.employeeId, e.employeeName])
+  }, [active, isNew, e.employeeId, e.employeeName, extras])
 
   // Devis proposés : acceptés (les plus proches de la date d'abord), plus celui déjà lié
   const quoteOptions = useMemo(
@@ -90,19 +95,50 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
   )
   const linked = quotes.find((q) => q.id === e.quoteId)
 
-  // Heure de début proposée : celle du rendez-vous du devis, sinon 08:00
+  // Devis lié : son horaire (date, début, durée) sert de base, sauf horaire modifié à la main
+  const { data: fullQuote } = useData(() => (e.quoteId ? data.getQuote(e.quoteId) : Promise.resolve(null)), null as Quote | null, [e.quoteId])
+  const fromQuote = fullQuote && fullQuote.id === e.quoteId ? workTimesFromQuote(fullQuote) : null
   useEffect(() => {
-    if (startTouched) return
-    setE((cur) => ({ ...cur, start: linked?.moveTime || DEFAULT_START }))
-  }, [linked?.moveTime, startTouched])
+    if (manual || !fromQuote) return
+    setE((cur) =>
+      cur.date === (fromQuote.date || cur.date) && cur.start === fromQuote.start && cur.end === fromQuote.end && cur.breakMinutes === 0
+        ? cur
+        : { ...cur, date: fromQuote.date || cur.date, start: fromQuote.start, end: fromQuote.end, breakMinutes: 0 },
+    )
+  }, [manual, fromQuote?.date, fromQuote?.start, fromQuote?.end]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = <K extends keyof WorkEntry>(k: K, v: WorkEntry[K]) => setE((cur) => ({ ...cur, [k]: v }))
   const minutes = workedMinutes(e)
-  const people = [
-    ...choices.filter((c) => picked.includes(c.id)),
-    ...(isNew && other.trim() ? [{ id: freeId(other), name: other.trim() }] : []),
-  ]
+  const people = choices.filter((c) => picked.includes(c.id))
+  const showTimes = manual || !e.quoteId
+
+  /** Nouvel employé : le patron l'ajoute à l'équipe (Réglages → Équipe) ; sinon, seulement pour cette saisie. */
+  async function addPerson() {
+    const name = (newName ?? '').trim()
+    if (!name) return
+    const known = choices.find((c) => c.name.toLowerCase() === name.toLowerCase())
+    if (known) {
+      setPicked((cur) => (isNew ? [...new Set([...cur, known.id])] : [known.id]))
+      setNewName(null)
+      return
+    }
+    let person = { id: freeId(name), name }
+    if (isOwner || dataMode === 'demo') {
+      try {
+        const id = uid()
+        await data.saveSettings({ ...settings, employees: [...settings.employees, { id, name, active: true }] })
+        person = { id, name }
+        reloadSettings()
+      } catch (x) {
+        setErr(`Employé non ajouté à l’équipe : ${x instanceof Error ? x.message : 'erreur'}`)
+      }
+    }
+    setExtras((cur) => [...cur, person])
+    setPicked((cur) => (isNew ? [...cur, person.id] : [person.id]))
+    setNewName(null)
+  }
   const editingFree = !isNew && e.employeeId.startsWith('libre:')
+  const linkedLabel = linked ? `${linked.number} · ${linked.clientName || 'sans nom'}` : ''
 
   function toggle(id: string) {
     if (!isNew) return setPicked([id])
@@ -191,14 +227,41 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
                     )
                   })}
                 </div>
-                {isNew && (
-                  <Field
-                    className="mt-3"
-                    label="Autre personne (extra, intérimaire…)"
-                    placeholder="Prénom et nom"
-                    value={other}
-                    onChange={(ev) => setOther(ev.target.value)}
-                  />
+                {newName === null ? (
+                  <button
+                    type="button"
+                    onClick={() => setNewName('')}
+                    className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-semibold border border-dashed border-vert/40 text-vert hover:bg-creme"
+                  >
+                    <Icon name="plus" size={16} /> Nouvel employé
+                  </button>
+                ) : (
+                  <div className="mt-3 flex items-end gap-2">
+                    <Field
+                      className="flex-1"
+                      label="Nouvel employé"
+                      placeholder="Prénom et nom"
+                      autoFocus
+                      value={newName}
+                      onChange={(ev) => setNewName(ev.target.value)}
+                      onKeyDown={(ev) => {
+                        if (ev.key === 'Enter') {
+                          ev.preventDefault()
+                          void addPerson()
+                        }
+                      }}
+                    />
+                    <Button onClick={() => void addPerson()} disabled={!newName.trim()}>
+                      Ajouter
+                    </Button>
+                  </div>
+                )}
+                {newName !== null && (
+                  <p className="mt-1 text-xs text-encre/60">
+                    {isOwner || dataMode === 'demo'
+                      ? 'Ajouté aussi à l’équipe (Réglages → Équipe).'
+                      : 'Ajouté pour cette saisie seulement ; le patron peut l’ajouter à l’équipe.'}
+                  </p>
                 )}
                 {isNew && people.length > 1 && (
                   <p className="mt-2 text-sm text-encre/60">Une saisie identique sera créée pour chacune des {people.length} personnes.</p>
@@ -208,63 +271,16 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
           </section>
 
           <section className="space-y-3 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-vert/10">
-            <Field label="Date" type="date" value={e.date} onChange={(ev) => set('date', ev.target.value)} />
-            <div className="grid grid-cols-2 gap-3">
-              <Field
-                label="Début"
-                type="time"
-                value={e.start}
-                onChange={(ev) => {
-                  setStartTouched(true)
-                  set('start', ev.target.value)
-                }}
-              />
-              <Field label="Fin" type="time" value={e.end} onChange={(ev) => set('end', ev.target.value)} />
-            </div>
-            <div>
-              <span className="mb-1 block text-sm font-medium text-encre/70">Pause (non payée)</span>
-              <div className="flex flex-wrap gap-2">
-                {[0, 15, 30, 45, 60].map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    aria-pressed={e.breakMinutes === m}
-                    onClick={() => set('breakMinutes', m)}
-                    className={`min-h-11 rounded-full px-4 text-sm font-semibold ring-1 ${
-                      e.breakMinutes === m ? 'bg-vert text-creme-2 ring-vert' : 'bg-creme-2 text-vert ring-vert/20 hover:bg-creme'
-                    }`}
-                  >
-                    {m === 0 ? 'Aucune' : `${m} min`}
-                  </button>
-                ))}
-                <label className="inline-flex min-h-11 items-center gap-2 text-sm">
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    step={5}
-                    aria-label="Pause en minutes"
-                    className="min-h-11 w-20 rounded-xl border border-vert/20 bg-creme-2 px-2 text-[16px]"
-                    value={e.breakMinutes}
-                    onChange={(ev) => set('breakMinutes', Math.max(0, Math.round(Number(ev.target.value) || 0)))}
-                  />
-                  min
-                </label>
-              </div>
-            </div>
-            <div className="flex items-center justify-between rounded-xl bg-creme px-3 py-2">
-              <span className="text-sm font-medium text-encre/70">Total {people.length > 1 ? 'par personne' : ''}</span>
-              <span className="font-titre text-xl text-vert">{formatMinutes(minutes)}</span>
-            </div>
-          </section>
-
-          <section className="space-y-3 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-vert/10">
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-encre/70">Déménagement (facultatif)</span>
+              <span className="mb-1 block font-semibold text-vert">Déménagement</span>
               <select
                 className="min-h-11 w-full rounded-xl border border-vert/20 bg-creme-2 px-3 text-[16px]"
                 value={e.quoteId ?? ''}
-                onChange={(ev) => set('quoteId', ev.target.value || null)}
+                onChange={(ev) => {
+                  set('quoteId', ev.target.value || null)
+                  // nouveau devis choisi : l'horaire repart de ce devis
+                  if (ev.target.value) setManual(false)
+                }}
               >
                 <option value="">— Aucun (dépôt, entretien…) —</option>
                 {quoteOptions.map((q) => (
@@ -275,6 +291,78 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
                 ))}
               </select>
             </label>
+
+            {!showTimes && (
+              <div className="rounded-xl bg-creme p-3">
+                <p className="text-sm text-encre/70">Horaire selon le devis {linkedLabel}</p>
+                {fromQuote ? (
+                  <p className="mt-1 font-semibold">
+                    {e.date ? formatDate(e.date) : 'Date à compléter'} · {e.start} – {e.end}
+                    {!fromQuote.fromLines && <span className="block text-xs font-normal text-encre/60">Forfait sans heures dans le devis : 4 h par défaut.</span>}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-sm text-encre/60">Chargement du devis…</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setManual(true)}
+                  className="mt-2 min-h-11 rounded-xl px-3 text-sm font-semibold text-vert ring-1 ring-vert/20 hover:bg-white"
+                >
+                  Modifier l’horaire (heures réelles, pause…)
+                </button>
+              </div>
+            )}
+
+            {showTimes && (
+              <>
+                <Field label="Date" type="date" value={e.date} onChange={(ev) => set('date', ev.target.value)} />
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Début" type="time" value={e.start} onChange={(ev) => set('start', ev.target.value)} />
+                  <Field label="Fin" type="time" value={e.end} onChange={(ev) => set('end', ev.target.value)} />
+                </div>
+                <div>
+                  <span className="mb-1 block text-sm font-medium text-encre/70">Pause (non payée)</span>
+                  <div className="flex flex-wrap gap-2">
+                    {[0, 15, 30, 45, 60].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        aria-pressed={e.breakMinutes === m}
+                        onClick={() => set('breakMinutes', m)}
+                        className={`min-h-11 rounded-full px-4 text-sm font-semibold ring-1 ${
+                          e.breakMinutes === m ? 'bg-vert text-creme-2 ring-vert' : 'bg-creme-2 text-vert ring-vert/20 hover:bg-creme'
+                        }`}
+                      >
+                        {m === 0 ? 'Aucune' : `${m} min`}
+                      </button>
+                    ))}
+                    <label className="inline-flex min-h-11 items-center gap-2 text-sm">
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        step={5}
+                        aria-label="Pause en minutes"
+                        className="min-h-11 w-20 rounded-xl border border-vert/20 bg-creme-2 px-2 text-[16px]"
+                        value={e.breakMinutes}
+                        onChange={(ev) => set('breakMinutes', Math.max(0, Math.round(Number(ev.target.value) || 0)))}
+                      />
+                      min
+                    </label>
+                  </div>
+                </div>
+                {e.quoteId && fromQuote && (
+                  <button type="button" onClick={() => setManual(false)} className="min-h-11 text-sm font-semibold text-vert underline">
+                    Reprendre l’horaire du devis ({fromQuote.start} – {fromQuote.end})
+                  </button>
+                )}
+              </>
+            )}
+
+            <div className="flex items-center justify-between rounded-xl bg-creme px-3 py-2">
+              <span className="text-sm font-medium text-encre/70">Total {people.length > 1 ? 'par personne' : ''}</span>
+              <span className="font-titre text-xl text-vert">{formatMinutes(minutes)}</span>
+            </div>
             <TextArea label="Remarque" rows={2} value={e.note} placeholder="Ex. : chargement la veille, heures sup. demandées par le client…" onChange={(ev) => set('note', ev.target.value)} />
           </section>
         </fieldset>

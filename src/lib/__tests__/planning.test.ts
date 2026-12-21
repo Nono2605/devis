@@ -98,3 +98,15 @@ describe('message WhatsApp pour l’équipe', () => {
     expect(m).not.toMatch(/\n\n\n/)
   })
 })
+
+describe('heures déduites du devis', () => {
+  it('début au rendez-vous, fin selon la durée du devis', async () => {
+    const { workTimesFromQuote } = await import('../planning')
+    expect(workTimesFromQuote({ moveDate: '2027-01-14', moveTime: '09:30', lines: [{ quantity: 5, unit: 'h' }] as Quote['lines'] })).toEqual({
+      date: '2027-01-14', start: '09:30', end: '14:30', minutes: 300, fromLines: true,
+    })
+    expect(workTimesFromQuote({ moveDate: '2027-01-14', moveTime: '', lines: [] })).toEqual({
+      date: '2027-01-14', start: '08:00', end: '12:00', minutes: 240, fromLines: false,
+    })
+  })
+})

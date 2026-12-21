@@ -6,6 +6,7 @@ import { InvoiceStateBadge, today } from '../components/InvoiceBits'
 import { LinesEditor } from '../components/LinesEditor'
 import { NumberInput } from '../components/NumberInput'
 import { ErrorBox } from '../components/QuoteCard'
+import { EditableSection, Missing } from '../components/QuoteFields'
 import { ShareSheet } from '../components/ShareSheet'
 import { Button, Card, Field, TextArea, Toggle } from '../components/ui'
 import { data } from '../data'
@@ -181,6 +182,8 @@ function DraftEditor({ initial, onIssued }: { initial: Loaded; onIssued: () => P
   }
 
   const isCredit = invoice.kind === 'credit_note'
+  /** Partie du brouillon ouverte en modification (une à la fois) */
+  const [editing, setEditing] = useState<'client' | 'subject' | 'lines' | 'price' | 'notes' | null>(null)
   const title = invoiceTitle(invoice)
   const final = finalizeSnapshot(snap, client, settings)
   const problems = issueProblems(invoice.kind, final, settings)
@@ -292,68 +295,99 @@ function DraftEditor({ initial, onIssued }: { initial: Loaded; onIssued: () => P
           </Button>
         </div>
 
-        <Card title="Client">
-          {isCredit ? (
-            <ClientSummary snap={snap} />
-          ) : (
-            <ClientPicker client={client} onSelect={selectClient} onEdit={editClient} />
-          )}
+        <EditableSection
+          title="Client"
+          canEdit={!isCredit}
+          editing={editing === 'client'}
+          onEdit={() => setEditing('client')}
+          onDone={() => setEditing(null)}
+          edit={<ClientPicker client={client} onSelect={selectClient} onEdit={editClient} />}
+        >
+          {snap.client.name.trim() ? <ClientSummary snap={snap} /> : <p className="text-sm"><Missing>Aucun client choisi</Missing></p>}
           {!isCredit && client && !client.address.trim() && (
             <p className="mt-2 text-xs text-encre/60">
               Sans adresse (ex. « Rue de la Paix 3, 1204 Genève »), la case « Payable par » du bulletin QR reste vide.
             </p>
           )}
-        </Card>
+        </EditableSection>
 
-        <Card title="Objet">
-          <Field
-            label="Objet de la facture"
-            value={snap.subject}
-            placeholder="ex. Déménagement du 14.01.2027"
-            onChange={(e) => setSnap({ subject: e.target.value })}
-          />
-        </Card>
+        <EditableSection
+          title="Objet"
+          editing={editing === 'subject'}
+          onEdit={() => setEditing('subject')}
+          onDone={() => setEditing(null)}
+          edit={
+            <Field
+              label="Objet de la facture"
+              value={snap.subject}
+              placeholder="ex. Déménagement du 14.01.2027"
+              onChange={(e) => setSnap({ subject: e.target.value })}
+            />
+          }
+        >
+          <p className="text-sm">{snap.subject.trim() || <Missing />}</p>
+        </EditableSection>
 
-        <Card title="Prestations">
-          {isCredit ? (
-            <LinesSummary snap={snap} />
-          ) : (
-            <LinesEditor lines={snap.lines} catalog={settings.catalog} onChange={(lines) => setSnap({ lines })} />
+        <EditableSection
+          title="Prestations"
+          canEdit={!isCredit}
+          editing={editing === 'lines'}
+          onEdit={() => setEditing('lines')}
+          onDone={() => setEditing(null)}
+          edit={<LinesEditor lines={snap.lines} catalog={settings.catalog} onChange={(lines) => setSnap({ lines })} />}
+        >
+          <LinesSummary snap={snap} />
+        </EditableSection>
+
+        <EditableSection
+          title="Prix et conditions"
+          canEdit={!isCredit}
+          editing={editing === 'price'}
+          onEdit={() => setEditing('price')}
+          onDone={() => setEditing(null)}
+          edit={
+            <div className="space-y-2">
+              <label className="flex items-center justify-between gap-3">
+                <span className="text-sm font-medium">Rabais (CHF)</span>
+                <NumberInput money value={snap.discount} onChange={(n) => setSnap({ discount: n })} className="max-w-36" />
+              </label>
+              <Toggle
+                label={`TVA ${snap.vatRate ?? settings.vat.rate} %`}
+                checked={snap.vatRate !== null}
+                onChange={(v) => setSnap({ vatRate: v ? settings.vat.rate : null }, true)}
+              />
+              <TotalsList snap={snap} label={`Total à payer${t.vatRate ? ' TTC' : ''}`} />
+            </div>
+          }
+        >
+          <TotalsList snap={snap} label={isCredit ? 'Montant crédité' : `Total à payer${t.vatRate ? ' TTC' : ''}`} />
+          {!isCredit && (
+            <p className="mt-2 text-xs text-encre/60">Échéance à l’émission : {settings.paymentDays} jours (Paramètres → Facturation).</p>
           )}
-        </Card>
+        </EditableSection>
 
-        <Card title="Total">
-          <div className="space-y-2">
-            {!isCredit && (
-              <>
-                <label className="flex items-center justify-between gap-3">
-                  <span className="text-sm font-medium">Rabais (CHF)</span>
-                  <NumberInput money value={snap.discount} onChange={(n) => setSnap({ discount: n })} className="max-w-36" />
-                </label>
-                <Toggle
-                  label={`TVA ${snap.vatRate ?? settings.vat.rate} %`}
-                  checked={snap.vatRate !== null}
-                  onChange={(v) => setSnap({ vatRate: v ? settings.vat.rate : null }, true)}
-                />
-              </>
-            )}
-            <TotalsList snap={snap} label={isCredit ? 'Montant crédité' : `Total à payer${t.vatRate ? ' TTC' : ''}`} />
-            {!isCredit && (
-              <p className="text-xs text-encre/60">
-                Échéance à l’émission : {settings.paymentDays} jours (Paramètres → Facturation).
-              </p>
-            )}
-          </div>
-        </Card>
-
-        <Card title={isCredit ? 'Motif / remarques' : 'Remarques'}>
-          <TextArea
-            value={snap.notes}
-            onChange={(e) => setSnap({ notes: e.target.value })}
-            placeholder={isCredit ? 'ex. Erreur sur le nombre d’heures' : 'Visibles sur la facture'}
-            rows={3}
-          />
-        </Card>
+        <EditableSection
+          title={isCredit ? 'Motif / remarques' : 'Remarques'}
+          editing={editing === 'notes'}
+          onEdit={() => setEditing('notes')}
+          onDone={() => setEditing(null)}
+          edit={
+            <TextArea
+              value={snap.notes}
+              onChange={(e) => setSnap({ notes: e.target.value })}
+              placeholder={isCredit ? 'ex. Erreur sur le nombre d’heures' : 'Visibles sur la facture'}
+              rows={3}
+            />
+          }
+        >
+          {snap.notes.trim() ? (
+            <p className="whitespace-pre-line text-sm">{snap.notes.trim()}</p>
+          ) : (
+            <p className="text-sm">
+              <Missing>{isCredit ? 'Aucun motif (conseillé)' : 'Aucune remarque'}</Missing>
+            </p>
+          )}
+        </EditableSection>
       </main>
     </>
   )

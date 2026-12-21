@@ -41,6 +41,23 @@ export function endTime(start: string, minutes: number): string {
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 }
 
+/**
+ * Horaire de travail déduit du devis (saisie des heures) : date du déménagement, début au rendez-vous
+ * (sinon 08:00), fin = début + durée des lignes en heures (sinon 4 h). Sans pause.
+ */
+export function workTimesFromQuote(q: Pick<Quote, 'moveDate' | 'moveTime' | 'lines'>): {
+  date: string
+  start: string
+  end: string
+  minutes: number
+  fromLines: boolean
+} {
+  const start = q.moveTime || DEFAULT_START
+  const lines = quoteDuration(q.lines)
+  const minutes = lines ?? DEFAULT_DURATION
+  return { date: q.moveDate, start, end: endTime(start, minutes), minutes, fromLines: lines !== null }
+}
+
 /** « 08:00 », ou « 08:00 – 13:00 » avec la durée du devis */
 export function timeLabel(q: Pick<QuoteSummary, 'moveTime'>, minutes?: number | null): string {
   const start = q.moveTime || DEFAULT_START
