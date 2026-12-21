@@ -1,0 +1,35 @@
+import { readFileSync } from 'node:fs'
+import { createPublicKey, verify } from 'node:crypto'
+import { build } from 'rolldown'
+import { describe, expect, it } from 'vitest'
+import { generateServerSecrets } from '../../components/PushSetup'
+import { b64urlDecode, b64urlEncode, vapidAuthorization } from '../../../supabase/functions/_shared/webpush.ts'
+
+describe('mise en route des notifications', () => {
+  it('les secrets générés dans l’app signent un jeton VAPID valide', async () => {
+    const s = Object.fromEntries((await generateServerSecrets()).map((x) => [x.name, x.value]))
+    expect(Object.keys(s)).toEqual(['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT', 'CRON_SECRET'])
+    expect(b64urlDecode(s.VAPID_PUBLIC_KEY as string)).toHaveLength(65)
+    expect((s.CRON_SECRET as string).length).toBeGreaterThanOrEqual(40)
+    const keys = { publicKey: s.VAPID_PUBLIC_KEY as string, privateKey: s.VAPID_PRIVATE_KEY as string, subject: s.VAPID_SUBJECT as string }
+    const header = await vapidAuthorization('https://web.push.apple.com/x', keys)
+    const [, h, c, sig] = /^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=/.exec(header) as unknown as string[]
+    const pub = b64urlDecode(keys.publicKey)
+    const key = createPublicKey({
+      key: { kty: 'EC', crv: 'P-256', x: b64urlEncode(pub.slice(1, 33)), y: b64urlEncode(pub.slice(33)) },
+      format: 'jwk',
+    })
+    expect(verify('sha256', Buffer.from(`${h}.${c}`), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(sig as string, 'base64url'))).toBe(true)
+  })
+
+  it('le fichier à coller dans Supabase est à jour (sinon : npm run push:bundle)', async () => {
+    const out = await build({
+      input: 'supabase/functions/notify/index.ts',
+      external: [/^npm:/],
+      platform: 'neutral',
+      write: false,
+      output: { format: 'esm' },
+    })
+    expect(readFileSync('supabase/dashboard/notify.ts', 'utf8')).toContain(out.output[0].code)
+  })
+})

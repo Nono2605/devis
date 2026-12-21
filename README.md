@@ -121,6 +121,7 @@ supabase/
   install_all.sql toutes les migrations en un fichier (généré : npm run db:bundle)
   setup_owner.sql ajout du patron dans members (à lancer une fois)
   cron_notify.sql tâche quotidienne des notifications push
+  dashboard/notify.ts fonction notify en un fichier, à coller dans l'éditeur Supabase (npm run push:bundle)
   cron_reminders.sql ancienne relance auto par e-mail (à ne plus lancer)
   tests/          simulation Supabase + tests RLS pour PostgreSQL local
 src/
@@ -191,33 +192,27 @@ supprimer la tâche planifiée dans Supabase (Database → Cron).
 
 ### 1 ter. Notifications push
 
-À faire une fois, avec la [Supabase CLI](https://supabase.com/docs/guides/cli) connectée au projet
-(`npx supabase login` puis `npx supabase link --project-ref <ref>`).
+Tout se fait dans le navigateur, sans le projet sur un ordinateur. Aucun e-mail n'est envoyé : les notifications
+arrivent uniquement dans l'app installée sur l'écran d'accueil.
 
-1. Générer les clés (sur votre PC, dans le dossier du projet) :
-
-   ```bash
-   npm run push:keys
-   ```
-
-2. Enregistrer les secrets de la fonction : Supabase → Edge Functions → Secrets (ou `npx supabase secrets set …`) :
-   - `VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY` : les deux lignes affichées à l'étape 1 ;
-   - `VAPID_SUBJECT` : `https://ginier-co.ch` (adresse du site, exigée par Apple comme simple identifiant de l'expéditeur ;
-     aucun e-mail n'est envoyé, les notifications arrivent uniquement dans l'app sur l'iPhone) ;
-   - `CRON_SECRET` : une longue chaîne aléatoire de votre choix.
-
-   La clé privée reste uniquement dans ces secrets : ni Vercel, ni GitHub.
-3. Déployer la fonction :
-
-   ```bash
-   npx supabase functions deploy notify --no-verify-jwt
-   ```
-
-   `--no-verify-jwt` est voulu : la tâche du matin est protégée par `CRON_SECRET`, et l'essai vérifie le compte connecté.
-4. Lancer la migration `20261226090000_push.sql` (ou `install_all.sql`), puis remplir et lancer
-   `supabase/cron_notify.sql` dans le SQL Editor (tâche chaque matin vers 7 h 45).
-5. Sur l'iPhone, dans l'app ouverte depuis l'écran d'accueil : Réglages → Notifications → « Activer les notifications »,
+1. **Migrations** : lancer `20261226090000_push.sql` puis `20261227090000_reopen_guard.sql` dans le SQL Editor.
+2. **Secrets** : dans l'app (connecté en patron), Réglages → Notifications → « Mise en route du serveur » →
+   « Générer les secrets ». Copier les 4 valeurs dans Supabase → Edge Functions → Secrets (nom et valeur) :
+   `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`https://ginier-co.ch`, simple identifiant exigé par Apple),
+   `CRON_SECRET`. Garder `CRON_SECRET` sous la main pour l'étape 4. La clé privée ne va nulle part ailleurs.
+3. **Fonction** : Supabase → Edge Functions → « Deploy a new function » → « Via Editor ». Nom : `notify`.
+   Remplacer tout le code par le contenu de [`supabase/dashboard/notify.ts`](supabase/dashboard/notify.ts)
+   (sur GitHub : bouton « Copy raw file »), puis « Deploy function ». Ensuite, dans la fonction → Details (ou Settings),
+   **désactiver « Enforce JWT verification »** et enregistrer : la tâche du matin est protégée par `CRON_SECRET`,
+   et l'essai vérifie le compte connecté.
+4. **Tâche du matin** : ouvrir `supabase/cron_notify.sql`, remplacer `<ref>` (référence du projet, dans l'adresse
+   `https://<ref>.supabase.co`) et `<CRON_SECRET>`, puis le lancer dans le SQL Editor (chaque matin vers 7 h 45).
+5. **iPhone** : ouvrir l'app depuis l'écran d'accueil → Réglages → Notifications → « Activer les notifications »,
    accepter, puis « Envoyer un essai ». Chaque personne active les notifications sur ses propres appareils.
+
+Avec la Supabase CLI (facultatif) : `npm run push:keys` pour les clés,
+`npx supabase functions deploy notify --no-verify-jwt` pour la fonction. Après une modification de
+`supabase/functions/notify` ou `_shared`, régénérer le fichier à coller avec `npm run push:bundle`.
 
 Contrôle sans rien envoyer :
 

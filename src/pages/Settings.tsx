@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Header } from '../components/Header'
 import { PushCard } from '../components/PushCard'
+import { PushSetup } from '../components/PushSetup'
 import { Icon } from '../components/Icons'
 import { NumberInput } from '../components/NumberInput'
 import { Button, Card, Field, TextArea, Toggle } from '../components/ui'
@@ -316,7 +317,12 @@ function SettingsForm({ initial, section }: { initial: Settings; section: Settin
 
         </fieldset>
 
-        {section === 'notifications' && <PushCard />}
+        {section === 'notifications' && (
+          <>
+            <PushCard />
+            {isOwner && <PushSetup />}
+          </>
+        )}
 
         {section === 'sauvegarde' && (
         <>

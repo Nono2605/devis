@@ -90,7 +90,7 @@ SQL
 
 SUPABASE_URL=http://localhost:54321 SUPABASE_SERVICE_ROLE_KEY=$(jwt service_role) SUPABASE_ANON_KEY=$(jwt anon) \
 CRON_SECRET=secret-cron VAPID_PUBLIC_KEY=$(K vapid.pub) VAPID_PRIVATE_KEY=$(K vapid.priv) VAPID_SUBJECT=mailto:test@example.ch \
-"$DENO" run --allow-net --allow-env --quiet supabase/functions/notify/index.ts >"$TMP/fn.log" 2>&1 &
+"$DENO" run --allow-net --allow-env --quiet "${NOTIFY_ENTRY:-supabase/functions/notify/index.ts}" >"$TMP/fn.log" 2>&1 &
 PIDS="$PIDS $!"
 for _ in $(seq 1 60); do curl -s -o /dev/null localhost:8000 && break; sleep 0.5; done
 
