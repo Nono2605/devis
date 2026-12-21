@@ -24,6 +24,7 @@ import { CHANNEL_LABELS, type Channel, type Client, type NewQuoteEvent, type Pla
 import { EVENT_LABELS } from './eventLabels'
 import { EditableSection, InfoLine, Missing, PlaceFields, placeText, TotalsList } from '../components/QuoteFields'
 import { TeamWhatsApp } from '../components/TeamWhatsApp'
+import { FoldCard } from '../components/FoldCard'
 
 type SaveState = 'saved' | 'pending' | 'saving' | 'error'
 
@@ -482,6 +483,11 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
               </Button>
             </>
           )}
+          {quote.status === 'accepte' && !invoices.some((i) => i.kind === 'invoice' && i.status !== 'cancelled') && (
+            <Button className="col-span-2" onClick={onCreateInvoice}>
+              🧾 Créer la facture
+            </Button>
+          )}
           {closed && !lock && (
             <Button variant="secondary" className="col-span-2" disabled={reopening} onClick={() => void onReopen()}>
               {reopening ? 'Annulation de la facture…' : 'Rouvrir le devis'}
@@ -718,10 +724,10 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
           </div>
         )}
 
-        {(quote.status === 'accepte' || invoices.length > 0) && (
+        {invoices.length > 0 && (
           <Card title="Facturation">
             {invoices.length > 0 && (
-              <ul className="mb-3 space-y-2">
+              <ul className="space-y-2">
                 {invoices.map((inv) => (
                   <li key={inv.id}>
                     <InvoiceRow invoice={inv} />
@@ -729,16 +735,11 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
                 ))}
               </ul>
             )}
-            {quote.status === 'accepte' && !invoices.some((i) => i.kind === 'invoice' && i.status !== 'cancelled') && (
-              <Button className="w-full" onClick={onCreateInvoice}>
-                🧾 Créer la facture
-              </Button>
-            )}
           </Card>
         )}
 
         {quote.status === 'accepte' && (
-          <Card title="Planning">
+          <FoldCard name="planning" title="Planning" summary={quote.moveDate ? `${formatDate(quote.moveDate)} · ${timeLabel(quote, duration)}` : 'Date du déménagement à compléter'}>
             {quote.moveDate ? (
               <>
                 <p className="text-sm">
@@ -768,21 +769,17 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
             ) : (
               <p className="text-sm text-encre/60">Indiquez la date du déménagement (onglet Devis → Déménagement) pour l’ajouter au planning.</p>
             )}
-          </Card>
+          </FoldCard>
         )}
 
         {(quote.status === 'accepte' || expenses.length > 0) && (
-          <Card
-            title="Dépenses du déménagement"
-            actions={
-              <a
-                href={`#/depenses/nouvelle?devis=${quote.id}`}
-                className="inline-flex min-h-10 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-terre hover:bg-terre/10"
-              >
-                <Icon name="camera" size={18} /> Ticket
-              </a>
-            }
-          >
+          <FoldCard name="depenses" title="Dépenses du déménagement" summary={expenses.length ? `${expenses.length} ticket${expenses.length > 1 ? 's' : ''} · ${formatCHF(spentTotal)}` : 'Aucun ticket'}>
+            <a
+              href={`#/depenses/nouvelle?devis=${quote.id}`}
+              className="mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-terre ring-1 ring-terre/30 hover:bg-terre/10"
+            >
+              <Icon name="camera" size={18} /> Ajouter un ticket
+            </a>
             {expenses.length === 0 ? (
               <p className="text-sm text-encre/60">Aucun ticket lié. Ajoutez carburant, location, matériel… pour connaître la marge.</p>
             ) : (
@@ -815,7 +812,7 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
                 )}
               </>
             )}
-          </Card>
+          </FoldCard>
         )}
 
         {tab === 'devis' && (
@@ -840,17 +837,13 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
           </div>
         )}
         {(quote.status === 'accepte' || work.length > 0) && (
-          <Card
-            title="Heures de l’équipe (interne)"
-            actions={
-              <a
-                href={`#/heures/nouveau?date=${quote.moveDate}&devis=${encodeURIComponent(quote.id)}`}
-                className="inline-flex min-h-10 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-vert hover:bg-vert/10"
-              >
-                <Icon name="clock" size={18} /> Saisir
-              </a>
-            }
-          >
+          <FoldCard name="heures" title="Heures de l’équipe (interne)" summary={work.length ? `${formatMinutes(sumMinutes(work))} · ${totalsByEmployee(work).length} personne${totalsByEmployee(work).length > 1 ? 's' : ''}` : 'Aucune heure saisie'}>
+            <a
+              href={`#/heures/nouveau?date=${quote.moveDate}&devis=${encodeURIComponent(quote.id)}`}
+              className="mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-vert ring-1 ring-vert/20 hover:bg-vert/10"
+            >
+              <Icon name="clock" size={18} /> Saisir des heures
+            </a>
             <p className="mb-2 text-xs text-encre/60">
               Heures de vos employés sur ce déménagement, pour la paie. N’apparaît ni sur le devis ni sur la facture.
             </p>
@@ -872,7 +865,7 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
                 </p>
               </>
             )}
-          </Card>
+          </FoldCard>
         )}
       </main>
 
