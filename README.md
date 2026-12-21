@@ -5,7 +5,7 @@ Web app installable (PWA) pour créer, envoyer et suivre les devis de **Ginier &
 
 Le plan de développement complet, par phases, est dans [`PLAN.md`](PLAN.md).
 
-## État actuel (phases 0 à 3)
+## État actuel (phases 0 à 3, plus dépenses)
 
 - **Connexion** par e-mail et mot de passe (inscription désactivée côté Supabase), session persistante. Accès réservé aux membres (`members` : rôle `owner` ou `staff`).
 - **Données dans Supabase** (Postgres) : clients, devis, lignes et historique, synchronisés entre l'iPhone et l'ordinateur. L'app recharge les données quand on y revient.
@@ -24,7 +24,11 @@ Le plan de développement complet, par phases, est dans [`PLAN.md`](PLAN.md).
 - **Paiement** : « Marquer payée » avec la date, ou annuler le paiement. Statuts affichés : brouillon, à payer, en retard, payée, annulée, avoir.
 - **Envoi et rappel de paiement** : PDF par partage, WhatsApp ou e-mail avec message préparé, enregistré dans l'historique de la facture. Les rappels sont manuels.
 - **Liste des factures** (`#/factures`) : filtres (impayées, en retard, payées, brouillons, avoirs), recherche, total impayé, badge des retards sur l'onglet. **Export CSV** pour la comptabilité (séparateur `;`, UTF-8, avoirs en négatif). Carte « Factures impayées » à l'accueil, factures dans la fiche client et dans le devis.
-- **Paramètres** (modifiables par le patron seulement) : entreprise, logo, TVA, délais, catalogue, messages, conditions, **facturation** (IBAN ou QR-IBAN, titulaire et adresse du compte, délai de paiement, pied de facture, messages d'envoi et de rappel). Export et import JSON (l'import accepte aussi les fichiers de l'ancienne version).
+- **Navigation** : barre du bas Accueil · Devis · Factures · Dépenses · Plus, une couleur par espace (vert pour les devis, bleu pour les factures, terre pour les dépenses). « Plus » regroupe les clients, l'export comptable, les réglages par thème et le compte.
+- **Accueil** : actions rapides (+ Devis, + Facture, + Ticket), « À faire » (relances, factures en retard, dépenses à rembourser), le mois en cours (devis acceptés, encaissé, dépensé) et le suivi (devis en attente, impayés, taux d'acceptation).
+- **Dépenses** : photo du ticket (appareil photo ou galerie, réduite à 1600 px en JPEG, stockage privé `receipts`), montant TTC au centime (un ticket n'est pas arrondi à 0.05), date, fournisseur, catégorie, mode de paiement, TVA facultative, déménagement concerné, remarque. « Payé de ma poche » → à rembourser, puis « Déjà remboursé ». Total du mois par catégorie. Dans un devis : dépenses liées et marge (avant salaires). Suppression par le patron ou la personne qui a saisi le ticket.
+- **Export comptable** (Plus → Export comptable) : période au choix, CSV des factures, CSV des dépenses, et ZIP des photos des tickets (nommées date_catégorie_fournisseur_montant.jpg, avec la liste des dépenses).
+- **Paramètres** (modifiables par le patron seulement) : entreprise, logo, TVA, délais, catalogue, messages, conditions, **catégories de dépenses**, **facturation** (IBAN ou QR-IBAN, titulaire et adresse du compte, délai de paiement, pied de facture, messages d'envoi et de rappel). Export et import JSON (l'import accepte aussi les fichiers de l'ancienne version).
 
 Sans Supabase configuré, `npm run dev` démarre en **mode démo** (données dans le navigateur, bandeau jaune).
 En production, l'app refuse de démarrer sans les variables Supabase.
@@ -116,7 +120,7 @@ src/
               connexion, import, hooks React
   lib/        logique pure testée : formats CHF/dates, totaux, TVA, arrondi 0.05,
               numérotation, messages, téléphones wa.me, relances
-  pages/      écrans : connexion, devis, éditeur, clients, fiche client, paramètres
+  pages/      écrans : accueil, devis, factures, dépenses, plus (clients, export, paramètres par thème)
   components/ composants d'interface
   pdf/        PDF du devis et de la facture, bulletin QR (qrBill.ts : SVG swissqrbill → formes react-pdf)
 scripts/icons.mjs   régénère les icônes PNG et le logo PDF à partir de public/icone.svg et logo.svg
@@ -162,8 +166,9 @@ Le script a besoin de Playwright et de Chromium. Un autre logo pour le PDF peut 
 7. Dans l'app : **Paramètres → Facturation**, saisir l'IBAN (ou le QR-IBAN fourni par la banque), le titulaire
    et l'adresse du compte. Sans eux, une facture ne peut pas être émise.
 
-**Mise à jour d'une base existante** (par exemple pour la phase 3) : lancer seulement la nouvelle migration
-(`supabase/migrations/20261221090000_invoices.sql`) dans SQL Editor, ou `supabase db push`. Relancer
+**Mise à jour d'une base existante** : lancer seulement les nouvelles migrations dans SQL Editor, dans l'ordre
+(phase 3 : `20261221090000_invoices.sql` ; dépenses : `20261222090000_expenses.sql`, qui crée aussi le stockage
+privé `receipts` des photos de tickets), ou `supabase db push`. Relancer
 `install_all.sql` en entier fonctionne aussi : toutes les migrations sont relançables sans erreur et ne suppriment rien.
 
 L'offre gratuite suffit pour tester. Pour l'usage réel, il faut l'offre Pro : un projet gratuit est mis
