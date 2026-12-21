@@ -521,20 +521,32 @@ function TeamCard({ s, update }: { s: Settings; update: (next: Settings) => void
       }
     >
       <p className="mb-3 text-sm text-encre/60">
-        Proposés lors de la saisie des heures. Désactivez une personne qui ne travaille plus chez vous : ses heures passées restent
+        Proposés lors de la saisie des heures et pour leur envoyer un rendez-vous sur WhatsApp (devis accepté). Désactivez une personne qui ne travaille plus chez vous : ses heures passées restent
         visibles.
       </p>
       {list.length === 0 && <p className="text-sm text-encre/60">Aucun employé pour l’instant.</p>}
       <ul className="space-y-2">
         {list.map((e, i) => (
           <li key={e.id} className="flex items-center gap-2">
-            <input
-              className="min-h-11 w-full rounded-xl border border-vert/20 bg-creme-2 px-3 text-[16px] outline-none focus:border-vert focus:ring-2 focus:ring-vert/20"
-              value={e.name}
-              aria-label={`Employé ${i + 1}`}
-              placeholder="Prénom et nom"
-              onChange={(ev) => set(list.map((x) => (x.id === e.id ? { ...x, name: ev.target.value } : x)))}
-            />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <input
+                className="min-h-11 w-full rounded-xl border border-vert/20 bg-creme-2 px-3 text-[16px] outline-none focus:border-vert focus:ring-2 focus:ring-vert/20"
+                value={e.name}
+                aria-label={`Employé ${i + 1}`}
+                placeholder="Prénom et nom"
+                onChange={(ev) => set(list.map((x) => (x.id === e.id ? { ...x, name: ev.target.value } : x)))}
+              />
+              <input
+                className="min-h-11 w-full rounded-xl border border-vert/20 bg-creme-2 px-3 text-[16px] outline-none focus:border-vert focus:ring-2 focus:ring-vert/20"
+                type="tel"
+                inputMode="tel"
+                autoComplete="off"
+                value={e.phone ?? ''}
+                aria-label={`Mobile de ${e.name || `l’employé ${i + 1}`}`}
+                placeholder="Mobile (WhatsApp), facultatif"
+                onChange={(ev) => set(list.map((x) => (x.id === e.id ? { ...x, phone: ev.target.value } : x)))}
+              />
+            </div>
             <div className="shrink-0">
               <Toggle
                 label={e.active ? 'Actif' : 'Inactif'}

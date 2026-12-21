@@ -6,11 +6,12 @@ import { downloadMovesIcs } from '../components/PlanningBits'
 import { ErrorBox } from '../components/QuoteCard'
 import { Toggle } from '../components/ui'
 import { data } from '../data'
-import { useQuotes } from '../data/hooks'
+import { useQuotes, useSettings } from '../data/hooks'
 import { formatCHF } from '../lib/format'
 import { monthLabel, shiftMonth } from '../lib/months'
 import { dayLabel, mapsUrl, monthGrid, plannedMoves, quoteDuration, timeLabel } from '../lib/planning'
-import type { Quote, QuoteSummary } from '../types'
+import { TeamWhatsApp } from '../components/TeamWhatsApp'
+import type { Employee, Quote, QuoteSummary } from '../types'
 
 const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 
@@ -18,6 +19,7 @@ const isPending = (q: QuoteSummary) => q.status !== 'accepte'
 
 export default function Planning() {
   const { data: quotes, loading, error, reload } = useQuotes()
+  const { settings } = useSettings()
   const day = today()
   const [month, setMonth] = useState(day.slice(0, 7))
   const [selected, setSelected] = useState(day)
@@ -126,7 +128,7 @@ export default function Planning() {
         ) : ofDay.length === 0 ? (
           <p className="rounded-2xl bg-white p-4 text-sm text-encre/60 shadow-sm ring-1 ring-vert/10">Aucun déménagement ce jour-là.</p>
         ) : (
-          ofDay.map((q) => <MoveCard key={q.id} move={q} />)
+          ofDay.map((q) => <MoveCard key={q.id} move={q} employees={settings.employees} />)
         )}
 
         {ofMonth.length > 0 && (
@@ -156,7 +158,7 @@ export default function Planning() {
   )
 }
 
-function MoveCard({ move: q }: { move: QuoteSummary }) {
+function MoveCard({ move: q, employees }: { move: QuoteSummary; employees: Employee[] }) {
   const [full, setFull] = useState<Quote | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -240,6 +242,18 @@ function MoveCard({ move: q }: { move: QuoteSummary }) {
         </ul>
         {full?.volume && <p className="text-sm"><span className="font-semibold">Volume :</span> {full.volume}</p>}
         {full?.notes.trim() && <p className="whitespace-pre-line rounded-xl bg-creme p-2 text-sm">{full.notes.trim()}</p>}
+        {full && !isPending(q) && (
+          <TeamWhatsApp
+            quote={full}
+            contact={{ name: q.clientName, phone: q.clientPhone }}
+            employees={employees}
+            onSent={(who) =>
+              void data
+                .addEvent(q.id, { type: 'note', channel: 'whatsapp', message: `Rendez-vous envoyé sur WhatsApp à ${who}` })
+                .catch(() => undefined)
+            }
+          />
+        )}
       </div>
       {/* Ajout au calendrier : seulement pour un devis accepté */}
       <div className="grid grid-cols-3 border-t border-vert/10 text-sm font-semibold text-vert">

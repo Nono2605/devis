@@ -151,6 +151,43 @@ export function eventDescription({ quote: q, client, url, total }: MoveEvent): s
     .join('\n')
 }
 
+/**
+ * Message WhatsApp pour prévenir un employé du rendez-vous : date, heure, durée, client, adresses
+ * (avec lien Plans), volume, remarques. Jamais les prix.
+ */
+export function teamMessage(
+  q: Pick<Quote, 'number' | 'moveDate' | 'moveTime' | 'lines' | 'origin' | 'destination' | 'volume' | 'notes'>,
+  contact: { name: string; phone: string },
+  employeeName = '',
+): string {
+  const start = q.moveTime || DEFAULT_START
+  const minutes = quoteDuration(q.lines)
+  const end = endTime(start, minutes ?? DEFAULT_DURATION)
+  const where = (label: string, p: Quote['origin']) => {
+    if (!p.address) return ''
+    const extra = [p.floor ? `étage ${p.floor}` : '', p.elevator ? 'ascenseur' : p.floor ? 'sans ascenseur' : ''].filter(Boolean).join(', ')
+    return `📍 ${label} : ${p.address}${extra ? ` (${extra})` : ''}\n${mapsUrl(p.address)}`
+  }
+  const first = employeeName.trim().split(/\s+/)[0] ?? ''
+  return [
+    `Bonjour${first ? ` ${first}` : ''},`,
+    '',
+    `Déménagement le ${q.moveDate ? dayLabel(q.moveDate).toLowerCase() : '(date à confirmer)'} à ${start}` +
+      (q.moveTime ? '' : ' (heure à confirmer)') +
+      `, fin prévue vers ${end}${minutes ? '' : ' (durée estimée)'}.`,
+    contact.name.trim() ? `👤 Client : ${contact.name.trim()}${contact.phone.trim() ? `, ${contact.phone.trim()}` : ''}` : '',
+    where('Départ', q.origin),
+    where('Arrivée', q.destination),
+    q.volume.trim() ? `📦 Volume : ${q.volume.trim()}` : '',
+    q.notes.trim() ? `📝 ${q.notes.trim()}` : '',
+    '',
+    `Réf. ${q.number}. Merci de confirmer.`,
+  ]
+    .filter((l, i, a) => l !== '' || (i > 0 && a[i - 1] !== ''))
+    .join('\n')
+    .trim()
+}
+
 export function eventTitle(q: Quote, client: Client | null): string {
   return `Déménagement ${client?.name || 'client'} (${q.number})`
 }

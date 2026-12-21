@@ -135,7 +135,12 @@ export function mergeSettings(partial: unknown): Settings {
     employees: Array.isArray(p.employees)
       ? p.employees
           .filter((e): e is Employee => !!e && typeof e === 'object' && typeof (e as Employee).id === 'string')
-          .map((e) => ({ id: e.id, name: String(e.name ?? ''), active: e.active !== false }))
+          .map((e) => ({
+            id: e.id,
+            name: String(e.name ?? ''),
+            active: e.active !== false,
+            ...(typeof e.phone === 'string' && e.phone.trim() ? { phone: e.phone } : {}),
+          }))
       : [],
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Client, Quote, QuoteSummary } from '../../types'
-import { endTime, monthGrid, movesToIcs, plannedMoves, quoteDuration, timeLabel } from '../planning'
+import { endTime, monthGrid, movesToIcs, plannedMoves, quoteDuration, teamMessage, timeLabel } from '../planning'
 
 const quote: Quote = {
   id: 'q-1', number: 'D-2027-004', status: 'accepte', clientId: 'c1',
@@ -67,5 +67,34 @@ describe('planning', () => {
     expect(ics).toContain('DTEND;TZID=Europe/Zurich:20270714T140000')
     expect(ics.replace(/\r\n /g, '')).toContain('Durée prévue : 6 h 30 (selon le devis)')
     expect(ics).not.toContain('Heure non précisée')
+  })
+})
+
+describe('message WhatsApp pour l’équipe', () => {
+  const q = {
+    number: 'D-2027-012',
+    moveDate: '2027-01-14',
+    moveTime: '09:30',
+    lines: [{ quantity: 5, unit: 'h' }, { quantity: 1, unit: 'forfait' }] as Quote['lines'],
+    origin: { address: 'Rue du Rhône 12, 1204 Genève', floor: '3', elevator: true },
+    destination: { address: 'Route de Chêne 5, 1208 Genève', floor: '', elevator: false },
+    volume: '20 m³',
+    notes: 'Piano au salon',
+  }
+  it('contient le rendez-vous, le client et les adresses, sans les prix', () => {
+    const m = teamMessage(q, { name: 'Famille Dupont', phone: '079 123 45 67' }, 'Marc Rossi')
+    expect(m).toMatch(/^Bonjour Marc,\n\nDéménagement le jeudi 14 janvier à 09:30, fin prévue vers 14:30\./)
+    expect(m).toContain('👤 Client : Famille Dupont, 079 123 45 67')
+    expect(m).toContain('📍 Départ : Rue du Rhône 12, 1204 Genève (étage 3, ascenseur)\nhttps://maps.apple.com/?q=')
+    expect(m).toContain('📦 Volume : 20 m³')
+    expect(m).toContain('📝 Piano au salon')
+    expect(m).toMatch(/Réf\. D-2027-012\. Merci de confirmer\.$/)
+    expect(m).not.toMatch(/CHF|prix|total/i)
+  })
+  it('sans heure ni durée : 08:00 à confirmer, 4 h estimées', () => {
+    const m = teamMessage({ ...q, moveTime: '', lines: [], notes: '', volume: '' }, { name: '', phone: '' })
+    expect(m).toMatch(/^Bonjour,\n\nDéménagement le jeudi 14 janvier à 08:00 \(heure à confirmer\), fin prévue vers 12:00 \(durée estimée\)\./)
+    expect(m).not.toContain('Client')
+    expect(m).not.toMatch(/\n\n\n/)
   })
 })

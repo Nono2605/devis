@@ -23,6 +23,7 @@ import { backTarget, navigate, type QuoteAction } from '../router'
 import { CHANNEL_LABELS, type Channel, type Client, type NewQuoteEvent, type Place, type Quote, type QuoteEvent } from '../types'
 import { EVENT_LABELS } from './eventLabels'
 import { PlaceFields } from '../components/QuoteFields'
+import { TeamWhatsApp } from '../components/TeamWhatsApp'
 
 type SaveState = 'saved' | 'pending' | 'saving' | 'error'
 
@@ -571,42 +572,17 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
                     Voir le planning
                   </a>
                 </div>
+                <div className="mt-2">
+                  <TeamWhatsApp
+                    quote={quote}
+                    contact={{ name: client?.name ?? '', phone: client?.phone ?? '' }}
+                    employees={settings.employees}
+                    onSent={(who) => void logEvent({ type: 'note', channel: 'whatsapp', message: `Rendez-vous envoyé sur WhatsApp à ${who}` })}
+                  />
+                </div>
               </>
             ) : (
               <p className="text-sm text-encre/60">Indiquez la date du déménagement (onglet Devis → Déménagement) pour l’ajouter au planning.</p>
-            )}
-          </Card>
-        )}
-
-        {(quote.status === 'accepte' || work.length > 0) && (
-          <Card
-            title="Heures effectuées"
-            actions={
-              <a
-                href={`#/heures/nouveau?date=${quote.moveDate}&devis=${encodeURIComponent(quote.id)}`}
-                className="inline-flex min-h-10 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-vert hover:bg-vert/10"
-              >
-                <Icon name="clock" size={18} /> Saisir
-              </a>
-            }
-          >
-            {work.length === 0 ? (
-              <p className="text-sm text-encre/60">Aucune heure saisie pour ce déménagement.</p>
-            ) : (
-              <>
-                <ul className="space-y-1 text-sm">
-                  {totalsByEmployee(work).map((t) => (
-                    <li key={t.employeeId} className="flex justify-between">
-                      <span>{t.name}</span>
-                      <span className="tabular-nums">{formatMinutes(t.minutes)}</span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-2 flex justify-between border-t border-vert/10 pt-2 text-sm font-bold">
-                  <span>Total équipe</span>
-                  <span className="tabular-nums text-vert">{formatMinutes(sumMinutes(work))}</span>
-                </p>
-              </>
             )}
           </Card>
         )}
@@ -758,6 +734,41 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
               )}
             </div>
           </>
+        )}
+        {(quote.status === 'accepte' || work.length > 0) && (
+          <Card
+            title="Heures de l’équipe (interne)"
+            actions={
+              <a
+                href={`#/heures/nouveau?date=${quote.moveDate}&devis=${encodeURIComponent(quote.id)}`}
+                className="inline-flex min-h-10 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-vert hover:bg-vert/10"
+              >
+                <Icon name="clock" size={18} /> Saisir
+              </a>
+            }
+          >
+            <p className="mb-2 text-xs text-encre/60">
+              Heures de vos employés sur ce déménagement, pour la paie. N’apparaît ni sur le devis ni sur la facture.
+            </p>
+            {work.length === 0 ? (
+              <p className="text-sm text-encre/60">Aucune heure saisie pour ce déménagement.</p>
+            ) : (
+              <>
+                <ul className="space-y-1 text-sm">
+                  {totalsByEmployee(work).map((t) => (
+                    <li key={t.employeeId} className="flex justify-between">
+                      <span>{t.name}</span>
+                      <span className="tabular-nums">{formatMinutes(t.minutes)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 flex justify-between border-t border-vert/10 pt-2 text-sm font-bold">
+                  <span>Total équipe</span>
+                  <span className="tabular-nums text-vert">{formatMinutes(sumMinutes(work))}</span>
+                </p>
+              </>
+            )}
+          </Card>
         )}
       </main>
 

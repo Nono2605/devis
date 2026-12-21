@@ -189,6 +189,8 @@ export interface Employee {
   name: string
   /** Un employé parti reste dans l'historique mais n'est plus proposé */
   active: boolean
+  /** Mobile, pour lui envoyer le rendez-vous sur WhatsApp (facultatif) */
+  phone?: string
 }
 
 /** Coordonnées bancaires du créancier (bulletin QR). Adresse structurée, exigée par la norme. */
