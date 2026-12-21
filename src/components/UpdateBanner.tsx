@@ -34,8 +34,10 @@ export function UpdateBanner() {
     })
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return
-      if (readyRef.current) void update.current?.(true)
-      else void reg?.update().catch(() => undefined)
+      // pas de rechargement pendant un envoi ou une saisie dans une fenêtre (partage du PDF, etc.) : le bandeau suffit
+      const busy = !!document.querySelector('[role="dialog"][aria-modal="true"]')
+      if (readyRef.current && !busy) void update.current?.(true)
+      else if (!readyRef.current) void reg?.update().catch(() => undefined)
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => {

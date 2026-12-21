@@ -34,12 +34,15 @@ export function ShareSheet({
   const [message, setMessage] = useState('')
   const [pdf, setPdf] = useState<Blob | null>(null)
   const [pdfError, setPdfError] = useState('')
+  /** Question « Le document a-t-il été envoyé ? » (partage non confirmé par l'iPhone, ou envoi fait autrement) */
+  const [ask, setAsk] = useState<'share' | 'manual' | null>(null)
 
   useEffect(() => {
     if (!open) return
     setMessage(initialMessage)
     setPdf(null)
     setPdfError('')
+    setAsk(null)
     // Le PDF est préparé à l'ouverture : sur iOS, le partage doit partir directement du clic.
     let active = true
     makePdf()
@@ -63,7 +66,9 @@ export function ShareSheet({
       await navigator.share({ files: [file], title: subject, text: message })
       onSent('share', message)
     } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return
+      // Sur iPhone, le partage vers certaines apps (WhatsApp…) est signalé « annulé » même quand il a été fait :
+      // on demande plutôt que de deviner.
+      if (e instanceof DOMException && e.name === 'AbortError') return setAsk('share')
       setPdfError('Le partage a échoué. Téléchargez le PDF puis joignez-le manuellement.')
     }
   }
@@ -100,6 +105,29 @@ export function ShareSheet({
         fichier téléchargé.
       </p>
       {pdfError && <p className="mt-2 rounded-xl bg-red-50 p-3 text-sm text-red-800">{pdfError}</p>}
+
+      {ask ? (
+        <div role="alertdialog" aria-label="Confirmer l’envoi" className="mt-3 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-300">
+          <p className="text-sm font-semibold text-amber-950">
+            {ask === 'share' ? 'Le PDF a-t-il bien été envoyé au client ?' : 'Marquer comme envoyé ?'}
+          </p>
+          <p className="mt-0.5 text-xs text-amber-900/80">
+            {ask === 'share'
+              ? 'L’iPhone ne le confirme pas toujours (WhatsApp, Messages…).'
+              : 'Si vous l’avez envoyé autrement (depuis une autre app, en main propre…).'}
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Button onClick={() => onSent('share', message)}>Oui, envoyé</Button>
+            <Button variant="secondary" onClick={() => setAsk(null)}>
+              Non
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setAsk('manual')} className="mt-2 min-h-11 w-full text-sm font-semibold text-vert underline">
+          Déjà envoyé autrement ? Marquer comme envoyé
+        </button>
+      )}
     </Sheet>
   )
 }
