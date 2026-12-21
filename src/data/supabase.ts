@@ -435,7 +435,8 @@ function toRequest(r: RequestRow): QuoteRequest {
     id: r.id,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
-    status: r.status,
+    // devis supprimé avant le trigger « quotes_reopen_request » : la demande est de nouveau à traiter
+    status: r.status === 'devis' && !r.quote_id ? 'nouvelle' : r.status,
     name: r.name,
     phone: r.phone,
     email: r.email,

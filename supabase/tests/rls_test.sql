@@ -483,6 +483,16 @@ set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select tests.ok(tests.affected($$delete from public.quote_requests$$) = 1, 'patron : supprime une demande');
 rollback;
 
+-- brouillon lié à une demande supprimé : la demande repasse « Nouvelle », sans devis
+begin;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select set_config('t.qid', (public.create_quote('{}'::jsonb)).id::text, true);
+update public.quote_requests set status = 'devis', quote_id = current_setting('t.qid')::uuid;
+select tests.ok(tests.affected(format($$delete from public.quotes where id = '%s'$$, current_setting('t.qid'))) = 1, 'employé : supprime le brouillon lié');
+select tests.ok((select status = 'nouvelle' and quote_id is null from public.quote_requests), 'demande liée repassée « Nouvelle » après suppression du devis');
+rollback;
+
 ------------------------------------------------------------------ liens de formulaire
 begin;
 set local role anon;

@@ -101,6 +101,9 @@ export function createLocalStore(): DataStore {
       origin: { ...q.origin, ...postal(q.origin) },
       destination: { ...q.destination, ...postal(q.destination) },
     }))
+  // demande « devis créé » dont le devis n'existe plus : de nouveau à traiter
+  const requests = () =>
+    read<QuoteRequest>(LOCAL_KEYS.requests).map((r) => (r.status === 'devis' && !r.quoteId ? { ...r, status: 'nouvelle' as const } : r))
   const clients = () => read<Client>(LOCAL_KEYS.clients).map((c) => ({ ...c, ...postal(c) }))
   const events = () => read<QuoteEvent>(LOCAL_KEYS.events)
   const invoices = () => read<Invoice>(LOCAL_KEYS.invoices)
@@ -191,6 +194,13 @@ export function createLocalStore(): DataStore {
       if (q.status !== 'brouillon' || q.sentAt) throw new Error('Seul un brouillon jamais envoyé peut être supprimé.')
       write(LOCAL_KEYS.quotes, quotes().filter((x) => x.id !== id))
       write(LOCAL_KEYS.events, events().filter((e) => e.quoteId !== id))
+      // demande liée : repasse « Nouvelle » (comme le trigger de la base)
+      write(
+        LOCAL_KEYS.requests,
+        read<QuoteRequest>(LOCAL_KEYS.requests).map((r) =>
+          r.quoteId === id && r.status === 'devis' ? { ...r, status: 'nouvelle' as const, quoteId: null, updatedAt: new Date().toISOString() } : r,
+        ),
+      )
     },
 
     async listEvents(quoteId) {
@@ -501,10 +511,10 @@ export function createLocalStore(): DataStore {
     },
 
     async listRequests() {
-      return read<QuoteRequest>(LOCAL_KEYS.requests).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      return requests().sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     },
     async getRequest(id) {
-      return read<QuoteRequest>(LOCAL_KEYS.requests).find((r) => r.id === id) ?? null
+      return requests().find((r) => r.id === id) ?? null
     },
     async getQuoteRequest(quoteId) {
       return read<QuoteRequest>(LOCAL_KEYS.requests).find((r) => r.quoteId === quoteId) ?? null
