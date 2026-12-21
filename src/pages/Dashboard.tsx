@@ -9,12 +9,18 @@ import { blankDraft, paidInPeriod, unpaidStats } from '../lib/invoices'
 import { expenseStats, inPeriod, monthRange, reimbursementsDue } from '../lib/expenses'
 import { formatCHF, formatDate } from '../lib/format'
 import { needsReminder } from '../lib/reminders'
+import { dayLabel, plannedMoves, timeLabel } from '../lib/planning'
 import { dashboardStats, type AcceptanceRate } from '../lib/stats'
 import { navigate } from '../router'
 
 function daysSince(iso: string | null | undefined): number | null {
   if (!iso) return null
   return Math.floor((Date.now() - new Date(iso).getTime()) / 86400000)
+}
+
+function shortMonth(isoDate: string): string {
+  const [y = 1970, m = 1] = isoDate.split('-').map(Number)
+  return new Intl.DateTimeFormat('fr-CH', { month: 'short' }).format(new Date(y, m - 1, 1)).replace('.', '')
 }
 
 export default function Dashboard() {
@@ -32,6 +38,7 @@ export default function Dashboard() {
   const { data: invoices } = useInvoices()
   const { data: expenses } = useExpenses()
   const day = today()
+  const upcoming = useMemo(() => plannedMoves(quotes).filter((q) => q.moveDate >= day).slice(0, 3), [quotes, day])
   const unpaid = useMemo(() => unpaidStats(invoices, day), [invoices, day])
   const { from, to } = monthRange(day)
   const paid = useMemo(() => paidInPeriod(invoices, from, to), [invoices, from, to])
@@ -76,10 +83,11 @@ export default function Dashboard() {
       <main className="relative mx-auto -mt-10 max-w-3xl space-y-4 px-3 pb-4">
         {error && <ErrorBox message={error} onRetry={reload} />}
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-4 gap-2">
           <QuickAction icon="quote" label="Devis" tone="vert" onClick={() => void newQuote()} />
           <QuickAction icon="invoice" label="Facture" tone="ciel" onClick={() => void newInvoice()} />
           <QuickAction icon="camera" label="Ticket" tone="terre" onClick={() => navigate('/depenses/nouvelle')} />
+          <QuickAction icon="clock" label="Heures" tone="vert" onClick={() => navigate('/heures/nouveau')} />
         </div>
 
         <Section title={`À faire${todo ? ` (${todo})` : ''}`}>
@@ -124,6 +132,37 @@ export default function Dashboard() {
                 })}
               </ul>
             )}
+          </div>
+        </Section>
+
+        <Section title="Prochains déménagements">
+          <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-vert/10">
+            {upcoming.length === 0 ? (
+              <p className="p-4 text-sm text-encre/60">Aucun déménagement accepté à venir.</p>
+            ) : (
+              <ul className="divide-y divide-vert/10">
+                {upcoming.map((q) => (
+                  <li key={q.id}>
+                    <a href={`#/devis/${q.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2.5 active:bg-creme">
+                      <span className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl bg-vert/10 text-vert">
+                        <span className="font-titre text-lg leading-none">{Number(q.moveDate.slice(8))}</span>
+                        <span className="text-[10px] uppercase">{shortMonth(q.moveDate)}</span>
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{q.clientName || 'Client non renseigné'}</span>
+                        <span className="block truncate text-sm text-encre/55">
+                          {q.moveDate === day ? 'Aujourd’hui' : dayLabel(q.moveDate)} · {timeLabel(q)}
+                          {q.originAddress ? ` · ${q.originAddress}` : ''}
+                        </span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <a href="#/planning" className="flex min-h-11 items-center justify-center gap-1 border-t border-vert/10 text-sm font-semibold text-vert active:bg-creme">
+              <Icon name="calendar" size={18} /> Ouvrir le planning
+            </a>
           </div>
         </Section>
 

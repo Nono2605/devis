@@ -9,13 +9,15 @@ import { SendSheet, type SendMode } from '../components/SendSheet'
 import { Button, Card, Field, StatusBadge, TextArea, Toggle } from '../components/ui'
 import { data } from '../data'
 import { emptyLine } from '../data/defaults'
-import { useMemberNames, useQuoteExpenses, useQuoteInvoices, useSettings } from '../data/hooks'
+import { useMemberNames, useQuoteExpenses, useQuoteInvoices, useQuoteWorkEntries, useSettings } from '../data/hooks'
 import { ExpenseRow } from '../components/ExpenseBits'
 import { Icon } from '../components/Icons'
 import { formatCHF, formatDate, formatDateTime } from '../lib/format'
 import { countReminders, lastContactFromEvents, needsReminder } from '../lib/reminders'
 import { draftFromQuote } from '../lib/invoices'
 import { computeTotals } from '../lib/totals'
+import { formatMinutes, sumMinutes, totalsByEmployee } from '../lib/hours'
+import { DEFAULT_START, movesToIcs, timeLabel } from '../lib/planning'
 import { downloadBlob, generateQuotePdf, pdfFileName } from '../pdf/generate'
 import { backTarget, navigate } from '../router'
 import { CHANNEL_LABELS, type Channel, type Client, type NewQuoteEvent, type Place, type Quote, type QuoteEvent } from '../types'
@@ -98,6 +100,7 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
   const [pdfBusy, setPdfBusy] = useState(false)
   const { data: invoices } = useQuoteInvoices(initial.quote.id)
   const { data: expenses } = useQuoteExpenses(initial.quote.id)
+  const { data: work } = useQuoteWorkEntries(initial.quote.id)
 
   const latest = useRef(quote)
   const timer = useRef<number | undefined>(undefined)
@@ -168,6 +171,19 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
   }, [persist])
 
   const totals = computeTotals(quote.lines, quote.discount, quote.vatRate)
+
+  /** Fichier .ics du déménagement (à partir de l'écran, donc avec les dernières modifications) */
+  function onCalendar() {
+    const ics = movesToIcs([
+      {
+        quote,
+        client,
+        url: `${window.location.origin}${window.location.pathname}#/devis/${encodeURIComponent(quote.id)}`,
+        total: totals.total,
+      },
+    ])
+    downloadBlob(new Blob([ics], { type: 'text/calendar;charset=utf-8' }), `demenagement-${quote.number}.ics`)
+  }
   const billed = invoices
     // une facture annulée par un avoir n'est plus comptée (l'avoir non plus)
     .filter((i) => i.kind === 'invoice' && (i.status === 'issued' || i.status === 'paid'))
@@ -459,6 +475,65 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
           </Card>
         )}
 
+        {quote.status === 'accepte' && (
+          <Card title="Planning">
+            {quote.moveDate ? (
+              <>
+                <p className="text-sm">
+                  <span className="font-semibold">{formatDate(quote.moveDate)}</span> à <span className="font-semibold">{timeLabel(quote)}</span>
+                  {!quote.moveTime && <span className="text-encre/60"> (heure non précisée, {DEFAULT_START} par défaut)</span>}
+                </p>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <Button variant="secondary" onClick={onCalendar}>
+                    <Icon name="calendar" size={20} /> Ajouter à mon calendrier
+                  </Button>
+                  <a
+                    href="#/planning"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-vert ring-1 ring-vert/20 hover:bg-creme"
+                  >
+                    Voir le planning
+                  </a>
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-encre/60">Indiquez la date du déménagement (onglet Devis → Déménagement) pour l’ajouter au planning.</p>
+            )}
+          </Card>
+        )}
+
+        {(quote.status === 'accepte' || work.length > 0) && (
+          <Card
+            title="Heures effectuées"
+            actions={
+              <a
+                href={`#/heures/nouveau?date=${quote.moveDate}&devis=${encodeURIComponent(quote.id)}`}
+                className="inline-flex min-h-10 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-vert hover:bg-vert/10"
+              >
+                <Icon name="clock" size={18} /> Saisir
+              </a>
+            }
+          >
+            {work.length === 0 ? (
+              <p className="text-sm text-encre/60">Aucune heure saisie pour ce déménagement.</p>
+            ) : (
+              <>
+                <ul className="space-y-1 text-sm">
+                  {totalsByEmployee(work).map((t) => (
+                    <li key={t.employeeId} className="flex justify-between">
+                      <span>{t.name}</span>
+                      <span className="tabular-nums">{formatMinutes(t.minutes)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 flex justify-between border-t border-vert/10 pt-2 text-sm font-bold">
+                  <span>Total équipe</span>
+                  <span className="tabular-nums text-vert">{formatMinutes(sumMinutes(work))}</span>
+                </p>
+              </>
+            )}
+          </Card>
+        )}
+
         {(quote.status === 'accepte' || expenses.length > 0) && (
           <Card
             title="Dépenses du déménagement"
@@ -519,6 +594,11 @@ function Editor({ initial, openReminder }: { initial: Loaded; openReminder: bool
                 <PlaceFields title="Départ" place={quote.origin} onChange={(p) => setPlace('origin', p)} />
                 <PlaceFields title="Arrivée" place={quote.destination} onChange={(p) => setPlace('destination', p)} />
                 <Field label="Date" type="date" value={quote.moveDate} onChange={(e) => set('moveDate', e.target.value)} />
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Heure du rendez-vous" type="time" value={quote.moveTime} onChange={(e) => set('moveTime', e.target.value)} />
+                  <Field label="Fin prévue" type="time" value={quote.moveEndTime} onChange={(e) => set('moveEndTime', e.target.value)} />
+                  <p className="col-span-2 -mt-2 text-xs text-encre/50">Facultatif. Sans heure, le planning compte {DEFAULT_START}.</p>
+                </div>
                 <Field
                   label="Volume estimé"
                   value={quote.volume}

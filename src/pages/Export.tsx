@@ -4,9 +4,10 @@ import { Icon } from '../components/Icons'
 import { today } from '../components/InvoiceBits'
 import { Button, Card, Field } from '../components/ui'
 import { data } from '../data'
-import { useExpenses, useInvoices, useMemberNames, useQuotes } from '../data/hooks'
+import { useExpenses, useInvoices, useMemberNames, useQuotes, useWorkEntries } from '../data/hooks'
 import { addDays, formatCHF } from '../lib/format'
 import { expenseStats, expensesCsv, inPeriod, photoFileNames } from '../lib/expenses'
+import { formatMinutes, hoursCsv, sumMinutes } from '../lib/hours'
 import { invoicesCsv } from '../lib/invoices'
 import { downloadBlob } from '../pdf/generate'
 
@@ -45,6 +46,7 @@ export default function ExportPage() {
   const [busy, setBusy] = useState('')
   const { data: invoices } = useInvoices()
   const { data: expenses } = useExpenses()
+  const { data: work } = useWorkEntries()
   const { data: quotes } = useQuotes()
   const names = useMemberNames()
 
@@ -53,6 +55,12 @@ export default function ExportPage() {
   const stats = expenseStats(periodExpenses)
   const photoCount = periodExpenses.filter((e) => e.photoPath).length
   const valid = !!from && !!to && from <= to
+  const periodWork = useMemo(() => work.filter((w) => w.date >= from && w.date <= to), [work, from, to])
+
+  function exportHours() {
+    const csv = hoursCsv(work, from, to, new Map(quotes.map((q) => [q.id, q.number])))
+    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `heures-${from}-${to}.csv`)
+  }
 
   function exportInvoices() {
     const csv = invoicesCsv(invoices, from, to)
@@ -149,6 +157,17 @@ export default function ExportPage() {
           </div>
         </ExportCard>
 
+        <ExportCard
+          tone="vert"
+          icon="clock"
+          title="Heures de l’équipe"
+          detail={`${periodWork.length} saisie${periodWork.length > 1 ? 's' : ''} · ${formatMinutes(sumMinutes(periodWork))}`}
+        >
+          <Button variant="secondary" onClick={exportHours} disabled={!valid || periodWork.length === 0}>
+            <Icon name="download" size={20} /> CSV des heures
+          </Button>
+        </ExportCard>
+
         <p className="px-1 text-sm text-encre/60">
           Les fichiers CSV s’ouvrent dans Excel (séparateur « ; »). Le ZIP contient les photos nommées par date, catégorie,
           fournisseur et montant, avec la liste des dépenses. Les justificatifs se conservent 10 ans.
@@ -165,8 +184,8 @@ function ExportCard({
   detail,
   children,
 }: {
-  tone: 'ciel' | 'terre'
-  icon: 'invoice' | 'wallet'
+  tone: 'ciel' | 'terre' | 'vert'
+  icon: 'invoice' | 'wallet' | 'clock'
   title: string
   detail: string
   children: React.ReactNode
@@ -174,7 +193,7 @@ function ExportCard({
   return (
     <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-vert/10">
       <div className="mb-3 flex items-center gap-3">
-        <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${tone === 'ciel' ? 'bg-ciel/10 text-ciel' : 'bg-terre/10 text-terre'}`}>
+        <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${tone === 'ciel' ? 'bg-ciel/10 text-ciel' : tone === 'terre' ? 'bg-terre/10 text-terre' : 'bg-vert/10 text-vert'}`}>
           <Icon name={icon} size={22} />
         </span>
         <div>
