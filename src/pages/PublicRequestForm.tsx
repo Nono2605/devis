@@ -147,14 +147,22 @@ function Checks({ label, options, value, onChange }: { label: string; options: s
   )
 }
 
-const STEPS = [
+const ALL_STEPS = [
   { key: 'demande', label: 'Votre demande' },
-  { key: 'adresses', label: 'Adresses' },
+  { key: 'date', label: 'Date' },
+  { key: 'depart', label: 'Départ' },
+  { key: 'arrivee', label: 'Arrivée' },
   { key: 'volume', label: 'Volume' },
   { key: 'services', label: 'Services' },
   { key: 'coordonnees', label: 'Coordonnées' },
 ] as const
-const LAST = STEPS.length - 1
+
+/** « 2027-03-15 » → « 15.03.2027 » (format suisse, lu aussi par le pré-remplissage du devis) */
+const swissDate = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('.') : iso)
+const isoDate = (swiss: string) => {
+  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(swiss)
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : ''
+}
 
 interface Saved {
   f: Record<string, string>
@@ -189,14 +197,19 @@ function RequestForm({
   const [f, setF] = useState<Record<string, string>>(saved?.f ?? { Nom: info.name, Telephone: info.phone, email: info.email })
   const [furniture, setFurniture] = useState<string[]>(saved?.furniture ?? [])
   const [fitting, setFitting] = useState<string[]>(saved?.fitting ?? [])
-  const [step, setStep] = useState(Math.min(LAST, Math.max(0, saved?.step ?? 0)))
+  const [stepState, setStep] = useState(Math.max(0, saved?.step ?? 0))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const v = (k: string) => f[k] ?? ''
   const set = (k: string) => (value: string) => setF((x) => ({ ...x, [k]: value }))
   const input = (k: string) => ({ value: v(k), onChange: (e: { target: { value: string } }) => set(k)(e.target.value) })
   const moving = v('Prestation') !== 'Aménagement d’intérieur'
-  const current = STEPS[step] ?? STEPS[0]
+  // pas d'arrivée pour un aménagement d'intérieur
+  const STEPS = ALL_STEPS.filter((st) => moving || st.key !== 'arrivee')
+  const LAST = STEPS.length - 1
+  const step = Math.min(LAST, stepState)
+  const current = STEPS[step] ?? ALL_STEPS[0]
+  const today = new Date().toISOString().slice(0, 10)
 
   useEffect(() => {
     try {
@@ -219,7 +232,7 @@ function RequestForm({
     setBusy(true)
     const fields: Record<string, string> = {}
     for (const [k, value] of Object.entries(f)) if (value.trim()) fields[k] = value.trim()
-    if (!moving) for (const k of ['Adresse_arrivee', 'Etage_arrivee', 'Ascenseur_arrivee', 'Stationnement']) delete fields[k]
+    if (!moving) for (const k of ['Adresse_arrivee', 'Etage_arrivee', 'Ascenseur_arrivee']) delete fields[k]
     if (furniture.length) fields.Meubles = furniture.join(', ')
     if (fitting.length) fields.Amenagement = fitting.join(', ')
     const problem = await submitLinkForm(token, fields)
@@ -267,7 +280,7 @@ function RequestForm({
         </p>
       </nav>
 
-      {step === 0 && (
+      {current.key === 'demande' && (
         <>
           <p className="px-1 text-encre/70">
             {info.name ? `Bonjour ${info.name}, ` : 'Bonjour, '}quelques questions pour préparer votre devis : cela prend 2 minutes.
@@ -276,34 +289,50 @@ function RequestForm({
           <Section title="Votre demande">
             <Choice label="Vous êtes" options={['Particulier', 'Entreprise']} value={v('Profil')} onChange={set('Profil')} />
             <Choice label="Prestation" options={SERVICES} value={v('Prestation')} onChange={set('Prestation')} />
-            <Field label="Date souhaitée" placeholder="ex. 15.03.2027 ou début mars" {...input('Date_souhaitee')} />
           </Section>
         </>
       )}
 
-      {step === 1 && (
-        <>
-          <Section title={moving ? 'Départ' : 'Adresse'}>
-            <Field label="Adresse" autoComplete="street-address" {...input('Adresse_depart')} />
-            <div className="grid grid-cols-2 gap-3">
-              <Select label="Étage" options={FLOORS} value={v('Etage_depart')} onChange={set('Etage_depart')} />
-              <Select label="Ascenseur" options={ELEVATORS} value={v('Ascenseur_depart')} onChange={set('Ascenseur_depart')} />
-            </div>
-          </Section>
-          {moving && (
-            <Section title="Arrivée">
-              <Field label="Adresse" {...input('Adresse_arrivee')} />
-              <div className="grid grid-cols-2 gap-3">
-                <Select label="Étage" options={FLOORS} value={v('Etage_arrivee')} onChange={set('Etage_arrivee')} />
-                <Select label="Ascenseur" options={ELEVATORS} value={v('Ascenseur_arrivee')} onChange={set('Ascenseur_arrivee')} />
-              </div>
-              <Select label="Stationnement du camion" options={PARKING} value={v('Stationnement')} onChange={set('Stationnement')} />
-            </Section>
-          )}
-        </>
+      {current.key === 'date' && (
+        <Section title="Quand ?">
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium text-encre/70">Date souhaitée</span>
+            <input
+              type="date"
+              min={today}
+              value={isoDate(v('Date_souhaitee'))}
+              onChange={(e) => set('Date_souhaitee')(swissDate(e.target.value))}
+              className="min-h-11 w-full rounded-xl border border-vert/20 bg-creme-2 px-3 text-[16px] outline-none focus:border-vert"
+            />
+          </label>
+          <Field label="Précision sur la date (facultatif)" placeholder="ex. flexible, plutôt le matin, avant fin mars…" {...input('Date_precision')} />
+          <p className="text-sm text-encre/60">Pas encore de date ? Laissez vide et passez à la suite.</p>
+        </Section>
       )}
 
-      {step === 2 && (
+      {current.key === 'depart' && (
+        <Section title={moving ? 'Adresse de départ' : 'Adresse'}>
+          <Field label="Adresse" autoComplete="street-address" {...input('Adresse_depart')} />
+          <div className="grid grid-cols-2 gap-3">
+            <Select label="Étage" options={FLOORS} value={v('Etage_depart')} onChange={set('Etage_depart')} />
+            <Select label="Ascenseur" options={ELEVATORS} value={v('Ascenseur_depart')} onChange={set('Ascenseur_depart')} />
+          </div>
+          {!moving && <Select label="Stationnement" options={PARKING} value={v('Stationnement')} onChange={set('Stationnement')} />}
+        </Section>
+      )}
+
+      {current.key === 'arrivee' && (
+        <Section title="Adresse d’arrivée">
+          <Field label="Adresse" {...input('Adresse_arrivee')} />
+          <div className="grid grid-cols-2 gap-3">
+            <Select label="Étage" options={FLOORS} value={v('Etage_arrivee')} onChange={set('Etage_arrivee')} />
+            <Select label="Ascenseur" options={ELEVATORS} value={v('Ascenseur_arrivee')} onChange={set('Ascenseur_arrivee')} />
+          </div>
+          <Select label="Stationnement du camion" options={PARKING} value={v('Stationnement')} onChange={set('Stationnement')} />
+        </Section>
+      )}
+
+      {current.key === 'volume' && (
         <Section title="Volume">
           <Choice label="Logement" options={['Appartement', 'Maison']} value={v('Type_logement')} onChange={set('Type_logement')} />
           <div className="grid grid-cols-2 gap-3">
@@ -320,7 +349,7 @@ function RequestForm({
         </Section>
       )}
 
-      {step === 3 && (
+      {current.key === 'services' && (
         <>
           <Section title="Services en plus">
             <Checks label="Meubles et cartons" options={FURNITURE_OPTIONS} value={furniture} onChange={setFurniture} />
@@ -332,7 +361,7 @@ function RequestForm({
         </>
       )}
 
-      {step === LAST && (
+      {current.key === 'coordonnees' && (
         <Section title="Vos coordonnées">
           <p className="text-sm text-encre/60">Pour vous envoyer le devis et vous joindre si une précision manque.</p>
           <Field label="Nom et prénom *" autoComplete="name" {...input('Nom')} />

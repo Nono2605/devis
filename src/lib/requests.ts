@@ -22,6 +22,7 @@ export const REQUEST_SECTIONS: RequestSection[] = [
       { key: 'Prestation', label: 'Prestation' },
       { key: 'Profil', label: 'Client' },
       { key: 'Date_souhaitee', label: 'Date souhaitée' },
+      { key: 'Date_precision', label: 'Précision sur la date' },
     ],
   },
   {
