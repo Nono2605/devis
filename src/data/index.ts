@@ -41,6 +41,9 @@ const MUTATIONS = [
   'issueInvoice',
   'setInvoicePaid',
   'addInvoiceEvent',
+  'createExpense',
+  'saveExpense',
+  'deleteExpense',
 ] as const satisfies readonly (keyof DataStore)[]
 
 function withNotifications(store: DataStore): DataStore {

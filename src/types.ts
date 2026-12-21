@@ -172,6 +172,8 @@ export interface Settings {
   invoiceFooter: string
   /** Relance automatique par e-mail (Edge Function « reminders ») */
   autoReminder: { enabled: boolean }
+  /** Catégories proposées pour les dépenses */
+  expenseCategories: string[]
 }
 
 /** Coordonnées bancaires du créancier (bulletin QR). Adresse structurée, exigée par la norme. */
@@ -262,3 +264,35 @@ export interface InvoiceEvent {
 }
 
 export type NewInvoiceEvent = Pick<InvoiceEvent, 'type'> & Partial<Pick<InvoiceEvent, 'channel' | 'message'>>
+
+/** Mode de paiement d'une dépense */
+export type ExpensePayment = 'card' | 'cash' | 'transfer' | 'personal'
+
+export const EXPENSE_PAYMENT_LABELS: Record<ExpensePayment, string> = {
+  card: 'Carte de l’entreprise',
+  cash: 'Espèces',
+  transfer: 'Virement / facture',
+  personal: 'Payé de ma poche',
+}
+
+/** Dépense (ticket, justificatif). Montant TTC au centime, sans arrondi à 0.05. */
+export interface Expense {
+  id: string
+  date: string // yyyy-mm-dd
+  amount: number
+  /** TVA indiquée sur le ticket (facultative) */
+  vatAmount: number | null
+  supplier: string
+  category: string
+  payment: ExpensePayment
+  /** Payé de sa poche : date du remboursement */
+  reimbursedAt: string | null
+  /** Déménagement concerné (facultatif) */
+  quoteId: string | null
+  note: string
+  /** Chemin de la photo dans le stockage « receipts » */
+  photoPath: string | null
+  createdBy: string | null
+  createdAt: string
+  updatedAt: string
+}

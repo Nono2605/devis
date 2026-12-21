@@ -1,5 +1,6 @@
 import type {
   Client,
+  Expense,
   Invoice,
   InvoiceEvent,
   InvoiceKind,
@@ -29,6 +30,8 @@ export interface ExportFileV2 {
   /** Factures et avoirs (phase 3, absents des exports plus anciens) */
   invoices?: Invoice[]
   invoiceEvents?: InvoiceEvent[]
+  /** Dépenses (sans les photos, absentes des exports plus anciens) */
+  expenses?: Expense[]
 }
 
 export interface InvoiceInit {
@@ -83,6 +86,19 @@ export interface DataStore {
   setInvoicePaid(id: string, paidAt: string | null): Promise<Invoice>
   listInvoiceEvents(invoiceId: string): Promise<InvoiceEvent[]>
   addInvoiceEvent(invoiceId: string, event: NewInvoiceEvent): Promise<InvoiceEvent>
+
+  listExpenses(): Promise<Expense[]>
+  listQuoteExpenses(quoteId: string): Promise<Expense[]>
+  getExpense(id: string): Promise<Expense | null>
+  createExpense(init: Partial<Expense>): Promise<Expense>
+  saveExpense(expense: Expense): Promise<void>
+  /** Supprime aussi la photo. Patron, ou personne qui a saisi la dépense (règle en base). */
+  deleteExpense(id: string): Promise<void>
+  /** Envoie la photo (JPEG) et renvoie son chemin ; à enregistrer ensuite dans la dépense. */
+  uploadExpensePhoto(expenseId: string, photo: Blob): Promise<string>
+  removeExpensePhoto(path: string): Promise<void>
+  /** URL d'affichage (signée, valable une heure) */
+  expensePhotoUrl(path: string): Promise<string>
 
   /** Import brut (numéro et dates d'origine conservés). Ignore un devis déjà présent. */
   importQuote(quote: Quote, events: QuoteEvent[]): Promise<boolean>

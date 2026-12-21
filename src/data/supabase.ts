@@ -9,6 +9,8 @@ import type {
   Channel,
   Client,
   EventType,
+  Expense,
+  ExpensePayment,
   Invoice,
   InvoiceEvent,
   InvoiceEventType,
@@ -305,6 +307,60 @@ function toInvoiceEvent(r: InvoiceEventRow): InvoiceEvent {
     userId: r.created_by,
   }
 }
+
+interface ExpenseRow {
+  id: string
+  spent_on: string
+  amount: number | string
+  vat_amount: number | string | null
+  supplier: string
+  category: string
+  payment: ExpensePayment
+  reimbursed_at: string | null
+  quote_id: string | null
+  note: string
+  photo_path: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+function toExpense(r: ExpenseRow): Expense {
+  return {
+    id: r.id,
+    date: r.spent_on,
+    amount: Number(r.amount),
+    vatAmount: r.vat_amount === null ? null : Number(r.vat_amount),
+    supplier: r.supplier,
+    category: r.category,
+    payment: r.payment,
+    reimbursedAt: r.reimbursed_at,
+    quoteId: r.quote_id,
+    note: r.note,
+    photoPath: r.photo_path,
+    createdBy: r.created_by,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }
+}
+
+/** Colonnes modifiables d'une dépense */
+function expenseColumns(e: Partial<Expense>): Partial<ExpenseRow> {
+  const c: Partial<ExpenseRow> = {}
+  if (e.date !== undefined) c.spent_on = e.date
+  if (e.amount !== undefined) c.amount = e.amount
+  if (e.vatAmount !== undefined) c.vat_amount = e.vatAmount
+  if (e.supplier !== undefined) c.supplier = e.supplier
+  if (e.category !== undefined) c.category = e.category
+  if (e.payment !== undefined) c.payment = e.payment
+  if (e.reimbursedAt !== undefined) c.reimbursed_at = e.payment && e.payment !== 'personal' ? null : e.reimbursedAt
+  if (e.quoteId !== undefined) c.quote_id = e.quoteId
+  if (e.note !== undefined) c.note = e.note
+  if (e.photoPath !== undefined) c.photo_path = e.photoPath
+  return c
+}
+
+const RECEIPTS = 'receipts'
 
 // --- Erreurs ------------------------------------------------------------------
 
@@ -633,19 +689,84 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
       return toInvoiceEvent(row)
     },
 
+    async listExpenses() {
+      const rows = must(
+        await sb.from('expenses').select('*').order('spent_on', { ascending: false }).order('created_at', { ascending: false }).limit(10000),
+        'Chargement des dépenses',
+      ) as ExpenseRow[]
+      return rows.map(toExpense)
+    },
+
+    async listQuoteExpenses(quoteId) {
+      const rows = must(
+        await sb.from('expenses').select('*').eq('quote_id', quoteId).order('spent_on', { ascending: false }),
+        'Chargement des dépenses du devis',
+      ) as ExpenseRow[]
+      return rows.map(toExpense)
+    },
+
+    async getExpense(id) {
+      const res = await sb.from('expenses').select('*').eq('id', id).maybeSingle()
+      if (res.error) fail(res.error, 'Chargement de la dépense')
+      return res.data ? toExpense(res.data as ExpenseRow) : null
+    },
+
+    async createExpense(init) {
+      const row = must(
+        await sb.from('expenses').insert(expenseColumns(init)).select().single(),
+        'Enregistrement de la dépense',
+      ) as ExpenseRow
+      return toExpense(row)
+    },
+
+    async saveExpense(e) {
+      must(
+        await sb.from('expenses').update(expenseColumns(e)).eq('id', e.id).select('id').single(),
+        'Enregistrement de la dépense',
+      )
+    },
+
+    async deleteExpense(id) {
+      const res = await sb.from('expenses').delete().eq('id', id).select('photo_path')
+      if (res.error) fail(res.error, 'Suppression de la dépense')
+      const rows = (res.data ?? []) as { photo_path: string | null }[]
+      if (rows.length === 0) throw new DataError('Suppression refusée : seuls le patron et la personne qui a saisi la dépense peuvent la supprimer.')
+      const path = rows[0]?.photo_path
+      if (path) await sb.storage.from(RECEIPTS).remove([path])
+    },
+
+    async uploadExpensePhoto(expenseId, photo) {
+      const path = `${expenseId}/${Date.now().toString(36)}.jpg`
+      const res = await sb.storage.from(RECEIPTS).upload(path, photo, { contentType: 'image/jpeg', upsert: false })
+      if (res.error) fail(res.error, 'Envoi de la photo')
+      return path
+    },
+
+    async removeExpensePhoto(path) {
+      const res = await sb.storage.from(RECEIPTS).remove([path])
+      if (res.error) fail(res.error, 'Suppression de la photo')
+    },
+
+    async expensePhotoUrl(path) {
+      const res = await sb.storage.from(RECEIPTS).createSignedUrl(path, 3600)
+      if (res.error) fail(res.error, 'Affichage de la photo')
+      return res.data.signedUrl
+    },
+
     async syncCounters() {
       const res = await sb.rpc('sync_quote_counter')
       if (res.error) fail(res.error, 'Mise à jour de la numérotation')
     },
 
     async exportAll(): Promise<ExportFileV2> {
-      const [settings, clients, quotes, events, invoices, invoiceEvents] = await Promise.all([
+      const [settings, clients, quotes, events, invoices, invoiceEvents, expenses] = await Promise.all([
         store.getSettings(),
         store.listClients(),
         sb.from('quotes').select('*, quote_lines(*)').order('created_at').limit(10000),
         sb.from('quote_events').select('*').order('created_at').limit(50000),
         sb.from('invoices').select('*').order('created_at').limit(10000),
         sb.from('invoice_events').select('*').order('created_at').limit(50000),
+        store.listExpenses(),
       ])
       return {
         app: 'devis-ginier',
@@ -657,6 +778,7 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
         events: (must(events, 'Export de l’historique') as EventRow[]).map(toEvent),
         invoices: (must(invoices, 'Export des factures') as InvoiceRow[]).map(toInvoice),
         invoiceEvents: (must(invoiceEvents, 'Export de l’historique des factures') as InvoiceEventRow[]).map(toInvoiceEvent),
+        expenses,
       }
     },
   }

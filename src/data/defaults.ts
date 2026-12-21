@@ -51,6 +51,16 @@ export const DEFAULT_SETTINGS: Settings = {
   bank: { iban: '', holder: '', street: '', buildingNumber: '', zip: '', city: '', country: 'CH' },
   paymentDays: 30,
   invoiceFooter: '',
+  expenseCategories: [
+    'Carburant',
+    'Péages et parking',
+    'Location de véhicule',
+    'Cartons et matériel',
+    'Entretien des véhicules',
+    'Repas',
+    'Déchetterie',
+    'Autre',
+  ],
 }
 
 export function emptyLine(partial: Partial<QuoteLine> = {}): QuoteLine {
@@ -115,5 +125,9 @@ export function mergeSettings(partial: unknown): Settings {
     autoReminder: { ...DEFAULT_SETTINGS.autoReminder, ...(p.autoReminder ?? {}) },
     bank: { ...DEFAULT_SETTINGS.bank, ...(p.bank ?? {}) },
     catalog: Array.isArray(p.catalog) ? p.catalog : [],
+    expenseCategories:
+      Array.isArray(p.expenseCategories) && p.expenseCategories.length
+        ? p.expenseCategories.filter((c): c is string => typeof c === 'string')
+        : DEFAULT_SETTINGS.expenseCategories,
   }
 }

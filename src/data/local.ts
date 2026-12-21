@@ -9,6 +9,7 @@ import { countReminders, lastContactFromEvents } from '../lib/reminders'
 import { computeTotals } from '../lib/totals'
 import type {
   Client,
+  Expense,
   Invoice,
   InvoiceEvent,
   NewInvoiceEvent,
@@ -27,6 +28,8 @@ const K = {
   events: 'ginier.v2.events',
   invoices: 'ginier.v2.invoices',
   invoiceEvents: 'ginier.v2.invoiceEvents',
+  expenses: 'ginier.v2.expenses',
+  receiptPhotos: 'ginier.v2.receiptPhotos',
   settings: 'ginier.settings.v1',
 }
 
@@ -86,6 +89,13 @@ export function createLocalStore(): DataStore {
   const events = () => read<QuoteEvent>(K.events)
   const invoices = () => read<Invoice>(K.invoices)
   const invoiceEvents = () => read<InvoiceEvent>(K.invoiceEvents)
+  const expenses = () => read<Expense>(K.expenses)
+  const photos = () => read<{ path: string; dataUrl: string }>(K.receiptPhotos)
+  const byNewestExp = (a: Expense, b: Expense) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)
+  function checkExpense(e: Expense) {
+    if (!(e.amount > 0)) throw new Error('Enregistrement de la dépense : le montant doit être supérieur à 0.')
+    if (e.reimbursedAt && e.payment !== 'personal') throw new Error('Enregistrement de la dépense : remboursement seulement pour une dépense payée de sa poche.')
+  }
   const byNewest = (a: Invoice, b: Invoice) => b.createdAt.localeCompare(a.createdAt)
   /** Mêmes règles qu'en base (trigger guard_invoice) */
   function putInvoice(inv: Invoice) {
@@ -329,6 +339,81 @@ export function createLocalStore(): DataStore {
       // en mode démo, le numéro suivant est calculé à partir des devis existants
     },
 
+    async listExpenses() {
+      return expenses().sort(byNewestExp)
+    },
+
+    async listQuoteExpenses(quoteId) {
+      return expenses()
+        .filter((e) => e.quoteId === quoteId)
+        .sort(byNewestExp)
+    },
+
+    async getExpense(id) {
+      return expenses().find((e) => e.id === id) ?? null
+    },
+
+    async createExpense(init) {
+      const now = new Date().toISOString()
+      const e: Expense = {
+        date: now.slice(0, 10),
+        amount: 0,
+        vatAmount: null,
+        supplier: '',
+        category: '',
+        payment: 'card',
+        reimbursedAt: null,
+        quoteId: null,
+        note: '',
+        photoPath: null,
+        ...init,
+        id: uid(),
+        createdBy: 'demo',
+        createdAt: now,
+        updatedAt: now,
+      }
+      checkExpense(e)
+      write(K.expenses, [...expenses(), e])
+      return e
+    },
+
+    async saveExpense(e) {
+      const next = { ...e, reimbursedAt: e.payment === 'personal' ? e.reimbursedAt : null }
+      checkExpense(next)
+      const all = expenses()
+      if (!all.some((x) => x.id === e.id)) throw new Error('Dépense introuvable')
+      write(K.expenses, all.map((x) => (x.id === e.id ? { ...next, updatedAt: new Date().toISOString() } : x)))
+    },
+
+    async deleteExpense(id) {
+      const e = expenses().find((x) => x.id === id)
+      write(K.expenses, expenses().filter((x) => x.id !== id))
+      if (e?.photoPath) await store.removeExpensePhoto(e.photoPath)
+    },
+
+    async uploadExpensePhoto(expenseId, photo) {
+      const bytes = new Uint8Array(await photo.arrayBuffer())
+      let bin = ''
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+      const path = `${expenseId}/${Date.now().toString(36)}.jpg`
+      try {
+        write(K.receiptPhotos, [...photos(), { path, dataUrl: `data:image/jpeg;base64,${btoa(bin)}` }])
+      } catch {
+        throw new Error('Envoi de la photo : stockage du navigateur plein (mode démo).')
+      }
+      return path
+    },
+
+    async removeExpensePhoto(path) {
+      write(K.receiptPhotos, photos().filter((p) => p.path !== path))
+    },
+
+    async expensePhotoUrl(path) {
+      const p = photos().find((x) => x.path === path)
+      if (!p) throw new Error('Photo introuvable')
+      return p.dataUrl
+    },
+
     async exportAll(): Promise<ExportFileV2> {
       return {
         app: 'devis-ginier',
@@ -340,6 +425,7 @@ export function createLocalStore(): DataStore {
         events: events(),
         invoices: invoices(),
         invoiceEvents: invoiceEvents(),
+        expenses: expenses(),
       }
     },
   }

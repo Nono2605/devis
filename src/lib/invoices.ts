@@ -262,8 +262,8 @@ export const INVOICE_MESSAGE_VARIABLES: { key: string; label: string }[] = [
   { key: 'entreprise', label: "Nom de l'entreprise" },
 ]
 
-const csvCell = (v: string) => (/[";\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
-const csvAmount = (n: number) => n.toFixed(2)
+export const csvCell = (v: string) => (/[";\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
+export const csvAmount = (n: number) => n.toFixed(2)
 
 /**
  * Export comptable des factures et avoirs émis entre deux dates (incluses).
