@@ -204,11 +204,14 @@ arrivent uniquement dans l'app installée sur l'écran d'accueil.
    `CRON_SECRET`. Garder `CRON_SECRET` sous la main pour l'étape 4. La clé privée ne va nulle part ailleurs.
 3. **Fonction** : Supabase → Edge Functions → « Deploy a new function » → « Via Editor ». Nom : `notify`.
    Remplacer tout le code par le contenu de [`supabase/dashboard/notify.ts`](supabase/dashboard/notify.ts)
-   (sur GitHub : bouton « Copy raw file »), puis « Deploy function ». Ensuite, dans la fonction → Details (ou Settings),
+   (sur GitHub : bouton « Copy raw file »). **Avant « Deploy function »**, remplacer le nom proposé par l'éditeur
+   (ex. `hyper-action`) par `notify` : le nom ne se change plus ensuite (il faudrait supprimer et recréer la fonction).
+   Test : `https://<ref>.supabase.co/functions/v1/notify` doit afficher `{"publicKey": "…"}`. Ensuite, dans la fonction → Details (ou Settings),
    **désactiver « Enforce JWT verification »** et enregistrer : la tâche du matin est protégée par `CRON_SECRET`,
    et l'essai vérifie le compte connecté.
-4. **Tâche du matin** : ouvrir `supabase/cron_notify.sql`, remplacer `<ref>` (référence du projet, dans l'adresse
-   `https://<ref>.supabase.co`) et `<CRON_SECRET>`, puis le lancer dans le SQL Editor (chaque matin vers 7 h 45).
+4. **Tâche du matin** : ouvrir `supabase/cron_notify.sql`, remplacer `VOTRE_REF` (référence du projet, dans l'adresse
+   `https://VOTRE_REF.supabase.co`) et `COLLER_ICI` (valeur de `CRON_SECRET`), sans chevrons, puis le lancer dans le
+   SQL Editor (chaque matin vers 7 h 45). Le contrôle « dry-run » est en commentaire à la fin du fichier.
 5. **iPhone** : ouvrir l'app depuis l'écran d'accueil → Réglages → Notifications → « Activer les notifications »,
    accepter, puis « Envoyer un essai ». Chaque personne active les notifications sur ses propres appareils.
 
