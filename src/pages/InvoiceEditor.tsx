@@ -358,7 +358,7 @@ function DraftEditor({ initial, onIssued }: { initial: Loaded; onIssued: () => P
           editing={editing === 'lines'}
           onEdit={() => setEditing('lines')}
           onDone={() => setEditing(null)}
-          edit={<LinesEditor lines={snap.lines} catalog={settings.catalog} onChange={(lines) => setSnap({ lines })} />}
+          edit={<LinesEditor lines={snap.lines} catalog={settings.catalog} cartons={settings.cartons} onChange={(lines) => setSnap({ lines })} />}
         >
           <LinesSummary snap={snap} />
         </EditableSection>

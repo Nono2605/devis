@@ -80,6 +80,16 @@ function count(v: string | undefined): number {
   return n ? Number(n) : 0
 }
 
+/** Ligne « Carton M (50 × 35 × 35 cm) » au prix des Réglages */
+export function cartonLine(c: CartonSize, quantity = 1): QuoteLine {
+  return emptyLine({
+    description: `Carton ${c.size}${c.dims.trim() ? ` (${c.dims.trim()})` : ''}`,
+    quantity,
+    unit: 'carton',
+    unitPrice: c.price,
+  })
+}
+
 /** Lignes « Carton S/M/L » avec le nombre demandé par le client et le prix des Réglages. */
 export function cartonLines(data: Record<string, string>, cartons: CartonSize[]): QuoteLine[] {
   const wanted = data.Besoin_cartons === 'Oui' || /fourniture de cartons/i.test(data.Meubles ?? '')
@@ -87,13 +97,6 @@ export function cartonLines(data: Record<string, string>, cartons: CartonSize[])
   return normalizeCartons(cartons).flatMap((c) => {
     const quantity = count(data[cartonField(c.size)])
     if (!quantity) return []
-    return [
-      emptyLine({
-        description: `Carton ${c.size}${c.dims.trim() ? ` (${c.dims.trim()})` : ''}`,
-        quantity,
-        unit: 'carton',
-        unitPrice: c.price,
-      }),
-    ]
+    return [cartonLine(c, quantity)]
   })
 }

@@ -680,7 +680,7 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
               editing={editing === 'lines'}
               onEdit={() => setEditing('lines')}
               onDone={() => setEditing(null)}
-              edit={<LinesEditor lines={quote.lines} catalog={settings.catalog} onChange={(lines) => set('lines', lines)} />}
+              edit={<LinesEditor lines={quote.lines} catalog={settings.catalog} cartons={settings.cartons} onChange={(lines) => set('lines', lines)} />}
             >
               {shownLines.length === 0 ? (
                 <p className="text-sm">

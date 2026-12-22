@@ -487,7 +487,7 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
 
         {current.key === 'prestations' && (
           <>
-            <LineActions lines={quote.lines} catalog={settings.catalog} onChange={(lines) => set('lines', lines)} />
+            <LineActions lines={quote.lines} catalog={settings.catalog} cartons={settings.cartons} onChange={(lines) => set('lines', lines)} />
             <Card>
             <LinesEditor lines={quote.lines} catalog={settings.catalog} withActions={false} onChange={(lines) => set('lines', lines)} />
             <div className="mt-3 flex justify-between border-t border-vert/10 pt-2 font-bold text-vert">
