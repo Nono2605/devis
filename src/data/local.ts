@@ -368,6 +368,9 @@ export function createLocalStore(): DataStore {
       const inv = findInvoice(id)
       if (inv.kind !== 'invoice' || !['issued', 'paid'].includes(inv.status))
         throw new Error(`Changement de statut interdit (${inv.status}).`)
+      if (paidAt && !method) throw new Error('Indiquez le moyen de paiement.')
+      if (paidAt && inv.status === 'paid')
+        throw new Error('Facture déjà payée : le paiement ne se modifie plus (annulez le paiement pour le refaire).')
       putInvoice({ ...inv, status: paidAt ? 'paid' : 'issued', paidAt, paymentMethod: paidAt ? method : null })
       const how = paidAt && method ? ` · ${method === 'twint' ? 'TWINT' : method === 'autre' ? 'autre moyen' : method}` : ''
       await store.addInvoiceEvent(id, {

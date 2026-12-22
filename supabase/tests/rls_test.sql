@@ -239,20 +239,25 @@ select tests.ok(tests.fails($$delete from public.invoices where id = '33333333-3
                 or tests.affected($$delete from public.invoices where id = '33333333-3333-3333-3333-333333333333'$$) = 0,
   'facture émise : suppression refusée');
 
-select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', current_date);
-select tests.ok((select status = 'paid' and paid_at = current_date from public.invoices where id = '33333333-3333-3333-3333-333333333333'),
-  'marquée payée avec la date');
+select tests.ok(tests.fails($$select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', current_date)$$),
+  'payée sans moyen de paiement : refusé');
 select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', current_date, 'twint');
-select tests.ok((select status = 'paid' and payment_method = 'twint' from public.invoices where id = '33333333-3333-3333-3333-333333333333'),
-  'payée avec le moyen de paiement (TWINT)');
+select tests.ok((select status = 'paid' and paid_at = current_date and payment_method = 'twint' from public.invoices where id = '33333333-3333-3333-3333-333333333333'),
+  'payée avec la date et le moyen de paiement (TWINT)');
 select tests.ok((select message like '% · TWINT' from public.invoice_events
                  where invoice_id = '33333333-3333-3333-3333-333333333333' and type = 'paid' order by id desc limit 1),
   'historique : date et moyen de paiement');
-select tests.ok(tests.fails($$select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', current_date, 'bitcoin')$$),
-  'moyen de paiement inconnu refusé');
+select tests.ok(tests.fails($$select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', current_date, 'cash')$$),
+  'facture payée : moyen de paiement non modifiable (fonction)');
+select tests.ok(tests.fails($$update public.invoices set payment_method = 'cash' where id = '33333333-3333-3333-3333-333333333333'$$),
+  'facture payée : moyen de paiement non modifiable (mise à jour directe)');
+select tests.ok(tests.fails($$update public.invoices set payment_method = null where id = '33333333-3333-3333-3333-333333333333'$$),
+  'facture payée : moyen de paiement obligatoire');
 select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', null);
 select tests.ok((select status = 'issued' and paid_at is null and payment_method is null from public.invoices where id = '33333333-3333-3333-3333-333333333333'),
   'retour à « non payée » (moyen de paiement effacé)');
+select tests.ok(tests.fails($$select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', current_date, 'bitcoin')$$),
+  'moyen de paiement inconnu refusé');
 
 -- facture avec QR-IBAN : référence QR
 insert into public.invoices (id, client_id, snapshot) values ('44444444-4444-4444-4444-444444444444', '11111111-1111-1111-1111-111111111111', '{}');
@@ -269,9 +274,9 @@ select tests.ok((select number like 'A-____-0001' and qr_reference is null from 
   'avoir : numéro A-AAAA-0001, sans référence de paiement');
 select tests.ok((select status = 'cancelled' from public.invoices where id = '33333333-3333-3333-3333-333333333333'),
   'avoir émis : la facture d''origine est annulée');
-select tests.ok(tests.fails($$select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', current_date)$$),
+select tests.ok(tests.fails($$select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', current_date, 'cash')$$),
   'facture annulée : plus de changement de statut');
-select tests.ok(tests.fails($$select public.set_invoice_paid('55555555-5555-5555-5555-555555555555', current_date)$$),
+select tests.ok(tests.fails($$select public.set_invoice_paid('55555555-5555-5555-5555-555555555555', current_date, 'cash')$$),
   'un avoir ne se « paie » pas');
 select tests.ok(tests.fails($$insert into public.invoices (kind) values ('credit_note')$$),
   'un avoir porte forcément sur une facture');
@@ -392,7 +397,7 @@ select public.issue_invoice('33333333-3333-3333-3333-33333333333a', '{"totals":{
 select tests.ok(not tests.fails($$select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte","volume":"25 m3",
   "lines":[{"id":"66666666-6666-6666-6666-666666666666","description":"Déménageurs","quantity":2,"unit":"h","unit_price":100}]}')$$),
   'facture émise non payée : le devis reste modifiable');
-select public.set_invoice_paid('33333333-3333-3333-3333-33333333333a', current_date);
+select public.set_invoice_paid('33333333-3333-3333-3333-33333333333a', current_date, 'virement');
 select tests.ok(public.quote_lock('22222222-2222-2222-2222-222222222222') like 'F-%', 'facture payée : devis verrouillé');
 do $$ begin
   perform public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte","volume":"31 m3"}');

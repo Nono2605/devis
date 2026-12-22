@@ -846,15 +846,8 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
     },
 
     async setInvoicePaid(id, paidAt, method = null) {
-      let res = await sb.rpc('set_invoice_paid', { p_id: id, p_paid_at: paidAt, p_method: paidAt ? method : null }).single()
-      // base sans la migration invoice_payment_method : fonction à 2 paramètres, paiement enregistré sans le moyen
-      if (res.error?.code === 'PGRST202') {
-        res = await sb.rpc('set_invoice_paid', { p_id: id, p_paid_at: paidAt }).single()
-        if (!res.error && paidAt && method)
-          throw new Error(
-            'Paiement enregistré, mais pas le moyen de paiement : la base n’est pas à jour. Lancez dans Supabase (SQL Editor) le script supabase/migrations/20270101090000_invoice_payment_method.sql, puis « Modifier » le paiement.',
-          )
-      }
+      if (paidAt && !method) throw new Error('Indiquez le moyen de paiement.')
+      const res = await sb.rpc('set_invoice_paid', { p_id: id, p_paid_at: paidAt, p_method: paidAt ? method : null }).single()
       if (res.error) failInvoice(res.error, 'Mise à jour du paiement')
       return toInvoice(res.data as InvoiceRow)
     },

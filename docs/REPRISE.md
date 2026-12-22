@@ -47,17 +47,17 @@ factures (bulletin QR) et formulaire par lien.
 
 ## Reste à faire par l'utilisateur
 
-Pour savoir où on en est : app → Réglages → Sauvegarde → « Vérifier l'installation ». « Vérifier les fonctions »
-compare la version de `notify` et `demande` déployées avec celle de `supabase/dashboard/*.ts` (empreinte du code,
-`src/lib/functionVersions.ts`, régénérée par `npm run push:bundle`). « Copier le script de vérification » donne
-`supabase/verifier_installation.sql` (lecture seule) : une ligne par migration, « ✓ fait » ou « ✗ à lancer ».
+Pour savoir où on en est : coller `supabase/verifier_installation.sql` (lecture seule) dans SQL Editor : une ligne par
+migration, « ✓ fait » ou « ✗ à lancer ». La carte « Vérifier l'installation » de l'app a été retirée à la demande
+de l'utilisateur ; les fonctions répondent toujours à un GET avec leur version.
 À chaque nouvelle migration, ajouter sa ligne dans ce script.
 
 1. Vider les données de test avant la première vraie facture (commande SQL `truncate …` donnée en discussion ;
    ensuite plus jamais : factures à garder 10 ans). Photos des tickets : Storage → `receipts`.
 2. Demandes (`docs/site-formulaire.md`) : l'extrait dans `site.js` du site (avec le client). Ensuite retirer le
    bandeau « À venir » de `src/pages/RequestList.tsx`.
-3. Après chaque nouvelle migration ou fonction : la coller dans Supabase, puis contrôler avec « Vérifier l'installation ».
+3. À lancer : `20270102090000_invoice_payment_required.sql` (moyen de paiement obligatoire et définitif).
+   Après chaque nouvelle migration : la coller dans Supabase, puis contrôler avec `supabase/verifier_installation.sql`.
 4. Supabase en offre Pro pour l'usage réel (sauvegardes, pas de mise en pause).
 
 ## Règles à respecter (extrait de PLAN.md et des échanges)

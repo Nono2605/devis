@@ -1,4 +1,4 @@
--- Vérification de l'installation : à coller dans Supabase → SQL Editor → Run.
+-- Vérification de l'installation : à coller dans Supabase → SQL Editor → Run (fichier à ouvrir sur GitHub, bouton Raw).
 -- LECTURE SEULE : ne modifie rien. Une ligne par migration (et pour la tâche du matin) :
 -- « ✓ fait » ou « ✗ à lancer » avec le fichier à coller (dossier supabase/migrations/ sur GitHub).
 with checks(ordre, fichier, fait) as (
@@ -29,6 +29,7 @@ with checks(ordre, fichier, fait) as (
     (17, '20270101090000_invoice_payment_method.sql', exists (select 1 from information_schema.columns
                                           where table_schema = 'public' and table_name = 'invoices' and column_name = 'payment_method')
                                           and to_regprocedure('public.set_invoice_paid(uuid,date,text)') is not null),
+    (18, '20270102090000_invoice_payment_required.sql', exists (select 1 from pg_trigger where tgname = 'invoices_payment_locked')),
     (90, 'cron_notify.sql (notifications du matin)',
          case when to_regclass('cron.job') is null then false
               else (xpath('/row/n/text()', query_to_xml(

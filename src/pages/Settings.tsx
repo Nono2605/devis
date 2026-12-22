@@ -4,7 +4,6 @@ import { Header } from '../components/Header'
 import { PushCard } from '../components/PushCard'
 import { PushSetup } from '../components/PushSetup'
 import { Icon } from '../components/Icons'
-import { InstallCheckCard } from '../components/InstallCheckCard'
 import { NumberInput } from '../components/NumberInput'
 import { Button, Card, Field, TextArea, Toggle } from '../components/ui'
 import { useSession } from '../App'
@@ -415,8 +414,6 @@ function SettingsForm({ initial, section }: { initial: Settings; section: Settin
             </label>
           </div>
         </Card>
-
-        {dataMode === 'supabase' && <InstallCheckCard />}
 
         </>
         )}

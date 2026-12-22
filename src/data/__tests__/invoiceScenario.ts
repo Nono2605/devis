@@ -50,7 +50,11 @@ export async function invoiceScenario(store: DataStore, settingsIn: Settings) {
   // émise mais pas payée : le devis reste modifiable
   const stored = (await store.getQuote(quote.id))!
   await store.saveQuote({ ...stored, volume: '20 m³' })
-  expect((await store.setInvoicePaid(issued.id, today)).status).toBe('paid')
+  // payée : moyen de paiement obligatoire, puis définitif
+  await expect(store.setInvoicePaid(issued.id, today)).rejects.toThrow(/moyen de paiement/)
+  const paid = await store.setInvoicePaid(issued.id, today, 'cash')
+  expect([paid.status, paid.paymentMethod]).toEqual(['paid', 'cash'])
+  await expect(store.setInvoicePaid(issued.id, today, 'twint')).rejects.toThrow(/déjà payée/)
   // payée : devis verrouillé (sauf enregistrement sans changement)
   const lockedQuote = (await store.getQuote(quote.id))!
   await expect(store.saveQuote({ ...lockedQuote, volume: '30 m³' })).rejects.toThrow(/verrouillé/)
@@ -65,7 +69,7 @@ export async function invoiceScenario(store: DataStore, settingsIn: Settings) {
   expect(evs.map((e) => e.type)).toEqual(['created', 'issued', 'paid', 'unpaid', 'payment_reminder'])
 
   // avoir sur une facture payée → la facture est annulée et le devis débloqué
-  await store.setInvoicePaid(issued.id, today)
+  await store.setInvoicePaid(issued.id, today, 'virement')
   const credit = await store.createInvoice({
     kind: 'credit_note',
     quoteId: quote.id,
@@ -77,7 +81,7 @@ export async function invoiceScenario(store: DataStore, settingsIn: Settings) {
   expect(creditIssued.number).toMatch(/^A-\d{4}-\d{4}$/)
   expect(creditIssued.qrReference).toBeNull()
   expect((await store.getInvoice(issued.id))?.status).toBe('cancelled')
-  await expect(store.setInvoicePaid(issued.id, today)).rejects.toThrow()
+  await expect(store.setInvoicePaid(issued.id, today, 'cash')).rejects.toThrow()
   // facture annulée : le devis se modifie de nouveau, une nouvelle facture peut suivre
   const unlocked = (await store.getQuote(quote.id))!
   await store.saveQuote({ ...unlocked, volume: '30 m³' })
