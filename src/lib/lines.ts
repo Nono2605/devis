@@ -90,6 +90,19 @@ export function cartonLine(c: CartonSize, quantity = 1): QuoteLine {
   })
 }
 
+/** Taille d'une ligne de cartons (« Carton M (…) », unité carton), sinon null */
+export function cartonSizeOf(line: QuoteLine): CartonSize['size'] | null {
+  if (line.unit.trim() !== 'carton') return null
+  const m = /^Carton ([SML])\b/.exec(line.description.trim())
+  return m ? (m[1] as CartonSize['size']) : null
+}
+
+/** Change la taille d'une ligne de cartons (description et prix des Réglages), garde l'id et la quantité */
+export function withCartonSize(line: QuoteLine, c: CartonSize): QuoteLine {
+  const next = cartonLine(c, line.quantity)
+  return { ...next, id: line.id }
+}
+
 /** Lignes « Carton S/M/L » avec le nombre demandé par le client et le prix des Réglages. */
 export function cartonLines(data: Record<string, string>, cartons: CartonSize[]): QuoteLine[] {
   const wanted = data.Besoin_cartons === 'Oui' || /fourniture de cartons/i.test(data.Meubles ?? '')

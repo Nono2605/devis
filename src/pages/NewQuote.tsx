@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ClientPicker } from '../components/ClientPicker'
 import { BackLink, Header } from '../components/Header'
 import { Icon } from '../components/Icons'
-import { LineActions, LinesEditor } from '../components/LinesEditor'
+import { LinesEditor } from '../components/LinesEditor'
 import { NumberInput } from '../components/NumberInput'
 import { EditableSection, InfoLine, PlaceFields, placeText, TotalsList } from '../components/QuoteFields'
 import { ErrorBox } from '../components/QuoteCard'
@@ -487,9 +487,8 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
 
         {current.key === 'prestations' && (
           <>
-            <LineActions lines={quote.lines} catalog={settings.catalog} cartons={settings.cartons} onChange={(lines) => set('lines', lines)} />
             <Card>
-            <LinesEditor lines={quote.lines} catalog={settings.catalog} withActions={false} onChange={(lines) => set('lines', lines)} />
+            <LinesEditor lines={quote.lines} catalog={settings.catalog} cartons={settings.cartons} onChange={(lines) => set('lines', lines)} />
             <div className="mt-3 flex justify-between border-t border-vert/10 pt-2 font-bold text-vert">
               <span>Sous-total</span>
               <span className="tabular-nums">{formatCHF(totals.subtotal)}</span>

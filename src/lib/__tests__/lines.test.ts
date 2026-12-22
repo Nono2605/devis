@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { blankQuote, DEFAULT_SETTINGS, mergeSettings } from '../../data/defaults'
-import { cartonLines, DEFAULT_CARTONS, labourLine, normalizeCartons } from '../lines'
+import { cartonLine, cartonLines, cartonSizeOf, DEFAULT_CARTONS, labourLine, normalizeCartons, withCartonSize } from '../lines'
 import { prefillQuote } from '../requests'
 import type { QuoteRequest } from '../../types'
 
@@ -38,5 +38,19 @@ describe('lignes de prestations', () => {
     }
     const q = prefillQuote({ ...blankQuote('q', '', DEFAULT_SETTINGS), lines: [labourLine([])] }, r, cartons)
     expect(q.lines.map((l) => l.description)).toEqual(['Main d’œuvre', 'Carton L (60 × 40 × 40 cm)'])
+  })
+})
+
+describe('cartonSizeOf / withCartonSize', () => {
+  it('reconnaît une ligne de cartons et change sa taille', () => {
+    const [s, m] = cartons
+    if (!s || !m) throw new Error('cartons')
+    const line = { ...cartonLine(s), quantity: 12 }
+    expect(cartonSizeOf(line)).toBe('S')
+    const next = withCartonSize(line, m)
+    expect(next).toMatchObject({ id: line.id, quantity: 12, unitPrice: 3.5, unit: 'carton' })
+    expect(cartonSizeOf(next)).toBe('M')
+    expect(cartonSizeOf({ ...line, unit: 'pièce' })).toBeNull()
+    expect(cartonSizeOf({ ...line, description: 'Cartons divers' })).toBeNull()
   })
 })
