@@ -7,10 +7,11 @@ import type { Place, Quote } from '../types'
 import { Card, Field, Toggle } from './ui'
 
 /** Adresse, étage et ascenseur (départ ou arrivée) */
-export function PlaceFields({ title, place, onChange }: { title: string; place: Place; onChange: (p: Partial<Place>) => void }) {
+/** Adresse, étage, ascenseur ; sans titre (étape qui le porte déjà) : champs sans encadré */
+export function PlaceFields({ title, place, onChange }: { title?: string; place: Place; onChange: (p: Partial<Place>) => void }) {
   return (
-    <fieldset className="space-y-2 rounded-xl bg-creme-2 p-3">
-      <legend className="px-1 text-sm font-semibold text-vert">{title}</legend>
+    <fieldset className={title ? 'space-y-2 rounded-xl bg-creme-2 p-3' : 'space-y-2'}>
+      {title && <legend className="px-1 text-sm font-semibold text-vert">{title}</legend>}
       <AddressFields value={place} onChange={onChange} />
       <Field
         label="Étage"

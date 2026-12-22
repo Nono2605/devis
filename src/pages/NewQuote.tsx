@@ -33,12 +33,18 @@ import type { Client, Place, Quote, QuoteRequest, Settings } from '../types'
 
 const STEPS = [
   { key: 'client', label: 'Client' },
-  { key: 'demenagement', label: 'Déménagement' },
+  { key: 'depart', label: 'Adresse de départ' },
+  { key: 'arrivee', label: 'Adresse d’arrivée' },
+  { key: 'date', label: 'Date et volume' },
   { key: 'prestations', label: 'Prestations' },
   { key: 'conditions', label: 'Prix et conditions' },
   { key: 'resume', label: 'Récapitulatif' },
 ] as const
 const LAST = STEPS.length - 1
+type StepKey = (typeof STEPS)[number]['key']
+const stepOf = (key: StepKey) => STEPS.findIndex((s) => s.key === key)
+/** Étapes d'avant le découpage du déménagement (brouillon gardé sur l'appareil) */
+const OLD_STEPS: StepKey[] = ['client', 'depart', 'prestations', 'conditions', 'resume']
 
 const STORAGE_KEY = 'ginier.v2.quoteWizard'
 
@@ -46,6 +52,8 @@ interface Draft {
   quote: Quote
   client: Client | null
   step: number
+  /** Nom de l'étape (absent dans un ancien brouillon : step suivait alors OLD_STEPS) */
+  stepKey?: StepKey
   /** Demande du site à l'origine du devis */
   requestId?: string
   /** Devis déjà enregistré dans la base (créé depuis une demande) : enregistré au fur et à mesure */
@@ -57,7 +65,9 @@ function readDraft(): Draft | null {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return null
     const d = JSON.parse(raw) as Draft
-    return d && typeof d === 'object' && d.quote && Array.isArray(d.quote.lines) ? d : null
+    if (!d || typeof d !== 'object' || !d.quote || !Array.isArray(d.quote.lines)) return null
+    const key = d.stepKey ?? OLD_STEPS[d.step] ?? 'client'
+    return { ...d, step: Math.max(0, stepOf(key)), stepKey: key }
   } catch {
     return null
   }
@@ -220,7 +230,7 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
 
   // garde la saisie sur l'appareil (reprise si on quitte l'écran)
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ quote, client, step, requestId, saved: stored } satisfies Draft))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ quote, client, step, stepKey: STEPS[step]?.key, requestId, saved: stored } satisfies Draft))
   }, [quote, client, step, requestId, stored])
 
   // devis déjà dans la base (créé depuis une demande) : enregistré au fur et à mesure
@@ -464,14 +474,20 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
           </Card>
         )}
 
-        {current.key === 'demenagement' && (
+        {current.key === 'depart' && (
+          <Card>
+            <PlaceFields place={quote.origin} onChange={(p) => setPlace('origin', p)} />
+          </Card>
+        )}
+
+        {current.key === 'arrivee' && (
+          <Card>
+            <PlaceFields place={quote.destination} onChange={(p) => setPlace('destination', p)} />
+          </Card>
+        )}
+
+        {current.key === 'date' && (
           <>
-            <Card>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <PlaceFields title="Départ" place={quote.origin} onChange={(p) => setPlace('origin', p)} />
-                <PlaceFields title="Arrivée" place={quote.destination} onChange={(p) => setPlace('destination', p)} />
-              </div>
-            </Card>
             <Card>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Date du déménagement" type="date" value={quote.moveDate} onChange={(e) => set('moveDate', e.target.value)} />
@@ -603,7 +619,7 @@ function Summary({
         </ul>
       )}
 
-      <Section title="Client" onEdit={() => goTo(0)}>
+      <Section title="Client" onEdit={() => goTo(stepOf('client'))}>
         {client ? (
           <div className="space-y-0.5 text-sm">
             <p className="font-semibold">{client.name || 'Sans nom'}</p>
@@ -616,19 +632,25 @@ function Summary({
         )}
       </Section>
 
-      <Section title="Déménagement" onEdit={() => goTo(1)}>
+      <Section title="Adresse de départ" onEdit={() => goTo(stepOf('depart'))}>
+        <p className="text-sm">{placeText(quote.origin) || '—'}</p>
+      </Section>
+
+      <Section title="Adresse d’arrivée" onEdit={() => goTo(stepOf('arrivee'))}>
+        <p className="text-sm">{placeText(quote.destination) || '—'}</p>
+      </Section>
+
+      <Section title="Date et volume" onEdit={() => goTo(stepOf('date'))}>
         <dl className="space-y-1 text-sm">
           <InfoLine
             label="Date"
             value={quote.moveDate ? `${formatDate(quote.moveDate)} · ${duration ? `${start} – ${endTime(start, duration)}` : start}` : '—'}
           />
-          <InfoLine label="Départ" value={placeText(quote.origin) || '—'} />
-          <InfoLine label="Arrivée" value={placeText(quote.destination) || '—'} />
-          {quote.volume && <InfoLine label="Volume" value={quote.volume} />}
+          <InfoLine label="Volume" value={quote.volume || '—'} />
         </dl>
       </Section>
 
-      <Section title="Prestations" onEdit={() => goTo(2)}>
+      <Section title="Prestations" onEdit={() => goTo(stepOf('prestations'))}>
         <ul className="divide-y divide-vert/10 text-sm">
           {lines.map((l) => (
             <li key={l.id} className="flex justify-between gap-3 py-1.5">
@@ -644,7 +666,7 @@ function Summary({
         </ul>
       </Section>
 
-      <Section title="Prix et conditions" onEdit={() => goTo(3)}>
+      <Section title="Prix et conditions" onEdit={() => goTo(stepOf('conditions'))}>
         <TotalsList quote={{ ...quote, lines }} />
         <p className="mt-2 text-sm text-encre/70">Valable jusqu’au {formatDate(quote.validUntil) || '—'}</p>
         {quote.notes.trim() && <p className="mt-2 whitespace-pre-line rounded-xl bg-creme p-2 text-sm">{quote.notes.trim()}</p>}
