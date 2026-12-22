@@ -242,9 +242,17 @@ select tests.ok(tests.fails($$delete from public.invoices where id = '33333333-3
 select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', current_date);
 select tests.ok((select status = 'paid' and paid_at = current_date from public.invoices where id = '33333333-3333-3333-3333-333333333333'),
   'marquée payée avec la date');
+select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', current_date, 'twint');
+select tests.ok((select status = 'paid' and payment_method = 'twint' from public.invoices where id = '33333333-3333-3333-3333-333333333333'),
+  'payée avec le moyen de paiement (TWINT)');
+select tests.ok((select message like '% · TWINT' from public.invoice_events
+                 where invoice_id = '33333333-3333-3333-3333-333333333333' and type = 'paid' order by id desc limit 1),
+  'historique : date et moyen de paiement');
+select tests.ok(tests.fails($$select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', current_date, 'bitcoin')$$),
+  'moyen de paiement inconnu refusé');
 select public.set_invoice_paid('33333333-3333-3333-3333-333333333333', null);
-select tests.ok((select status = 'issued' and paid_at is null from public.invoices where id = '33333333-3333-3333-3333-333333333333'),
-  'retour à « non payée »');
+select tests.ok((select status = 'issued' and paid_at is null and payment_method is null from public.invoices where id = '33333333-3333-3333-3333-333333333333'),
+  'retour à « non payée » (moyen de paiement effacé)');
 
 -- facture avec QR-IBAN : référence QR
 insert into public.invoices (id, client_id, snapshot) values ('44444444-4444-4444-4444-444444444444', '11111111-1111-1111-1111-111111111111', '{}');

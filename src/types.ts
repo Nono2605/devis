@@ -323,6 +323,8 @@ export interface Invoice {
   issueDate: string | null // yyyy-mm-dd
   dueDate: string | null
   paidAt: string | null
+  /** Comment la facture a été payée (null : pas payée, ou payée avant cette information) */
+  paymentMethod: PaymentMethod | null
   snapshot: InvoiceSnapshot
   total: number
   qrReference: string | null
@@ -331,6 +333,19 @@ export interface Invoice {
   createdAt: string
   updatedAt: string
 }
+
+/** Moyen de paiement d'une facture (cash ou TWINT quand le client paie sur place) */
+export type PaymentMethod = 'virement' | 'cash' | 'twint' | 'carte' | 'autre'
+
+export const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
+  { value: 'virement', label: 'Virement' },
+  { value: 'cash', label: 'Cash' },
+  { value: 'twint', label: 'TWINT' },
+  { value: 'carte', label: 'Carte' },
+  { value: 'autre', label: 'Autre' },
+]
+
+export const paymentMethodLabel = (m: PaymentMethod | null | undefined) => PAYMENT_METHODS.find((x) => x.value === m)?.label ?? ''
 
 export type InvoiceEventType = 'created' | 'issued' | 'sent' | 'payment_reminder' | 'paid' | 'unpaid' | 'cancelled' | 'note'
 

@@ -32,7 +32,17 @@ import { fillTemplate } from '../lib/messages'
 import { lineTotal } from '../lib/totals'
 import { downloadBlob, generateInvoicePdf, invoiceFileName } from '../pdf/generate'
 import { backTarget, navigate } from '../router'
-import { CHANNEL_LABELS, type Channel, type Client, type Invoice, type InvoiceEvent, type InvoiceSnapshot } from '../types'
+import {
+  CHANNEL_LABELS,
+  PAYMENT_METHODS,
+  paymentMethodLabel,
+  type Channel,
+  type Client,
+  type Invoice,
+  type InvoiceEvent,
+  type InvoiceSnapshot,
+  type PaymentMethod,
+} from '../types'
 import { INVOICE_EVENT_LABELS } from './eventLabels'
 
 const errorMessage = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback)
@@ -429,6 +439,7 @@ function IssuedView({ state, onChange }: { state: Loaded; onChange: () => Promis
   const [actionError, setActionError] = useState('')
   const [busy, setBusy] = useState(false)
   const [payDate, setPayDate] = useState<string | null>(null)
+  const [payMethod, setPayMethod] = useState<PaymentMethod | null>(null)
   const st = invoiceState(inv, today())
   const isCredit = inv.kind === 'credit_note'
   const title = invoiceTitle(inv)
@@ -565,21 +576,53 @@ function IssuedView({ state, onChange }: { state: Loaded; onChange: () => Promis
                 {st === 'overdue' ? '🔔 Rappel de paiement (en retard)' : 'Envoyer la facture'}
               </Button>
               {payDate === null ? (
-                <Button variant="secondary" className="col-span-2" onClick={() => setPayDate(today())} disabled={busy}>
+                <Button
+                  variant="secondary"
+                  className="col-span-2"
+                  onClick={() => {
+                    setPayDate(today())
+                    setPayMethod(null)
+                  }}
+                  disabled={busy}
+                >
                   ✅ Marquer payée
                 </Button>
               ) : (
-                <div className="col-span-2 flex items-end gap-2 rounded-2xl bg-white p-3 ring-1 ring-vert/15">
-                  <Field label="Date du paiement" type="date" className="flex-1" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
-                  <Button
-                    disabled={busy || !payDate}
-                    onClick={() => void run(() => data.setInvoicePaid(inv.id, payDate), 'Mise à jour impossible').then(() => setPayDate(null))}
-                  >
-                    Confirmer
-                  </Button>
-                  <Button variant="ghost" onClick={() => setPayDate(null)}>
-                    ✕
-                  </Button>
+                <div className="col-span-2 space-y-3 rounded-2xl bg-white p-3 ring-1 ring-vert/15">
+                  <Field label="Date du paiement" type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
+                  <div>
+                    <span className="mb-1 block text-sm font-medium text-encre/70">Moyen de paiement</span>
+                    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Moyen de paiement">
+                      {PAYMENT_METHODS.map((m) => (
+                        <button
+                          key={m.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={payMethod === m.value}
+                          onClick={() => setPayMethod(m.value)}
+                          className={`min-h-11 rounded-xl border px-2 font-semibold ${
+                            payMethod === m.value ? 'border-vert bg-vert text-creme-2' : 'border-vert/20 bg-creme-2 text-vert'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      className="flex-1"
+                      disabled={busy || !payDate || !payMethod}
+                      onClick={() =>
+                        void run(() => data.setInvoicePaid(inv.id, payDate, payMethod), 'Mise à jour impossible').then(() => setPayDate(null))
+                      }
+                    >
+                      Confirmer le paiement
+                    </Button>
+                    <Button variant="ghost" onClick={() => setPayDate(null)}>
+                      Annuler
+                    </Button>
+                  </div>
                 </div>
               )}
             </>
@@ -610,6 +653,12 @@ function IssuedView({ state, onChange }: { state: Loaded; onChange: () => Promis
                   </a>
                 </dd>
               </div>
+            )}
+            {st === 'paid' && (
+              <Row
+                label="Paiement"
+                value={`le ${formatDate(inv.paidAt)}${inv.paymentMethod ? ` · ${paymentMethodLabel(inv.paymentMethod)}` : ''}`}
+              />
             )}
             {inv.qrReference && <Row label="Référence" value={formatReference(inv.qrReference)} />}
             {!isCredit && snap.bank.iban && <Row label="Compte" value={cleanIban(snap.bank.iban).replace(/(.{4})/g, '$1 ').trim()} />}

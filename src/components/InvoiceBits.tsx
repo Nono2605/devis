@@ -1,6 +1,6 @@
 import { INVOICE_STATE_LABELS, invoiceState, invoiceTitle, type InvoiceState } from '../lib/invoices'
 import { formatCHF, formatDate, toISODate } from '../lib/format'
-import type { Invoice } from '../types'
+import { paymentMethodLabel, type Invoice } from '../types'
 
 const STATE_STYLES: Record<InvoiceState, string> = {
   draft: 'bg-encre/10 text-encre/70',
@@ -29,7 +29,7 @@ export function InvoiceRow({ invoice: inv }: { invoice: Invoice }) {
     st === 'draft'
       ? `créé le ${formatDate(inv.createdAt.slice(0, 10))}`
       : st === 'paid'
-        ? `payée le ${formatDate(inv.paidAt)}`
+        ? `payée le ${formatDate(inv.paidAt)}${inv.paymentMethod ? ` · ${paymentMethodLabel(inv.paymentMethod)}` : ''}`
         : st === 'unpaid' || st === 'overdue'
           ? `échéance ${formatDate(inv.dueDate)}`
           : `du ${formatDate(inv.issueDate)}`

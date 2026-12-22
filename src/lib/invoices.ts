@@ -7,7 +7,7 @@ import type { Data as QrData } from 'swissqrbill/types'
 import { isIBANValid } from 'swissqrbill/utils'
 import { addDays, formatCHF, formatDate } from './format'
 import { computeTotals } from './totals'
-import type { Client, Invoice, InvoiceClient, InvoiceSnapshot, Quote, Settings } from '../types'
+import { paymentMethodLabel, type Client, type Invoice, type InvoiceClient, type InvoiceSnapshot, type Quote, type Settings } from '../types'
 import { uid } from './id'
 
 export const cleanIban = (iban: string) => iban.replace(/\s+/g, '').toUpperCase()
@@ -304,7 +304,7 @@ export const csvAmount = (n: number) => n.toFixed(2)
  * Séparateur « ; » (Excel suisse), BOM UTF-8 pour les accents. Les avoirs sont en négatif.
  */
 export function invoicesCsv(invoices: Invoice[], from: string, to: string): string {
-  const header = ['Numéro', 'Type', 'Date', 'Échéance', 'Client', 'HT', 'TVA', 'TTC', 'Statut', 'Date de paiement', 'Devis', 'Référence']
+  const header = ['Numéro', 'Type', 'Date', 'Échéance', 'Client', 'HT', 'TVA', 'TTC', 'Statut', 'Date de paiement', 'Moyen de paiement', 'Devis', 'Référence']
   const rows = invoices
     .filter((i) => i.status !== 'draft' && i.issueDate && i.issueDate >= from && i.issueDate <= to)
     .sort((a, b) => (a.issueDate ?? '').localeCompare(b.issueDate ?? '') || (a.number ?? '').localeCompare(b.number ?? ''))
@@ -322,6 +322,7 @@ export function invoicesCsv(invoices: Invoice[], from: string, to: string): stri
         csvAmount(sign * t.total),
         i.kind === 'credit_note' ? 'Émis' : (({ issued: 'Impayée', paid: 'Payée', cancelled: 'Annulée', draft: 'Brouillon' }) as const)[i.status],
         formatDate(i.paidAt),
+        i.status === 'paid' ? paymentMethodLabel(i.paymentMethod) : '',
         i.snapshot.quoteNumber ?? '',
         i.qrReference ?? '',
       ]

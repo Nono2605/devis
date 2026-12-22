@@ -53,7 +53,8 @@ factures (bulletin QR) et formulaire par lien.
    JWT désactivé) pour que le formulaire reçoive les cartons des Réglages, tailles ajoutées comprises (sans redéploiement, le formulaire ne montre que S, M, L) ; puis l'extrait dans `site.js` du site
    (avec le client). Ensuite retirer le bandeau « À venir » de `src/pages/RequestList.tsx`.
 3. Non confirmées : `20261230090000_structured_address.sql` (adresses : sans elle, NPA, ville et pays ne sont pas
-   enregistrés) et `20261231090000_request_links_48h.sql` (liens de 48 h ; sans elle, 30 jours).
+   enregistrés), `20261231090000_request_links_48h.sql` (liens de 48 h ; sans elle, 30 jours) et
+   `20270101090000_invoice_payment_method.sql` (moyen de paiement des factures ; sans elle, paiement enregistré sans le moyen).
 4. Supabase en offre Pro pour l'usage réel (sauvegardes, pas de mise en pause).
 
 ## Règles à respecter (extrait de PLAN.md et des échanges)

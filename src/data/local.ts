@@ -309,6 +309,7 @@ export function createLocalStore(): DataStore {
         issueDate: null,
         dueDate: null,
         paidAt: null,
+        paymentMethod: null,
         total: init.snapshot.totals.total,
         qrReference: null,
         createdAt: iso,
@@ -363,14 +364,15 @@ export function createLocalStore(): DataStore {
       return findInvoice(id)
     },
 
-    async setInvoicePaid(id, paidAt) {
+    async setInvoicePaid(id, paidAt, method = null) {
       const inv = findInvoice(id)
       if (inv.kind !== 'invoice' || !['issued', 'paid'].includes(inv.status))
         throw new Error(`Changement de statut interdit (${inv.status}).`)
-      putInvoice({ ...inv, status: paidAt ? 'paid' : 'issued', paidAt })
+      putInvoice({ ...inv, status: paidAt ? 'paid' : 'issued', paidAt, paymentMethod: paidAt ? method : null })
+      const how = paidAt && method ? ` · ${method === 'twint' ? 'TWINT' : method === 'autre' ? 'autre moyen' : method}` : ''
       await store.addInvoiceEvent(id, {
         type: paidAt ? 'paid' : 'unpaid',
-        message: paidAt ? paidAt.split('-').reverse().join('.') : null,
+        message: paidAt ? paidAt.split('-').reverse().join('.') + how : null,
       })
       return findInvoice(id)
     },

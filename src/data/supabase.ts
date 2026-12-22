@@ -6,6 +6,7 @@ import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import { formatAddress, postal } from '../lib/address'
 import { normalizeSnapshot } from '../lib/invoices'
 import { computeTotals } from '../lib/totals'
+import { PAYMENT_METHODS, type PaymentMethod } from '../types'
 import type {
   Channel,
   Client,
@@ -310,6 +311,8 @@ interface InvoiceRow {
   issue_date: string | null
   due_date: string | null
   paid_at: string | null
+  /** absente tant que la migration invoice_payment_method n'est pas passée */
+  payment_method?: string | null
   snapshot: unknown
   total: number | string
   qr_reference: string | null
@@ -339,6 +342,7 @@ function toInvoice(r: InvoiceRow): Invoice {
     issueDate: r.issue_date,
     dueDate: r.due_date,
     paidAt: r.paid_at,
+    paymentMethod: PAYMENT_METHODS.some((m) => m.value === r.payment_method) ? (r.payment_method as PaymentMethod) : null,
     snapshot: normalizeSnapshot(r.snapshot),
     total: Number(r.total) || 0,
     qrReference: r.qr_reference,
@@ -841,8 +845,10 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
       return toInvoice(res.data as InvoiceRow)
     },
 
-    async setInvoicePaid(id, paidAt) {
-      const res = await sb.rpc('set_invoice_paid', { p_id: id, p_paid_at: paidAt }).single()
+    async setInvoicePaid(id, paidAt, method = null) {
+      let res = await sb.rpc('set_invoice_paid', { p_id: id, p_paid_at: paidAt, p_method: paidAt ? method : null }).single()
+      // base sans la migration invoice_payment_method : fonction à 2 paramètres, paiement enregistré sans le moyen
+      if (res.error?.code === 'PGRST202') res = await sb.rpc('set_invoice_paid', { p_id: id, p_paid_at: paidAt }).single()
       if (res.error) failInvoice(res.error, 'Mise à jour du paiement')
       return toInvoice(res.data as InvoiceRow)
     },

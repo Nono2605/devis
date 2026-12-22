@@ -66,6 +66,7 @@ function issued(over: Partial<Invoice> = {}): Invoice {
     issueDate: '2026-12-21',
     dueDate: '2027-01-20',
     paidAt: null,
+    paymentMethod: null,
     snapshot,
     total: snapshot.totals.total,
     qrReference: invoiceReference('F-2026-0001', IBAN),
@@ -202,16 +203,18 @@ describe('export CSV', () => {
         issued({ id: 'a1', kind: 'credit_note', number: 'A-2026-0001', issueDate: '2026-12-22', qrReference: null }),
         issued({ id: 'x', number: 'F-2025-0009', issueDate: '2025-12-01' }),
         issued({ id: 'd', status: 'draft', number: null }),
+        issued({ id: 'p', number: 'F-2026-0002', issueDate: '2026-12-23', status: 'paid', paidAt: '2026-12-23', paymentMethod: 'twint' }),
       ],
       '2026-01-01',
       '2026-12-31',
     )
     const lines = csv.replace('\uFEFF', '').trim().split('\r\n')
-    expect(lines).toHaveLength(3)
-    expect(lines[0]).toBe('Numéro;Type;Date;Échéance;Client;HT;TVA;TTC;Statut;Date de paiement;Devis;Référence')
+    expect(lines).toHaveLength(4)
+    expect(lines[0]).toBe('Numéro;Type;Date;Échéance;Client;HT;TVA;TTC;Statut;Date de paiement;Moyen de paiement;Devis;Référence')
     expect(lines[1]).toContain('F-2026-0001;Facture;21.12.2026;20.01.2027;Mme Dupont;431.65;34.95;466.60;Impayée;')
     expect(lines[2]).toContain('A-2026-0001;Avoir;22.12.2026;')
     expect(lines[2]).toContain(';-431.65;-34.95;-466.60;Émis;')
+    expect(lines.find((l) => l.startsWith('F-2026-0002'))).toContain(';Payée;23.12.2026;TWINT;')
   })
 })
 

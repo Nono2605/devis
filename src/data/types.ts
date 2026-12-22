@@ -7,6 +7,7 @@ import type {
   InvoiceKind,
   InvoiceSnapshot,
   Member,
+  PaymentMethod,
   NewInvoiceEvent,
   NewQuoteEvent,
   Quote,
@@ -88,8 +89,8 @@ export interface DataStore {
   deleteInvoiceDraft(id: string): Promise<void>
   /** Numéro, snapshot figé, référence de paiement ; un avoir annule la facture visée. */
   issueInvoice(id: string, snapshot: InvoiceSnapshot, issueDate: string, dueDate: string | null): Promise<Invoice>
-  /** Date de paiement, ou null pour revenir à « non payée ». */
-  setInvoicePaid(id: string, paidAt: string | null): Promise<Invoice>
+  /** Date de paiement et moyen de paiement, ou null pour revenir à « non payée ». */
+  setInvoicePaid(id: string, paidAt: string | null, method?: PaymentMethod | null): Promise<Invoice>
   listInvoiceEvents(invoiceId: string): Promise<InvoiceEvent[]>
   addInvoiceEvent(invoiceId: string, event: NewInvoiceEvent): Promise<InvoiceEvent>
 
