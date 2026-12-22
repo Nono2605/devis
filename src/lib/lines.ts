@@ -9,7 +9,7 @@ import type { CartonSize, CatalogItem, QuoteLine } from '../types'
 /** Unités du menu déroulant (« h » sert au calcul de la durée dans le planning) */
 export const UNITS = ['h', 'forfait', 'carton', 'pièce', 'jour', 'km', 'm³', 'lot']
 
-/** Cartons par défaut (dimensions courantes, prix à saisir dans Réglages → Cartons) */
+/** Cartons par défaut (dimensions courantes, prix à saisir dans Réglages → Prestations → Cartons) */
 export const DEFAULT_CARTONS: CartonSize[] = [
   {
     size: 'S',
@@ -38,7 +38,7 @@ export const DEFAULT_CARTONS: CartonSize[] = [
 export const cartonField = (size: string) => `Cartons_${size}`
 
 /**
- * Description d'un carton (Réglages → Cartons, champ « Description » ; anciennement une taille courte « M »),
+ * Description d'un carton (Réglages → Prestations → Cartons, champ « Description » ; anciennement une taille courte « M »),
  * utilisable comme nom de champ du formulaire : lettres, chiffres, espace, tiret, point, apostrophe ; 40 caractères au plus.
  */
 export const cleanCartonSize = (s: string) =>

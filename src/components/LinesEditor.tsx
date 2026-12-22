@@ -12,7 +12,7 @@ import { Button, Sheet } from './ui'
 /**
  * Prestations : une ligne simple par prestation (description, quantité × prix, total) ; on la touche pour la modifier.
  * « + Ajouter » en bas propose les articles du catalogue, des cartons ou une ligne vide.
- * Une ligne de cartons se règle par taille (celles de Réglages → Cartons) et quantité.
+ * Une ligne de cartons se règle par taille (celles de Réglages → Prestations → Cartons) et quantité.
  */
 export function LinesEditor({
   lines,

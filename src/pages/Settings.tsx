@@ -25,6 +25,7 @@ import type { SettingsSection } from '../router'
 export const SECTION_TITLES: Record<SettingsSection, string> = {
   entreprise: 'Entreprise et TVA',
   devis: 'Devis et relances',
+  prestations: 'Prestations',
   facturation: 'Facturation',
   depenses: 'Dépenses',
   equipe: 'Équipe',
@@ -212,7 +213,11 @@ function SettingsForm({ initial, section }: { initial: Settings; section: Settin
             </label>
           </div>
         </Card>
+        </>
+        )}
 
+        {section === 'prestations' && (
+        <>
         <Card
           title="Catalogue de prestations"
           actions={
@@ -319,7 +324,11 @@ function SettingsForm({ initial, section }: { initial: Settings; section: Settin
             })}
           </ul>
         </Card>
+        </>
+        )}
 
+        {section === 'devis' && (
+        <>
         <Card title="Messages">
           <div className="space-y-3">
             <TextArea

@@ -38,7 +38,8 @@ export default function MorePage() {
 
         <Group title={isOwner ? 'Paramètres' : 'Paramètres (lecture seule)'}>
           <Row href="#/parametres/entreprise" icon="building" tone="vert" label="Entreprise et TVA" detail="Coordonnées, logo du PDF, TVA" />
-          <Row href="#/parametres/devis" icon="quote" tone="vert" label="Devis et relances" detail="Validité, relances, catalogue, messages, conditions" />
+          <Row href="#/parametres/devis" icon="quote" tone="vert" label="Devis et relances" detail="Validité, relances, messages, conditions" />
+          <Row href="#/parametres/prestations" icon="truck" tone="vert" label="Prestations" detail="Catalogue et cartons, avec leurs prix" />
           <Row href="#/parametres/facturation" icon="card" tone="ciel" label="Facturation" detail="IBAN, bulletin QR, délai, messages" />
           <Row href="#/parametres/depenses" icon="tag" tone="terre" label="Dépenses" detail="Catégories des tickets" />
           <Row href="#/parametres/equipe" icon="users" tone="terre" label="Équipe" detail="Employés proposés pour les heures" />
