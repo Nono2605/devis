@@ -1449,3 +1449,6 @@ end $$;
 
 revoke execute on function public.set_invoice_paid(uuid, date, text) from public, anon;
 grant execute on function public.set_invoice_paid(uuid, date, text) to authenticated;
+
+-- l'API (PostgREST) relit tout de suite les fonctions : la nouvelle version est utilisable sans attendre
+notify pgrst, 'reload schema';
