@@ -35,7 +35,8 @@ export async function checkFunction(base: string, name: FunctionName): Promise<F
     const body: unknown = await res.json().catch(() => null)
     return readFunctionCheck(name, res.status, body)
   } catch {
-    return { name, ok: false, message: 'Pas de réponse (fonction absente, ou pas de connexion internet).' }
+    // une ancienne « demande » refuse la lecture depuis l'app (CORS) : le navigateur ne montre alors aucune réponse
+    return { name, ok: false, message: `Pas de réponse lisible : ancienne version ou fonction absente, ${PASTE(name)} (ou pas de connexion internet).` }
   }
 }
 
