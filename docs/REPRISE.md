@@ -39,10 +39,10 @@ factures (bulletin QR) et formulaire par lien.
 
 ## Ce qui est installé en production
 
-- Supabase (projet en UE) : migrations jusqu'à `20261227090000_reopen_guard.sql`, plus `20261228090000_requests.sql`,
-  `20261229090000_request_links.sql` et `20261231100000_request_quote_delete.sql` (confirmées) ; fonction `notify`
-  (JWT désactivé), fonction `demande` (version d'avant les cartons modifiables), secrets VAPID + `CRON_SECRET`,
-  tâche pg_cron « notifications-matin ». Notifications reçues sur l'iPhone.
+- Supabase (projet en UE) : toutes les migrations jusqu'à `20270101090000_invoice_payment_method.sql` et fonctions
+  `notify` et `demande` à jour (version 61bbe5c1726d / 309a8680af64, JWT désactivé), confirmé par l'utilisateur le
+  22.12.2026 avec « Vérifier l'installation » ; secrets VAPID + `CRON_SECRET`, tâche pg_cron « notifications-matin ».
+  Notifications reçues sur l'iPhone.
 - Vercel : variables `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` seulement.
 
 ## Reste à faire par l'utilisateur
@@ -55,12 +55,9 @@ compare la version de `notify` et `demande` déployées avec celle de `supabase/
 
 1. Vider les données de test avant la première vraie facture (commande SQL `truncate …` donnée en discussion ;
    ensuite plus jamais : factures à garder 10 ans). Photos des tickets : Storage → `receipts`.
-2. Demandes (`docs/site-formulaire.md`) : redéployer la fonction `demande` (fichier `supabase/dashboard/demande.ts`,
-   JWT désactivé) pour que le formulaire reçoive les cartons des Réglages, tailles ajoutées comprises (sans redéploiement, le formulaire ne montre que S, M, L) ; puis l'extrait dans `site.js` du site
-   (avec le client). Ensuite retirer le bandeau « À venir » de `src/pages/RequestList.tsx`.
-3. Non confirmées : `20261230090000_structured_address.sql` (adresses : sans elle, NPA, ville et pays ne sont pas
-   enregistrés), `20261231090000_request_links_48h.sql` (liens de 48 h ; sans elle, 30 jours) et
-   `20270101090000_invoice_payment_method.sql` (moyen de paiement des factures ; sans elle, paiement enregistré sans le moyen).
+2. Demandes (`docs/site-formulaire.md`) : l'extrait dans `site.js` du site (avec le client). Ensuite retirer le
+   bandeau « À venir » de `src/pages/RequestList.tsx`.
+3. Après chaque nouvelle migration ou fonction : la coller dans Supabase, puis contrôler avec « Vérifier l'installation ».
 4. Supabase en offre Pro pour l'usage réel (sauvegardes, pas de mise en pause).
 
 ## Règles à respecter (extrait de PLAN.md et des échanges)
