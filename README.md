@@ -207,7 +207,8 @@ arrivent uniquement dans l'app installée sur l'écran d'accueil.
 
 1. **Migrations** : lancer `20261226090000_push.sql` puis `20261227090000_reopen_guard.sql` dans le SQL Editor.
 2. **Secrets** : dans l'app (connecté en patron), Réglages → Notifications → « Mise en route du serveur » →
-   « Générer les secrets ». Copier les 4 valeurs dans Supabase → Edge Functions → Secrets (nom et valeur) :
+   « Générer les secrets » (carte cachée pour l'instant, les notifications étant en place : la réafficher en passant
+   `SHOW_PUSH_SETUP` à `true` dans `src/pages/Settings.tsx`). Copier les 4 valeurs dans Supabase → Edge Functions → Secrets (nom et valeur) :
    `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`https://ginier-co.ch`, simple identifiant exigé par Apple),
    `CRON_SECRET`. Garder `CRON_SECRET` sous la main pour l'étape 4. La clé privée ne va nulle part ailleurs.
 3. **Fonction** : Supabase → Edge Functions → « Deploy a new function » → « Via Editor ». Nom : `notify`.

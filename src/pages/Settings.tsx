@@ -22,6 +22,9 @@ import { downloadBlob } from '../pdf/generate'
 import type { BankSettings, CartonSize, CatalogItem, Settings } from '../types'
 import type { SettingsSection } from '../router'
 
+/** « Mise en route du serveur » (Notifications) : cachée, les notifications sont déjà en place. Passer à true pour la réafficher. */
+const SHOW_PUSH_SETUP = false
+
 export const SECTION_TITLES: Record<SettingsSection, string> = {
   entreprise: 'Entreprise et TVA',
   devis: 'Devis et relances',
@@ -392,7 +395,7 @@ function SettingsForm({ initial, section }: { initial: Settings; section: Settin
         {section === 'notifications' && (
           <>
             <PushCard />
-            {isOwner && <PushSetup />}
+            {SHOW_PUSH_SETUP && isOwner && <PushSetup />}
           </>
         )}
 
