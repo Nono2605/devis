@@ -275,7 +275,7 @@ function SettingsForm({ initial, section }: { initial: Settings; section: Settin
           }
         >
           <p className="mb-3 text-sm text-encre/60">
-            Proposés dans le formulaire envoyé au client (« ? » montre le nom, les dimensions et l’usage, jamais le prix) et avec
+            Proposés dans le formulaire envoyé au client (« ? » montre les dimensions et l’usage, jamais le prix) et avec
             « Ajouter » dans les prestations d’un devis. Quand le client en demande, le devis reprend une ligne par carton avec
             le nombre et le prix à la pièce.
           </p>
