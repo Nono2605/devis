@@ -14,6 +14,8 @@ export type Route =
   | { name: 'expenses' }
   | { name: 'expense'; id: string }
   | { name: 'planning' }
+  | { name: 'employees' }
+  | { name: 'employee'; id: string }
   | { name: 'hours' }
   | { name: 'hoursEntry'; id: string }
   | { name: 'invoices' }
@@ -53,6 +55,9 @@ export function parseHash(hash: string): Route {
   if (expense?.[1]) return { name: 'expense', id: decodeURIComponent(expense[1]) }
   if (path === '/depenses') return { name: 'expenses' }
   if (path === '/planning') return { name: 'planning' }
+  const employee = /^\/employes\/([^/]+)$/.exec(path)
+  if (employee?.[1]) return { name: 'employee', id: decodeURIComponent(employee[1]) }
+  if (path === '/employes') return { name: 'employees' }
   const hours = /^\/heures\/([^/]+)$/.exec(path)
   if (hours?.[1]) return { name: 'hoursEntry', id: decodeURIComponent(hours[1]) }
   if (path === '/heures') return { name: 'hours' }

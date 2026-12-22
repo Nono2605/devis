@@ -47,6 +47,8 @@ const MUTATIONS = [
   'createWorkEntries',
   'saveWorkEntry',
   'deleteWorkEntry',
+  'addEmployeeDocument',
+  'deleteEmployeeDocument',
   'setRequestStatus',
   'deleteRequest',
   'createRequestLink',

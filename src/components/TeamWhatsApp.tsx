@@ -65,7 +65,7 @@ export function TeamWhatsApp({
           </li>
           {team.length === 0 && (
             <li className="px-3 py-2 text-xs text-encre/60">
-              Ajoutez vos employés et leur mobile dans Réglages → Équipe pour les retrouver ici.
+              Ajoutez vos employés et leur mobile dans menu → Employés pour les retrouver ici.
             </li>
           )}
         </ul>

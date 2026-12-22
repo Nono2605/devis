@@ -6,6 +6,7 @@ import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import { formatAddress, postal } from '../lib/address'
 import { normalizeSnapshot } from '../lib/invoices'
 import { computeTotals } from '../lib/totals'
+import { byDocDate, docFileProblem, docMimeType, docPath } from '../lib/employeeDocs'
 import { PAYMENT_METHODS, type PaymentMethod } from '../types'
 import type {
   Channel,
@@ -14,6 +15,8 @@ import type {
   Expense,
   ExpensePayment,
   WorkEntry,
+  EmployeeDocument,
+  EmployeeDocKind,
   Invoice,
   InvoiceEvent,
   InvoiceEventType,
@@ -417,6 +420,38 @@ function expenseColumns(e: Partial<Expense>): Partial<ExpenseRow> {
 }
 
 const RECEIPTS = 'receipts'
+const EMPLOYEE_DOCS = 'employee-docs'
+
+interface EmployeeDocRow {
+  id: string
+  employee_id: string
+  kind: EmployeeDocKind
+  title: string
+  doc_date: string | null
+  file_path: string
+  file_name: string
+  mime_type: string
+  size_bytes: number | string
+  created_at: string
+}
+
+const toEmployeeDoc = (r: EmployeeDocRow): EmployeeDocument => ({
+  id: r.id,
+  employeeId: r.employee_id,
+  kind: r.kind,
+  title: r.title,
+  docDate: r.doc_date ?? '',
+  filePath: r.file_path,
+  fileName: r.file_name,
+  mimeType: r.mime_type,
+  sizeBytes: Number(r.size_bytes) || 0,
+  createdAt: r.created_at,
+})
+
+/** Table absente (migration employee_documents pas encore lancée) */
+const missingDocsTable = (e: PostgrestError) => e.code === '42P01' || e.code === 'PGRST205'
+const DOCS_MIGRATION =
+  'Documents des employés : lancez d’abord la migration 20270105090000_employee_documents.sql dans Supabase (SQL Editor).'
 
 interface RequestRow {
   id: string
@@ -942,6 +977,70 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
     async expensePhotoUrl(path) {
       const res = await sb.storage.from(RECEIPTS).createSignedUrl(path, 3600)
       if (res.error) fail(res.error, 'Affichage de la photo')
+      return res.data.signedUrl
+    },
+
+    async listEmployeeDocuments(employeeId) {
+      let q = sb.from('employee_documents').select('*').order('created_at', { ascending: false }).limit(5000)
+      if (employeeId) q = q.eq('employee_id', employeeId)
+      const res = await q
+      if (res.error) {
+        if (missingDocsTable(res.error)) throw new DataError(DOCS_MIGRATION)
+        fail(res.error, 'Chargement des documents')
+      }
+      return ((res.data ?? []) as EmployeeDocRow[]).map(toEmployeeDoc).sort(byDocDate)
+    },
+
+    async addEmployeeDocument(employeeId, file, meta) {
+      const problem = docFileProblem(file)
+      if (problem) throw new DataError(problem)
+      const id = crypto.randomUUID()
+      const name = file.name || 'document'
+      const mimeType = docMimeType(file)
+      const path = docPath(employeeId, id, name)
+      const up = await sb.storage.from(EMPLOYEE_DOCS).upload(path, file, { contentType: mimeType, upsert: false })
+      if (up.error) {
+        if (/bucket not found/i.test(up.error.message)) throw new DataError(DOCS_MIGRATION)
+        if (/row-level security|unauthorized|403/i.test(up.error.message))
+          throw new DataError('Envoi du document refusé : réservé au patron.')
+        fail(up.error, 'Envoi du document')
+      }
+      const res = await sb
+        .from('employee_documents')
+        .insert({
+          id,
+          employee_id: employeeId,
+          kind: meta.kind,
+          title: meta.title.trim() || name,
+          doc_date: meta.docDate || null,
+          file_path: path,
+          file_name: name,
+          mime_type: mimeType,
+          size_bytes: file.size,
+        })
+        .select()
+        .single()
+      if (res.error) {
+        // fichier envoyé mais document non enregistré : on retire le fichier
+        await sb.storage.from(EMPLOYEE_DOCS).remove([path])
+        if (missingDocsTable(res.error)) throw new DataError(DOCS_MIGRATION)
+        fail(res.error, 'Enregistrement du document')
+      }
+      return toEmployeeDoc(res.data as EmployeeDocRow)
+    },
+
+    async deleteEmployeeDocument(id) {
+      const res = await sb.from('employee_documents').delete().eq('id', id).select('file_path')
+      if (res.error) fail(res.error, 'Suppression du document')
+      const rows = (res.data ?? []) as { file_path: string }[]
+      if (rows.length === 0) throw new DataError('Suppression refusée : réservée au patron.')
+      // fichier : un échec laisse seulement un fichier orphelin, invisible dans l'app
+      await sb.storage.from(EMPLOYEE_DOCS).remove(rows.map((r) => r.file_path))
+    },
+
+    async employeeDocumentUrl(path) {
+      const res = await sb.storage.from(EMPLOYEE_DOCS).createSignedUrl(path, 300)
+      if (res.error) fail(res.error, 'Ouverture du document')
       return res.data.signedUrl
     },
 

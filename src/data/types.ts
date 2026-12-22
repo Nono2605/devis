@@ -2,6 +2,7 @@ import type {
   Client,
   Expense,
   WorkEntry,
+  EmployeeDocument,
   Invoice,
   InvoiceEvent,
   InvoiceKind,
@@ -107,6 +108,19 @@ export interface DataStore {
   removeExpensePhoto(path: string): Promise<void>
   /** URL d'affichage (signée, valable une heure) */
   expensePhotoUrl(path: string): Promise<string>
+
+  /** Documents des employés (patron seulement, règle en base), les plus récents d'abord */
+  listEmployeeDocuments(employeeId?: string): Promise<EmployeeDocument[]>
+  /** Envoie le fichier (PDF ou image, 15 Mo au plus) puis enregistre le document */
+  addEmployeeDocument(
+    employeeId: string,
+    file: Blob & { name?: string },
+    meta: Pick<EmployeeDocument, 'kind' | 'title' | 'docDate'>,
+  ): Promise<EmployeeDocument>
+  /** Supprime le document et son fichier */
+  deleteEmployeeDocument(id: string): Promise<void>
+  /** Lien d'ouverture (signé, valable 5 minutes) */
+  employeeDocumentUrl(path: string): Promise<string>
 
   listWorkEntries(): Promise<WorkEntry[]>
   listQuoteWorkEntries(quoteId: string): Promise<WorkEntry[]>

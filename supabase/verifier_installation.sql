@@ -33,6 +33,8 @@ with checks(ordre, fichier, fait) as (
     (19, '20270103090000_quote_delete_cancelled.sql', exists (select 1 from pg_policies
                                           where schemaname = 'public' and tablename = 'quotes' and policyname = 'quotes_delete')),
     (20, '20270104090000_work_entries_no_duplicate.sql', exists (select 1 from pg_trigger where tgname = 'work_entries_no_duplicate')),
+    (21, '20270105090000_employee_documents.sql', to_regclass('public.employee_documents') is not null
+                                          and exists (select 1 from storage.buckets where id = 'employee-docs')),
     (90, 'cron_notify.sql (notifications du matin)',
          case when to_regclass('cron.job') is null then false
               else (xpath('/row/n/text()', query_to_xml(

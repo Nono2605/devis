@@ -22,6 +22,7 @@ import ExpenseList from './pages/ExpenseList'
 import ExpenseEditor from './pages/ExpenseEditor'
 import Planning from './pages/Planning'
 import HoursList from './pages/HoursList'
+import EmployeesList, { EmployeeDetail } from './pages/Employees'
 import HoursEditor from './pages/HoursEditor'
 import RequestList from './pages/RequestList'
 import RequestDetail from './pages/RequestDetail'
@@ -117,6 +118,8 @@ function Main() {
       {route.name === 'expenses' && <ExpenseList />}
       {route.name === 'expense' && <ExpenseEditor key={route.id} id={route.id} />}
       {route.name === 'planning' && <Planning />}
+      {route.name === 'employees' && <EmployeesList />}
+      {route.name === 'employee' && <EmployeeDetail key={route.id} id={route.id} />}
       {route.name === 'hours' && <HoursList />}
       {route.name === 'hoursEntry' && <HoursEditor key={route.id} id={route.id} />}
       {route.name === 'requests' && <RequestList />}

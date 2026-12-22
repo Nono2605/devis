@@ -112,7 +112,7 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
   const people = choices.filter((c) => picked.includes(c.id))
   const showTimes = manual || !e.quoteId
 
-  /** Nouvel employé : le patron l'ajoute à l'équipe (Réglages → Équipe) ; sinon, seulement pour cette saisie. */
+  /** Nouvel employé : le patron l'ajoute à l'équipe (menu → Employés) ; sinon, seulement pour cette saisie. */
   async function addPerson() {
     const name = (newName ?? '').trim()
     if (!name) return
@@ -212,7 +212,7 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
                         Ajouter l’équipe
                       </a>
                     ) : (
-                      'Le patron peut ajouter l’équipe dans Réglages → Équipe.'
+                      'Le patron peut ajouter l’équipe dans menu → Employés.'
                     )}
                   </p>
                 )}
@@ -266,7 +266,7 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
                 {newName !== null && (
                   <p className="mt-1 text-xs text-encre/60">
                     {isOwner || dataMode === 'demo'
-                      ? 'Ajouté aussi à l’équipe (Réglages → Équipe).'
+                      ? 'Ajouté aussi à l’équipe (menu → Employés).'
                       : 'Ajouté pour cette saisie seulement ; le patron peut l’ajouter à l’équipe.'}
                   </p>
                 )}

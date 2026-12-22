@@ -5,6 +5,7 @@
 import { formatAddress, postal } from '../lib/address'
 import { uid } from '../lib/id'
 import { byDateDesc, duplicateWork, entryProblem } from '../lib/hours'
+import { byDocDate, docFileProblem, docMimeType, docPath } from '../lib/employeeDocs'
 import { invoiceReference, quoteLockInvoice, invoicesBlockingReopen } from '../lib/invoices'
 import { nextNumber, nextQuoteNumber } from '../lib/numbering'
 import { countReminders, lastContactFromEvents } from '../lib/reminders'
@@ -13,6 +14,7 @@ import type {
   Client,
   Expense,
   WorkEntry,
+  EmployeeDocument,
   Invoice,
   InvoiceEvent,
   NewInvoiceEvent,
@@ -35,6 +37,8 @@ export const LOCAL_KEYS = {
   invoiceEvents: 'ginier.v2.invoiceEvents',
   expenses: 'ginier.v2.expenses',
   receiptPhotos: 'ginier.v2.receiptPhotos',
+  employeeDocs: 'ginier.v2.employeeDocs',
+  employeeDocFiles: 'ginier.v2.employeeDocFiles',
   workEntries: 'ginier.v2.workEntries',
   requests: 'ginier.v2.requests',
   requestLinks: 'ginier.v2.requestLinks',
@@ -472,6 +476,61 @@ export function createLocalStore(): DataStore {
       const p = photos().find((x) => x.path === path)
       if (!p) throw new Error('Photo introuvable')
       return p.dataUrl
+    },
+
+    async listEmployeeDocuments(employeeId) {
+      return read<EmployeeDocument>(LOCAL_KEYS.employeeDocs)
+        .filter((d) => !employeeId || d.employeeId === employeeId)
+        .sort(byDocDate)
+    },
+
+    async addEmployeeDocument(employeeId, file, meta) {
+      const problem = docFileProblem(file)
+      if (problem) throw new Error(problem)
+      const id = uid()
+      const name = file.name || 'document'
+      const mimeType = docMimeType(file)
+      const doc: EmployeeDocument = {
+        id,
+        employeeId,
+        kind: meta.kind,
+        title: meta.title.trim() || name,
+        docDate: meta.docDate,
+        filePath: docPath(employeeId, id, name),
+        fileName: name,
+        mimeType,
+        sizeBytes: file.size,
+        createdAt: new Date().toISOString(),
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      let bin = ''
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+      try {
+        write(LOCAL_KEYS.employeeDocFiles, [
+          ...read<{ path: string; dataUrl: string }>(LOCAL_KEYS.employeeDocFiles),
+          { path: doc.filePath, dataUrl: `data:${mimeType};base64,${btoa(bin)}` },
+        ])
+      } catch {
+        throw new Error('Envoi du document : stockage du navigateur plein (mode démo).')
+      }
+      write(LOCAL_KEYS.employeeDocs, [...read<EmployeeDocument>(LOCAL_KEYS.employeeDocs), doc])
+      return doc
+    },
+
+    async deleteEmployeeDocument(id) {
+      const doc = read<EmployeeDocument>(LOCAL_KEYS.employeeDocs).find((d) => d.id === id)
+      write(LOCAL_KEYS.employeeDocs, read<EmployeeDocument>(LOCAL_KEYS.employeeDocs).filter((d) => d.id !== id))
+      if (doc)
+        write(
+          LOCAL_KEYS.employeeDocFiles,
+          read<{ path: string; dataUrl: string }>(LOCAL_KEYS.employeeDocFiles).filter((f) => f.path !== doc.filePath),
+        )
+    },
+
+    async employeeDocumentUrl(path) {
+      const f = read<{ path: string; dataUrl: string }>(LOCAL_KEYS.employeeDocFiles).find((x) => x.path === path)
+      if (!f) throw new Error('Document introuvable')
+      return f.dataUrl
     },
 
     async listWorkEntries() {

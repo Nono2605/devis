@@ -42,7 +42,6 @@ export default function MorePage() {
           <Row href="#/parametres/prestations" icon="truck" tone="vert" label="Prestations" detail="Catalogue et cartons, avec leurs prix" />
           <Row href="#/parametres/facturation" icon="card" tone="ciel" label="Facturation" detail="IBAN, bulletin QR, délai, messages" />
           <Row href="#/parametres/depenses" icon="tag" tone="terre" label="Dépenses" detail="Catégories des tickets" />
-          <Row href="#/parametres/equipe" icon="users" tone="terre" label="Équipe" detail="Employés proposés pour les heures" />
           <Row href="#/parametres/notifications" icon="bell" tone="ciel" label="Notifications" detail="Devis à relancer, factures en retard" />
           <Row href="#/parametres/sauvegarde" icon="save" tone="encre" label="Sauvegarde et import" detail="Export complet, reprise de l’ancienne version" />
         </Group>

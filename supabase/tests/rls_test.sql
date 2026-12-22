@@ -573,4 +573,34 @@ select tests.ok((select status = 'envoye' from public.quotes where id = '2222222
 select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"annule"}');
 select tests.ok(tests.fails($$delete from public.quotes where id = '22222222-2222-2222-2222-222222222222'$$),
   'devis annulé avec une facture : suppression refusée (factures gardées 10 ans)');
+
+-- Documents des employés : patron seulement
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select tests.ok(not tests.fails($$insert into public.employee_documents (employee_id, kind, title, file_path) values ('e1', 'contrat', 'Contrat', 'e1/a.pdf')$$)
+            and not tests.fails($$insert into storage.objects (bucket_id, name) values ('employee-docs', 'e1/a.pdf')$$),
+  'patron : ajoute un document d''employé');
+select tests.ok(tests.visible('select * from public.employee_documents') = 1
+            and tests.visible($$select * from storage.objects where bucket_id = 'employee-docs'$$) = 1, 'patron : voit les documents');
+select tests.ok(tests.fails($$insert into public.employee_documents (employee_id, kind, file_path) values ('e1', 'diplome', 'e1/b.pdf')$$),
+  'document : type inconnu refusé');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select tests.ok(tests.visible('select * from public.employee_documents') = 0
+            and tests.visible($$select * from storage.objects where bucket_id = 'employee-docs'$$) = 0, 'employé : ne voit aucun document');
+select tests.ok(tests.fails($$insert into public.employee_documents (employee_id, file_path) values ('e1', 'e1/c.pdf')$$)
+            and tests.fails($$insert into storage.objects (bucket_id, name) values ('employee-docs', 'e1/c.pdf')$$),
+  'employé : ajout refusé');
+select tests.ok(tests.affected('delete from public.employee_documents') = 0
+            and tests.affected($$delete from storage.objects where bucket_id = 'employee-docs'$$) = 0, 'employé : suppression sans effet');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select tests.ok(tests.visible('select * from public.employee_documents') = 0, 'non-membre : aucun document');
+reset role;
+set local role anon;
+select tests.ok(tests.visible('select * from public.employee_documents') = -1, 'visiteur (anon) : documents inaccessibles');
+reset role;
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select tests.ok(tests.affected('delete from public.employee_documents') = 1
+            and tests.affected($$delete from storage.objects where bucket_id = 'employee-docs'$$) = 1, 'patron : supprime un document');
 rollback;

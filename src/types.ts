@@ -251,6 +251,36 @@ export interface Employee {
   active: boolean
   /** Mobile, pour lui envoyer le rendez-vous sur WhatsApp (facultatif) */
   phone?: string
+  email?: string
+  /** Fonction (ex. déménageur, chauffeur), facultative */
+  role?: string
+  /** Date d'entrée (yyyy-mm-dd), facultative */
+  startDate?: string
+}
+
+/** Type de document d'un employé */
+export type EmployeeDocKind = 'contrat' | 'assurance' | 'salaire' | 'autre'
+export const EMPLOYEE_DOC_KINDS: { value: EmployeeDocKind; label: string }[] = [
+  { value: 'contrat', label: 'Contrat' },
+  { value: 'assurance', label: 'Assurance' },
+  { value: 'salaire', label: 'Fiche de salaire' },
+  { value: 'autre', label: 'Autre' },
+]
+export const employeeDocKindLabel = (k: EmployeeDocKind) => EMPLOYEE_DOC_KINDS.find((x) => x.value === k)?.label ?? 'Autre'
+
+/** Document joint à un employé (fichier dans le stockage privé, patron seulement) */
+export interface EmployeeDocument {
+  id: string
+  employeeId: string
+  kind: EmployeeDocKind
+  title: string
+  /** Date du document (ex. mois de la fiche de salaire), yyyy-mm-dd ou vide */
+  docDate: string
+  filePath: string
+  fileName: string
+  mimeType: string
+  sizeBytes: number
+  createdAt: string
 }
 
 /** Coordonnées bancaires du créancier (bulletin QR). Adresse structurée, exigée par la norme. */

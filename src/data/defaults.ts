@@ -150,6 +150,9 @@ export function mergeSettings(partial: unknown): Settings {
             name: String(e.name ?? ''),
             active: e.active !== false,
             ...(typeof e.phone === 'string' && e.phone.trim() ? { phone: e.phone } : {}),
+            ...(typeof e.email === 'string' && e.email.trim() ? { email: e.email } : {}),
+            ...(typeof e.role === 'string' && e.role.trim() ? { role: e.role } : {}),
+            ...(typeof e.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.startDate) ? { startDate: e.startDate } : {}),
           }))
       : [],
   }

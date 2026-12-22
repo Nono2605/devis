@@ -142,6 +142,7 @@ export function SideNavLayout({
   ]
   const team: Item[] = [
     { href: '#/planning', label: 'Planning', icon: 'calendar', tone: 'vert', match: ['planning'] },
+    { href: '#/employes', label: 'Employés', icon: 'users', tone: 'vert', match: ['employees', 'employee'] },
     { href: '#/heures', label: 'Heures', icon: 'clock', tone: 'terre', match: ['hours', 'hoursEntry'] },
   ]
   const manage: Item[] = [
