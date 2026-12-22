@@ -77,9 +77,6 @@ export const REQUEST_SECTIONS: RequestSection[] = [
       { key: 'Nombre_meubles', label: 'Nombre de meubles' },
       { key: 'Descriptif_meubles', label: 'Meubles' },
       { key: 'Besoin_cartons', label: 'Besoin de cartons' },
-      { key: 'Cartons_S', label: 'Cartons S' },
-      { key: 'Cartons_M', label: 'Cartons M' },
-      { key: 'Cartons_L', label: 'Cartons L' },
     ],
   },
   {
@@ -103,15 +100,19 @@ export interface ShownSection {
 /** Sections à afficher (vides retirées) ; les champs non prévus vont dans « Autres informations ». */
 export function requestSections(r: QuoteRequest): ShownSection[] {
   const known = new Set([...CONTACT_KEYS, ...REQUEST_SECTIONS.flatMap((s) => s.fields.map((f) => f.key))])
+  // nombres de cartons par taille (« Cartons_XL ») : sous « Besoin de cartons », quelles que soient les tailles
+  const cartons = Object.entries(r.data).filter(([k, v]) => k.startsWith('Cartons_') && v.trim())
   const shown: ShownSection[] = REQUEST_SECTIONS.map((s) => ({
     title: s.title,
     rows: s.fields.flatMap((f) => {
       const value = r.data[f.key]?.trim()
-      return value ? [{ label: f.label, value }] : []
+      const row = value ? [{ label: f.label, value }] : []
+      if (f.key !== 'Besoin_cartons') return row
+      return [...row, ...cartons.map(([k, v]) => ({ label: `Cartons ${k.slice('Cartons_'.length).replace(/_/g, ' ')}`, value: v.trim() }))]
     }),
   }))
   const other = Object.entries(r.data)
-    .filter(([k, v]) => !known.has(k) && v.trim())
+    .filter(([k, v]) => !known.has(k) && !k.startsWith('Cartons_') && v.trim())
     .map(([k, v]) => ({ label: k.replace(/_/g, ' '), value: v.trim() }))
   if (other.length) shown.push({ title: 'Autres informations', rows: other })
   return shown.filter((s) => s.rows.length > 0)

@@ -155,6 +155,17 @@ describe('devis pré-rempli depuis une demande', () => {
     expect(s[2]?.rows).toEqual([{ label: 'Champ nouveau', value: 'oui' }])
     expect(requestSummary(r)).toBe('Débarras · Genève')
   })
+
+  it('cartons de toutes tailles sous « Besoin de cartons »', () => {
+    const r = request({ Besoin_cartons: 'Oui', Cartons_S: '10', Cartons_Penderie: '2' })
+    const volume = requestSections(r).find((x) => x.title === 'Volume')
+    expect(volume?.rows).toEqual([
+      { label: 'Besoin de cartons', value: 'Oui' },
+      { label: 'Cartons S', value: '10' },
+      { label: 'Cartons Penderie', value: '2' },
+    ])
+    expect(requestSections(r).map((x) => x.title)).not.toContain('Autres informations')
+  })
 })
 
 import { linkMessage, linkUrl } from '../publicForm'

@@ -50,7 +50,7 @@ factures (bulletin QR) et formulaire par lien.
 1. Vider les données de test avant la première vraie facture (commande SQL `truncate …` donnée en discussion ;
    ensuite plus jamais : factures à garder 10 ans). Photos des tickets : Storage → `receipts`.
 2. Demandes (`docs/site-formulaire.md`) : redéployer la fonction `demande` (fichier `supabase/dashboard/demande.ts`,
-   JWT désactivé) pour que le formulaire reçoive les cartons des Réglages ; puis l'extrait dans `site.js` du site
+   JWT désactivé) pour que le formulaire reçoive les cartons des Réglages, tailles ajoutées comprises (sans redéploiement, le formulaire ne montre que S, M, L) ; puis l'extrait dans `site.js` du site
    (avec le client). Ensuite retirer le bandeau « À venir » de `src/pages/RequestList.tsx`.
 3. Non confirmées : `20261230090000_structured_address.sql` (adresses : sans elle, NPA, ville et pays ne sont pas
    enregistrés) et `20261231090000_request_links_48h.sql` (liens de 48 h ; sans elle, 30 jours).

@@ -170,7 +170,7 @@ function PlaceInputs({
   )
 }
 
-/** Nombres de cartons S, M, L ; « ? » affiche les dimensions de la taille sous les champs */
+/** Nombre de cartons par taille (celles des Réglages) ; « ? » affiche les dimensions de la taille sous les champs */
 function CartonsFields({
   cartons,
   v,
@@ -344,7 +344,7 @@ function RequestForm({
     for (const [k, value] of Object.entries(f)) if (value.trim()) fields[k] = value.trim()
     if (!moving)
       for (const k of ['Adresse_arrivee', 'NPA_arrivee', 'Ville_arrivee', 'Pays_arrivee', 'Etage_arrivee', 'Ascenseur_arrivee']) delete fields[k]
-    if (fields.Besoin_cartons !== 'Oui') for (const size of ['S', 'M', 'L'] as const) delete fields[cartonField(size)]
+    if (fields.Besoin_cartons !== 'Oui') for (const k of Object.keys(fields)) if (k.startsWith(cartonField(''))) delete fields[k]
     const services = furniture.filter((o) => FURNITURE_OPTIONS.includes(o))
     if (services.length) fields.Meubles = services.join(', ')
     if (fitting.length) fields.Amenagement = fitting.join(', ')
@@ -463,7 +463,7 @@ function RequestForm({
             />
             <span className="font-medium">Besoin de cartons</span>
           </label>
-          {v('Besoin_cartons') === 'Oui' && <CartonsFields cartons={info.cartons} v={v} set={set} />}
+          {v('Besoin_cartons') === 'Oui' && info.cartons.length > 0 && <CartonsFields cartons={info.cartons} v={v} set={set} />}
         </Section>
       )}
 

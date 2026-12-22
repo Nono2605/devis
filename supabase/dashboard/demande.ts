@@ -315,16 +315,12 @@ Deno.serve(async (req) => {
 		if (req.method === "GET") {
 			const data = (await sb.from("settings").select("data").eq("id", 1).maybeSingle()).data?.data;
 			const company = data?.company;
-			const cartons = (Array.isArray(data?.cartons) ? data.cartons : []).filter((c) => !!c && typeof c === "object").map((c) => ({
-				size: String(c.size ?? ""),
+			const cartons = Array.isArray(data?.cartons) ? data.cartons.filter((c) => !!c && typeof c === "object").map((c) => ({
+				size: String(c.size ?? "").trim(),
 				name: String(c.name ?? ""),
 				dims: String(c.dims ?? ""),
 				use: String(c.use ?? "")
-			})).filter((c) => [
-				"S",
-				"M",
-				"L"
-			].includes(c.size));
+			})).filter((c) => c.size).slice(0, 20) : null;
 			return json({
 				ok: true,
 				name: link.name,

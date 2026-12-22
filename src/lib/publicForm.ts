@@ -6,7 +6,7 @@
 import { LOCAL_KEYS } from '../data/local'
 import { functionsUrl, supabase } from '../data/supabaseClient'
 import { uid } from './id'
-import { normalizeCartons } from './lines'
+import { usableCartons } from './lines'
 import type { CartonSize, QuoteRequest, RequestLink, Settings } from '../types'
 
 export type LinkProblem = { status: 'used' | 'expired' | 'invalid' | 'error'; message: string }
@@ -16,7 +16,8 @@ export type LinkInfo =
   | { status: 'ok'; name: string; phone: string; email: string; company: { name: string; phone: string }; cartons: PublicCarton[] }
   | LinkProblem
 
-const publicCartons = (raw: unknown): PublicCarton[] => normalizeCartons(raw).map(({ size, name, dims, use }) => ({ size, name, dims, use }))
+/** Cartons du formulaire (sans prix) ; réglages absents ou ancienne fonction : S, M, L par défaut */
+const publicCartons = (raw: unknown): PublicCarton[] => usableCartons(raw).map(({ size, name, dims, use }) => ({ size, name, dims, use }))
 
 export const FLOORS = ['Rez-de-chaussée', '1', '2', '3', '4', '5e et +']
 export const ELEVATORS = ['Aucun', 'Petit (2–4 personnes)', 'Grand (monte-charge)']

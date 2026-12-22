@@ -4,15 +4,15 @@ import { emptyLine } from '../data/defaults'
 import { formatCHF } from '../lib/format'
 import { lineTotal } from '../lib/totals'
 import type { CartonSize, CatalogItem, QuoteLine } from '../types'
-import { cartonLine, cartonSizeOf, DEFAULT_CARTONS, labourLine, normalizeCartons, UNITS, withCartonSize } from '../lib/lines'
+import { cartonLine, cartonSizeOf, UNITS, usableCartons, withCartonSize } from '../lib/lines'
 import { NumberInput } from './NumberInput'
 import { Icon } from './Icons'
 import { Button, Sheet } from './ui'
 
 /**
  * Prestations : une ligne simple par prestation (description, quantité × prix, total) ; on la touche pour la modifier.
- * « + Ajouter » en bas propose main d'œuvre, cartons, catalogue ou ligne vide.
- * Une ligne de cartons se règle par taille (S, M, L des Réglages) et quantité.
+ * « + Ajouter » en bas propose les articles du catalogue, des cartons ou une ligne vide.
+ * Une ligne de cartons se règle par taille (celles de Réglages → Cartons) et quantité.
  */
 export function LinesEditor({
   lines,
@@ -28,7 +28,7 @@ export function LinesEditor({
 }) {
   const [open, setOpen] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const sizes = normalizeCartons(cartons ?? [])
+  const sizes = usableCartons(cartons ?? [])
 
   const update = (id: string, patch: Partial<QuoteLine>) => onChange(lines.map((l) => (l.id === id ? { ...l, ...patch } : l)))
   const replace = (line: QuoteLine) => onChange(lines.map((l) => (l.id === line.id ? line : l)))
@@ -54,7 +54,7 @@ export function LinesEditor({
     <div className="space-y-2">
       {lines.length === 0 && <p className="py-2 text-center text-sm text-encre/50">Aucune prestation : touchez « Ajouter ».</p>}
       {lines.map((line, i) => {
-        const size = cartonSizeOf(line)
+        const size = cartonSizeOf(line, sizes)
         const expanded = open === line.id
         return (
           <div key={line.id} className={`rounded-xl border ${expanded ? 'border-vert/40 bg-creme-2/60' : 'border-vert/15 bg-white'}`}>
@@ -165,26 +165,23 @@ export function LinesEditor({
       {createPortal(
         <Sheet open={adding} onClose={() => setAdding(false)} title="Ajouter une prestation">
           <div className="grid gap-2">
-            <AddChoice title="Main d’œuvre" detail="En heures, au prix du catalogue" onClick={() => add(labourLine(catalog))} />
-            <AddChoice
-              title="Cartons"
-              detail={`Choisir la taille (${sizes.map((c) => c.size).join(', ')}) et la quantité`}
-              onClick={() => add(cartonLine(sizes.find((c) => c.size === 'M') ?? sizes[0] ?? DEFAULT_CARTONS[1]!))}
-            />
-            <AddChoice title="Ligne vide" detail="À remplir à la main" onClick={() => add(emptyLine())} />
-            {catalog.length > 0 && (
-              <>
-                <div className="mt-2 text-xs font-semibold uppercase tracking-wide text-encre/50">Catalogue</div>
-                {catalog.map((c) => (
-                  <AddChoice
-                    key={c.id}
-                    title={c.description || 'Sans description'}
-                    detail={`${formatCHF(c.unitPrice)}${c.unit ? ` / ${c.unit}` : ''}`}
-                    onClick={() => add(emptyLine({ description: c.description, unit: c.unit, unitPrice: c.unitPrice }))}
-                  />
-                ))}
-              </>
+            {catalog.map((c) => (
+              <AddChoice
+                key={c.id}
+                title={c.description || 'Sans description'}
+                detail={`${formatCHF(c.unitPrice)}${c.unit ? ` / ${c.unit}` : ''}`}
+                onClick={() => add(emptyLine({ description: c.description, unit: c.unit, unitPrice: c.unitPrice }))}
+              />
+            ))}
+            {catalog.length > 0 && <div className="mt-2 text-xs font-semibold uppercase tracking-wide text-encre/50">Autre</div>}
+            {sizes[0] && (
+              <AddChoice
+                title="Cartons"
+                detail={`Choisir la taille (${sizes.map((c) => c.size).join(', ')}) et la quantité`}
+                onClick={() => add(cartonLine(sizes.find((c) => c.size === 'M') ?? sizes[0]!))}
+              />
             )}
+            <AddChoice title="Ligne vide" detail="À remplir à la main" onClick={() => add(emptyLine())} />
           </div>
         </Sheet>,
         document.body,

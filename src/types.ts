@@ -192,7 +192,8 @@ export interface CatalogItem {
 }
 
 export interface CartonSize {
-  size: 'S' | 'M' | 'L'
+  /** Taille courte, choisie dans Réglages : « S », « XL », « Penderie »… (sert aussi de nom de champ du formulaire) */
+  size: string
   /** « Petit », « Moyen »… */
   name: string
   /** « 40 × 30 × 30 cm » */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { blankQuote, DEFAULT_SETTINGS, mergeSettings } from '../../data/defaults'
-import { cartonLine, cartonLines, cartonSizeOf, DEFAULT_CARTONS, labourLine, normalizeCartons, withCartonSize } from '../lines'
+import { cartonLine, cartonLines, cartonSizeOf, DEFAULT_CARTONS, labourLine, normalizeCartons, usableCartons, withCartonSize } from '../lines'
 import { prefillQuote } from '../requests'
 import type { QuoteRequest } from '../../types'
 
@@ -22,13 +22,22 @@ describe('lignes de prestations', () => {
     ])
     expect(cartonLines({ Cartons_S: '10' }, cartons)).toEqual([])
   })
-  it('réglages des cartons : toujours S, M, L, complétés', () => {
-    expect(normalizeCartons([{ size: 'M', dims: '55 × 35 × 35 cm', price: 4 }]).map((c) => [c.size, c.dims, c.price])).toEqual([
-      ['S', '40 × 30 × 30 cm', 0],
-      ['M', '55 × 35 × 35 cm', 4],
-      ['L', '60 × 40 × 40 cm', 0],
+  it('réglages des cartons : S, M, L par défaut, sinon la liste réglée', () => {
+    expect(mergeSettings({}).cartons.map((c) => c.size)).toEqual(['S', 'M', 'L'])
+    const list = normalizeCartons([{ size: 'XL!', dims: '70 × 50 × 50 cm', price: 6 }, { size: 'S' }])
+    expect(list.map((c) => [c.size, c.dims, c.price])).toEqual([
+      ['XL', '70 × 50 × 50 cm', 6],
+      ['S', '', 0],
     ])
-    expect(mergeSettings({}).cartons).toHaveLength(3)
+    expect(normalizeCartons([])).toEqual([])
+    expect(usableCartons([{ size: ' S ' }, { size: '' }, { size: 's' }, { size: 'Penderie' }]).map((c) => c.size)).toEqual(['S', 'Penderie'])
+  })
+  it('tailles ajoutées : lignes depuis le formulaire et ligne reconnue', () => {
+    const list = [...cartons, { size: 'Penderie', name: '', dims: '', use: 'vêtements sur cintres', price: 12 }]
+    const lines = cartonLines({ Besoin_cartons: 'Oui', Cartons_Penderie: '3' }, list)
+    expect(lines.map((l) => [l.description, l.quantity, l.unitPrice])).toEqual([['Carton Penderie', 3, 12]])
+    expect(cartonSizeOf(lines[0]!, list)).toBe('Penderie')
+    expect(cartonSizeOf(lines[0]!, cartons)).toBeNull()
   })
   it('devis depuis une demande : main d’œuvre puis cartons', () => {
     const now = new Date().toISOString()
@@ -46,11 +55,11 @@ describe('cartonSizeOf / withCartonSize', () => {
     const [s, m] = cartons
     if (!s || !m) throw new Error('cartons')
     const line = { ...cartonLine(s), quantity: 12 }
-    expect(cartonSizeOf(line)).toBe('S')
+    expect(cartonSizeOf(line, cartons)).toBe('S')
     const next = withCartonSize(line, m)
     expect(next).toMatchObject({ id: line.id, quantity: 12, unitPrice: 3.5, unit: 'carton' })
-    expect(cartonSizeOf(next)).toBe('M')
-    expect(cartonSizeOf({ ...line, unit: 'pièce' })).toBeNull()
-    expect(cartonSizeOf({ ...line, description: 'Cartons divers' })).toBeNull()
+    expect(cartonSizeOf(next, cartons)).toBe('M')
+    expect(cartonSizeOf({ ...line, unit: 'pièce' }, cartons)).toBeNull()
+    expect(cartonSizeOf({ ...line, description: 'Cartons divers' }, cartons)).toBeNull()
   })
 })

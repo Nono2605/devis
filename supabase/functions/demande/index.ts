@@ -57,11 +57,14 @@ Deno.serve(async (req) => {
       const settings = await sb.from('settings').select('data').eq('id', 1).maybeSingle()
       const data = settings.data?.data as { company?: { name?: string; phone?: string }; cartons?: unknown } | null
       const company = data?.company
-      // tailles de cartons (sans les prix) : nom, dimensions, usage
-      const cartons = (Array.isArray(data?.cartons) ? data.cartons : [])
-        .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object')
-        .map((c) => ({ size: String(c.size ?? ''), name: String(c.name ?? ''), dims: String(c.dims ?? ''), use: String(c.use ?? '') }))
-        .filter((c) => ['S', 'M', 'L'].includes(c.size))
+      // tailles de cartons des Réglages (sans les prix) : taille, nom, dimensions, usage ; jamais réglées : null (S, M, L par défaut)
+      const cartons = Array.isArray(data?.cartons)
+        ? data.cartons
+            .filter((c): c is Record<string, unknown> => !!c && typeof c === 'object')
+            .map((c) => ({ size: String(c.size ?? '').trim(), name: String(c.name ?? ''), dims: String(c.dims ?? ''), use: String(c.use ?? '') }))
+            .filter((c) => c.size)
+            .slice(0, 20)
+        : null
       return json({
         ok: true,
         name: link.name,
