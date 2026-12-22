@@ -21,7 +21,7 @@ import { DEFAULT_START, endTime, quoteDuration } from '../lib/planning'
 import { computeTotals } from '../lib/totals'
 import { downloadBlob, generateQuotePdf } from '../pdf/generate'
 import { backTarget, navigate } from '../router'
-import { completeClient, matchClient, prefillQuote, requestClientInfo } from '../lib/requests'
+import { completeClient, housingFromForm, matchClient, prefillQuote, requestClientInfo } from '../lib/requests'
 import { RequestFields } from './RequestDetail'
 import type { Client, Place, Quote, QuoteRequest, Settings } from '../types'
 
@@ -495,7 +495,12 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
                   <Field label="Heure de début" type="time" value={quote.moveTime} onChange={(e) => set('moveTime', e.target.value)} />
                   <p className="mt-1 text-xs text-encre/50">Facultatif : sans heure, le planning compte {DEFAULT_START}. La durée viendra des prestations.</p>
                 </div>
-                <Field label="Volume estimé" value={quote.volume} placeholder="ex. 25 m³" onChange={(e) => set('volume', e.target.value)} />
+                <div>
+                  <Field label="Volume estimé (m³)" value={quote.volume} placeholder="ex. 25 m³" onChange={(e) => set('volume', e.target.value)} />
+                  {request && housingFromForm(request.data) && (
+                    <p className="mt-1 text-xs text-encre/60">Le client indique : {housingFromForm(request.data)}</p>
+                  )}
+                </div>
               </div>
             </Card>
           </>

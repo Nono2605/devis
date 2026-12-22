@@ -74,6 +74,7 @@ export const REQUEST_SECTIONS: RequestSection[] = [
       { key: 'Type_logement', label: 'Logement' },
       { key: 'Nombre_pieces', label: 'Pièces' },
       { key: 'Surface_m2', label: 'Surface (m²)' },
+      { key: 'Volume_m3', label: 'Volume estimé (m³)' },
       { key: 'Nombre_meubles', label: 'Nombre de meubles' },
       { key: 'Descriptif_meubles', label: 'Meubles' },
       { key: 'Besoin_cartons', label: 'Besoin de cartons' },
@@ -163,8 +164,26 @@ export function dateFromForm(v: string | undefined): string {
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 }
 
-/** Volume indicatif pour le devis : « 4 pièces · 90 m² » */
+/**
+ * Volume du devis (en m³) d'après la demande : seulement si le client l'a indiqué (« 30 » → « 30 m³ »).
+ * Jamais la surface ni les pièces : le volume est estimé par l'entreprise (voir housingFromForm).
+ */
 export function volumeFromForm(data: Record<string, string>): string {
+  const v = data.Volume_m3?.trim().replace(/\s+/g, ' ')
+  if (!v) return ''
+  const n = /^(\d+(?:[.,]\d+)?)\s*(m3|m³|mc)?$/i.exec(v)
+  return n ? `${n[1]!.replace(',', '.')} m³` : v
+}
+
+/** Logement décrit par le client, pour estimer le volume : « Appartement · 4 pièces · 90 m² · environ 20 meubles » */
+export function housingFromForm(data: Record<string, string>): string {
+  const type = data.Type_logement?.trim()
+  const furniture = data.Nombre_meubles?.trim()
+  return [type, roomsAndSurface(data), furniture ? `${furniture} meubles` : ''].filter(Boolean).join(' · ')
+}
+
+/** « 4 pièces · 90 m² » */
+function roomsAndSurface(data: Record<string, string>): string {
   const rooms = data.Nombre_pieces?.trim()
   const surface = data.Surface_m2?.trim()
   const roomsText = !rooms ? '' : /^\d+([.,]5)?$/.test(rooms) ? `${rooms} pièces` : /^\d+ et plus$/.test(rooms) ? rooms.replace(' et plus', ' pièces et plus') : rooms

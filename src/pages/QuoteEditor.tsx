@@ -24,6 +24,7 @@ import { downloadBlob, generateQuotePdf, pdfFileName } from '../pdf/generate'
 import { backTarget, navigate, type QuoteAction } from '../router'
 import { CHANNEL_LABELS, type Channel, type Client, type NewQuoteEvent, type Place, type Quote, type QuoteEvent, type QuoteLine } from '../types'
 import { EVENT_LABELS } from './eventLabels'
+import { housingFromForm } from '../lib/requests'
 import { CompactSection, Missing, PlaceFields, TotalsList } from '../components/QuoteFields'
 import { TeamWhatsApp } from '../components/TeamWhatsApp'
 
@@ -656,7 +657,12 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
                         : 'Aucune ligne en heures (forfait) : 4 h dans le calendrier.'}
                     </p>
                   </div>
-                  <Field label="Volume estimé" value={quote.volume} placeholder="ex. 25 m³" onChange={(e) => set('volume', e.target.value)} />
+                  <div>
+                    <Field label="Volume estimé (m³)" value={quote.volume} placeholder="ex. 25 m³" onChange={(e) => set('volume', e.target.value)} />
+                    {siteRequest && housingFromForm(siteRequest.data) && (
+                      <p className="mt-1 text-xs text-encre/60">Le client indique : {housingFromForm(siteRequest.data)}</p>
+                    )}
+                  </div>
                 </div>
               }
             >

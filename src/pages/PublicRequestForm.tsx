@@ -450,6 +450,7 @@ function RequestForm({
             <Select label="Nombre de pièces" options={ROOMS} value={v('Nombre_pieces')} onChange={set('Nombre_pieces')} />
             <Select label="Surface (m²)" options={SURFACES} value={v('Surface_m2')} onChange={set('Surface_m2')} />
           </div>
+          <Field label="Volume estimé en m³ (si vous le connaissez)" inputMode="decimal" placeholder="ex. 30" {...input('Volume_m3')} />
           <Select label="Nombre de meubles (environ)" options={FURNITURE_COUNTS} value={v('Nombre_meubles')} onChange={set('Nombre_meubles')} />
           <TextArea label="Meubles et objets lourds ou fragiles" placeholder="ex. piano, armoire 3 portes, frigo américain…" {...input('Descriptif_meubles')} />
           <label className="flex min-h-11 items-center gap-3 rounded-xl px-2 hover:bg-creme">

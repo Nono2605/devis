@@ -75,7 +75,7 @@ describe('demandes du site', () => {
 })
 
 import { blankQuote, DEFAULT_SETTINGS } from '../../data/defaults'
-import { dateFromForm, floorFromForm, matchClient, prefillQuote, requestSections, requestSummary, volumeFromForm } from '../requests'
+import { dateFromForm, floorFromForm, matchClient, prefillQuote, requestSections, requestSummary, volumeFromForm, housingFromForm } from '../requests'
 import type { Client, QuoteRequest } from '../../types'
 
 const request = (data: Record<string, string>, extra: Partial<QuoteRequest> = {}): QuoteRequest => ({
@@ -104,9 +104,16 @@ describe('devis pré-rempli depuis une demande', () => {
     expect(dateFromForm('2027-03-15')).toBe('2027-03-15')
     expect(dateFromForm('31.02.2027')).toBe('')
     expect(dateFromForm('début mars')).toBe('')
-    expect(volumeFromForm({ Nombre_pieces: '4.5', Surface_m2: '90' })).toBe('4.5 pièces · 90 m²')
-    expect(volumeFromForm({ Surface_m2: 'environ 80' })).toBe('environ 80')
-    expect(volumeFromForm({ Nombre_pieces: '8 et plus', Surface_m2: 'Plus de 300' })).toBe('8 pièces et plus · plus de 300 m²')
+    // le volume du devis n'est jamais la surface : seulement les m³ donnés par le client
+    expect(volumeFromForm({ Nombre_pieces: '4.5', Surface_m2: '90' })).toBe('')
+    expect(volumeFromForm({ Volume_m3: '30' })).toBe('30 m³')
+    expect(volumeFromForm({ Volume_m3: '35,5 m3' })).toBe('35.5 m³')
+    expect(volumeFromForm({ Volume_m3: 'environ 40' })).toBe('environ 40')
+    expect(housingFromForm({ Type_logement: 'Appartement', Nombre_pieces: '4.5', Surface_m2: '90', Nombre_meubles: '20' })).toBe(
+      'Appartement · 4.5 pièces · 90 m² · 20 meubles',
+    )
+    expect(housingFromForm({ Nombre_pieces: '8 et plus', Surface_m2: 'Plus de 300' })).toBe('8 pièces et plus · plus de 300 m²')
+    expect(housingFromForm({ Surface_m2: 'environ 80' })).toBe('environ 80')
   })
 
   it('adresses en champs séparés (formulaire envoyé) : NPA, ville, pays', () => {
@@ -141,7 +148,8 @@ describe('devis pré-rempli depuis une demande', () => {
     expect(q.origin).toEqual({ address: 'Rue du Rhône 1, Genève', zip: '', city: '', country: 'CH', floor: 'rez', elevator: false })
     expect(q.destination).toEqual({ address: 'Lausanne', zip: '', city: '', country: 'CH', floor: '5+', elevator: true })
     expect(q.moveDate).toBe('2027-03-15')
-    expect(q.volume).toBe('3 pièces')
+    // 3 pièces indiquées, aucun volume en m³ : le volume reste à estimer
+    expect(q.volume).toBe('')
     expect(q.source).toBe('site')
     expect(q.notes).not.toContain('Piano')
   })
