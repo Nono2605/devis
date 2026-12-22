@@ -632,8 +632,11 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
     },
 
     async deleteQuote(id) {
-      const rows = must(await sb.from('quotes').delete().eq('id', id).select('id'), 'Suppression du devis')
-      if (rows.length === 0) throw new DataError('Seul un brouillon jamais envoyé peut être supprimé.')
+      const res = await sb.from('quotes').delete().eq('id', id).select('id')
+      // facture liée (clé étrangère « restrict ») : le devis reste avec elle
+      if (res.error?.code === '23503') throw new DataError('Ce devis a une facture : il est gardé avec elle (factures conservées 10 ans).')
+      const rows = must(res, 'Suppression du devis')
+      if (rows.length === 0) throw new DataError('Seul un brouillon jamais envoyé ou un devis annulé peut être supprimé.')
     },
 
     async listEvents(quoteId) {

@@ -87,6 +87,14 @@ export async function invoiceScenario(store: DataStore, settingsIn: Settings) {
   await store.saveQuote({ ...unlocked, volume: '30 m³' })
   expect((await store.getQuote(quote.id))?.volume).toBe('30 m³')
 
+  // devis annulé : supprimable, sauf s'il a une facture (gardée 10 ans avec lui)
+  await store.saveQuote({ ...(await store.getQuote(quote.id))!, status: 'annule' })
+  await expect(store.deleteQuote(quote.id)).rejects.toThrow(/a une facture/)
+  const other = await store.createQuote()
+  await store.saveQuote({ ...other, status: 'annule' })
+  await store.deleteQuote(other.id)
+  expect(await store.getQuote(other.id)).toBeNull()
+
   // brouillon supprimable
   const tmp = await store.createInvoice({ kind: 'invoice', quoteId: null, clientId: client.id, creditNoteFor: null, snapshot: draft.snapshot })
   await store.deleteInvoiceDraft(tmp.id)

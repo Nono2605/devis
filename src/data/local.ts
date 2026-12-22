@@ -197,7 +197,10 @@ export function createLocalStore(): DataStore {
     async deleteQuote(id) {
       const q = quotes().find((x) => x.id === id)
       if (!q) return
-      if (q.status !== 'brouillon' || q.sentAt) throw new Error('Seul un brouillon jamais envoyé peut être supprimé.')
+      if (!((q.status === 'brouillon' && !q.sentAt) || q.status === 'annule'))
+        throw new Error('Seul un brouillon jamais envoyé ou un devis annulé peut être supprimé.')
+      if (read<Invoice>(LOCAL_KEYS.invoices).some((i) => i.quoteId === id))
+        throw new Error('Ce devis a une facture : il est gardé avec elle (factures conservées 10 ans).')
       write(LOCAL_KEYS.quotes, quotes().filter((x) => x.id !== id))
       write(LOCAL_KEYS.events, events().filter((e) => e.quoteId !== id))
       // demande liée : repasse « Nouvelle » (comme le trigger de la base)

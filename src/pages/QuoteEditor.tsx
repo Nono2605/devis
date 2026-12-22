@@ -378,7 +378,8 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
   }
 
   async function onDelete() {
-    if (!confirm(`Supprimer définitivement le brouillon ${quote.number} ?`)) return
+    const what = quote.status === 'annule' ? 'le devis annulé' : 'le brouillon'
+    if (!confirm(`Supprimer définitivement ${what} ${quote.number} ? Son historique est supprimé avec lui.`)) return
     window.clearTimeout(timer.current)
     timer.current = undefined
     try {
@@ -423,7 +424,7 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
   const reminders = countReminders(events)
   const open = quote.status === 'envoye' || quote.status === 'relance'
   const closed = quote.status === 'accepte' || quote.status === 'refuse' || quote.status === 'annule'
-  const deletable = quote.status === 'brouillon' && !quote.sentAt
+  const deletable = (quote.status === 'brouillon' && !quote.sentAt) || (quote.status === 'annule' && invoices.length === 0)
 
   return (
     <>
@@ -853,7 +854,7 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
           <div className="flex flex-wrap gap-2 pt-2">
             {deletable ? (
               <Button variant="danger" onClick={onDelete}>
-                Supprimer le brouillon
+                {quote.status === 'annule' ? 'Supprimer le devis' : 'Supprimer le brouillon'}
               </Button>
             ) : (
               quote.status !== 'annule' &&

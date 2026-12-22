@@ -30,6 +30,8 @@ with checks(ordre, fichier, fait) as (
                                           where table_schema = 'public' and table_name = 'invoices' and column_name = 'payment_method')
                                           and to_regprocedure('public.set_invoice_paid(uuid,date,text)') is not null),
     (18, '20270102090000_invoice_payment_required.sql', exists (select 1 from pg_trigger where tgname = 'invoices_payment_locked')),
+    (19, '20270103090000_quote_delete_cancelled.sql', exists (select 1 from pg_policies
+                                          where schemaname = 'public' and tablename = 'quotes' and policyname = 'quotes_delete')),
     (90, 'cron_notify.sql (notifications du matin)',
          case when to_regclass('cron.job') is null then false
               else (xpath('/row/n/text()', query_to_xml(

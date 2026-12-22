@@ -140,6 +140,10 @@ select tests.ok(tests.affected($$delete from public.quotes where id = '22222222-
   'devis envoyé : non supprimable');
 select tests.ok(tests.affected(format($$delete from public.quotes where id = '%s'$$, (select id from q2))) = 1,
   'brouillon : supprimable');
+create temp table q3 on commit drop as select * from public.create_quote();
+select public.save_quote(format('{"id":"%s","status":"annule"}', id)::jsonb) from q3;
+select tests.ok(tests.affected(format($$delete from public.quotes where id = '%s'$$, (select id from q3))) = 1,
+  'devis annulé : supprimable');
 
 -- Paramètres et membres : réservés au patron
 select tests.ok(tests.affected($$update public.settings set data = '{"x":1}'$$) = 0, 'staff : paramètres non modifiables');
@@ -555,4 +559,7 @@ select tests.ok(not tests.fails($$select public.save_quote('{"id":"22222222-2222
   'facture annulée par un avoir : le devis se rouvre');
 select tests.ok((select status = 'envoye' from public.quotes where id = '22222222-2222-2222-2222-222222222222'),
   'devis rouvert (statut envoyé)');
+select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"annule"}');
+select tests.ok(tests.fails($$delete from public.quotes where id = '22222222-2222-2222-2222-222222222222'$$),
+  'devis annulé avec une facture : suppression refusée (factures gardées 10 ans)');
 rollback;

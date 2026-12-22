@@ -56,7 +56,8 @@ de l'utilisateur ; les fonctions répondent toujours à un GET avec leur version
    ensuite plus jamais : factures à garder 10 ans). Photos des tickets : Storage → `receipts`.
 2. Demandes (`docs/site-formulaire.md`) : l'extrait dans `site.js` du site (avec le client). Ensuite retirer le
    bandeau « À venir » de `src/pages/RequestList.tsx`.
-3. Après chaque nouvelle migration : la coller dans Supabase, puis contrôler avec `supabase/verifier_installation.sql`.
+3. À lancer : `20270103090000_quote_delete_cancelled.sql` (supprimer un devis annulé sans facture).
+   Après chaque nouvelle migration : la coller dans Supabase, puis contrôler avec `supabase/verifier_installation.sql`.
 4. Supabase en offre Pro pour l'usage réel (sauvegardes, pas de mise en pause).
 
 ## Règles à respecter (extrait de PLAN.md et des échanges)
