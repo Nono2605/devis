@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
-import { createPublicKey, verify } from 'node:crypto'
+import { createHash, createPublicKey, verify } from 'node:crypto'
 import { build } from 'rolldown'
 import { describe, expect, it } from 'vitest'
 import { generateServerSecrets } from '../../components/PushSetup'
+import { FUNCTION_VERSIONS } from '../functionVersions'
 import { b64urlDecode, b64urlEncode, vapidAuthorization } from '../../../supabase/functions/_shared/webpush.ts'
 
 describe('mise en route des notifications', () => {
@@ -30,6 +31,10 @@ describe('mise en route des notifications', () => {
       write: false,
       output: { format: 'esm' },
     })
-    expect(readFileSync(`supabase/dashboard/${name}.ts`, 'utf8')).toContain(out.output[0].code)
+    const raw = out.output[0].code
+    // version = empreinte du code (scripts/bundle-notify.mjs), attendue par l'app (src/lib/functionVersions.ts)
+    const version = createHash('sha256').update(raw).digest('hex').slice(0, 12)
+    expect(FUNCTION_VERSIONS[name as keyof typeof FUNCTION_VERSIONS]).toBe(version)
+    expect(readFileSync(`supabase/dashboard/${name}.ts`, 'utf8')).toContain(raw.replaceAll('__FUNCTION_VERSION__', version))
   })
 })

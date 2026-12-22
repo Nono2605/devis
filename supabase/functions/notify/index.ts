@@ -23,6 +23,7 @@ import {
   type PushMessage,
 } from '../_shared/notifyRules.ts'
 import { sendPush, type VapidKeys } from '../_shared/webpush.ts'
+import { FUNCTION_VERSION } from '../_shared/version.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -81,8 +82,8 @@ Deno.serve(async (req) => {
   const keys = vapid()
 
   if (req.method === 'GET') {
-    if (!keys) return json({ error: 'Notifications non configurées (secrets VAPID manquants)' }, 503)
-    return json({ publicKey: keys.publicKey })
+    if (!keys) return json({ error: 'Notifications non configurées (secrets VAPID manquants)', version: FUNCTION_VERSION }, 503)
+    return json({ publicKey: keys.publicKey, version: FUNCTION_VERSION })
   }
   if (req.method !== 'POST') return json({ error: 'méthode non prise en charge' }, 405)
   if (!keys) return json({ error: 'Notifications non configurées (secrets VAPID manquants)' }, 503)

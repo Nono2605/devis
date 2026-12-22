@@ -15,6 +15,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { allowedOrigins, ipHash, isLinkToken, parseRequest, requestMessage } from '../_shared/requestRules.ts'
 import { sendPush } from '../_shared/webpush.ts'
+import { FUNCTION_VERSION } from '../_shared/version.ts'
 
 const PER_IP_PER_HOUR = 5
 const ALL_PER_HOUR = 60
@@ -35,6 +36,11 @@ Deno.serve(async (req) => {
     new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } })
 
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
+  // contrôle de version depuis l'app (Réglages → Vérifier l'installation) : rien de privé, ouvert à toute origine
+  if (req.method === 'GET' && !viaLink)
+    return new Response(JSON.stringify({ function: 'demande', version: FUNCTION_VERSION }), {
+      headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json; charset=utf-8' },
+    })
   if (viaLink && !isLinkToken(token)) return json({ error: 'Lien invalide' }, 404)
   if (req.method !== 'POST' && !(viaLink && req.method === 'GET')) return json({ error: 'méthode non prise en charge' }, 405)
   // un navigateur envoie toujours son origine : une autre page web ne peut pas utiliser le formulaire du site

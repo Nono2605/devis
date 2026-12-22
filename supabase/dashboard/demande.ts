@@ -258,6 +258,13 @@ async function sendPush(target, message, keys, opts = {}) {
 		error
 	};
 }
+// supabase/functions/_shared/version.ts
+/**
+* Version de la fonction déployée. « npm run push:bundle » remplace la valeur par une empreinte du code
+* (supabase/dashboard/*.ts) et l'écrit aussi dans src/lib/functionVersions.ts : l'app compare les deux
+* (Réglages → Sauvegarde → Vérifier l'installation) pour savoir si la fonction collée dans Supabase est à jour.
+*/
+const FUNCTION_VERSION = "309a8680af64";
 // supabase/functions/demande/index.ts
 /**
 * Edge Function « demande » : reçoit le formulaire de devis du site (ginier-co.ch/devis.html),
@@ -294,6 +301,13 @@ Deno.serve(async (req) => {
 		}
 	});
 	if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+	if (req.method === "GET" && !viaLink) return new Response(JSON.stringify({
+		function: "demande",
+		version: FUNCTION_VERSION
+	}), { headers: {
+		"Access-Control-Allow-Origin": "*",
+		"Content-Type": "application/json; charset=utf-8"
+	} });
 	if (viaLink && !isLinkToken(token)) return json({ error: "Lien invalide" }, 404);
 	if (req.method !== "POST" && !(viaLink && req.method === "GET")) return json({ error: "méthode non prise en charge" }, 405);
 	if (!viaLink && origin && !origins.includes(origin)) return json({ error: "origine non autorisée" }, 403);

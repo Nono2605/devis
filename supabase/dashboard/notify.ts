@@ -212,6 +212,13 @@ async function sendPush(target, message, keys, opts = {}) {
 		error
 	};
 }
+// supabase/functions/_shared/version.ts
+/**
+* Version de la fonction déployée. « npm run push:bundle » remplace la valeur par une empreinte du code
+* (supabase/dashboard/*.ts) et l'écrit aussi dans src/lib/functionVersions.ts : l'app compare les deux
+* (Réglages → Sauvegarde → Vérifier l'installation) pour savoir si la fonction collée dans Supabase est à jour.
+*/
+const FUNCTION_VERSION = "61bbe5c1726d";
 // supabase/functions/notify/index.ts
 /**
 * Edge Function « notify » : notifications push du matin (devis à relancer, factures en retard).
@@ -287,8 +294,14 @@ Deno.serve(async (req) => {
 	if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
 	const keys = vapid();
 	if (req.method === "GET") {
-		if (!keys) return json({ error: "Notifications non configurées (secrets VAPID manquants)" }, 503);
-		return json({ publicKey: keys.publicKey });
+		if (!keys) return json({
+			error: "Notifications non configurées (secrets VAPID manquants)",
+			version: FUNCTION_VERSION
+		}, 503);
+		return json({
+			publicKey: keys.publicKey,
+			version: FUNCTION_VERSION
+		});
 	}
 	if (req.method !== "POST") return json({ error: "méthode non prise en charge" }, 405);
 	if (!keys) return json({ error: "Notifications non configurées (secrets VAPID manquants)" }, 503);

@@ -88,6 +88,9 @@ SITE=https://ginier-co.ch
 send() { curl -s -w "\nHTTP %{http_code}" -X POST localhost:8000 -H "Origin: ${ORIGIN:-$SITE}" -H "x-forwarded-for: ${IP:-198.51.100.7}" -H 'Content-Type: application/json' -d "$1"; }
 GOOD='{"access_key":"k","subject":"s","botcheck":"","Prestation":"Déménagement","Adresse_depart":"Genève","Adresse_arrivee":"Nyon","Meubles":"Démontage au départ, Remontage à l’arrivée","Nom":"Mme Martin","Telephone":"079 123 45 67","Date_souhaitee":"15.03.2027"}'
 
+r=$(curl -s -i localhost:8000/ -H "Origin: https://app.example")
+if [[ ${DEMANDE_ENTRY:-} == supabase/dashboard/* ]]; then V=$(grep -oE "'demande': '[0-9a-f]+'" src/lib/functionVersions.ts | grep -oE "[0-9a-f]{12}"); else V=__FUNCTION_VERSION__; fi
+[[ $r == *"access-control-allow-origin: *"* && $r == *"\"version\":\"$V\""* ]] || fail "version"; echo "✓ GET sans lien : version de la fonction ($V), lisible par l'app"
 r=$(curl -s -i -X OPTIONS localhost:8000 -H "Origin: $SITE" -H 'Access-Control-Request-Method: POST')
 [[ $r == *"access-control-allow-origin: $SITE"* ]] || fail "CORS"; echo "✓ OPTIONS : le site est autorisé (CORS)"
 r=$(ORIGIN=https://pirate.example send "$GOOD"); [[ $r == *"HTTP 403"* && $(rows) == 0 ]] || fail "autre origine"; echo "✓ autre site web → 403"

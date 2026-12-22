@@ -166,6 +166,8 @@ Le script a besoin de Playwright et de Chromium. Un autre logo pour le PDF peut 
 
 ## Déploiement
 
+**Vérifier ce qui est installé** : dans l'app, Réglages → Sauvegarde → « Vérifier l'installation ». « Vérifier les fonctions » indique pour `notify` et `demande` : à jour, ancienne version (recoller `supabase/dashboard/<nom>.ts`), introuvable, JWT à désactiver ou secrets VAPID manquants. « Copier le script de vérification » copie [`supabase/verifier_installation.sql`](supabase/verifier_installation.sql) : à coller dans SQL Editor, il ne modifie rien et liste chaque migration (et la tâche du matin) avec « ✓ fait » ou « ✗ à lancer ».
+
 ### 1. Supabase
 
 1. Créer un projet en **région UE** (Francfort ou Zurich si proposé).

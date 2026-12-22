@@ -47,6 +47,12 @@ factures (bulletin QR) et formulaire par lien.
 
 ## Reste à faire par l'utilisateur
 
+Pour savoir où on en est : app → Réglages → Sauvegarde → « Vérifier l'installation ». « Vérifier les fonctions »
+compare la version de `notify` et `demande` déployées avec celle de `supabase/dashboard/*.ts` (empreinte du code,
+`src/lib/functionVersions.ts`, régénérée par `npm run push:bundle`). « Copier le script de vérification » donne
+`supabase/verifier_installation.sql` (lecture seule) : une ligne par migration, « ✓ fait » ou « ✗ à lancer ».
+À chaque nouvelle migration, ajouter sa ligne dans ce script.
+
 1. Vider les données de test avant la première vraie facture (commande SQL `truncate …` donnée en discussion ;
    ensuite plus jamais : factures à garder 10 ans). Photos des tickets : Storage → `receipts`.
 2. Demandes (`docs/site-formulaire.md`) : redéployer la fonction `demande` (fichier `supabase/dashboard/demande.ts`,
