@@ -9,11 +9,10 @@ import { NumberInput } from '../components/NumberInput'
 import { InvoiceRow } from '../components/InvoiceBits'
 import { ErrorBox } from '../components/QuoteCard'
 import { SendSheet, type SendMode } from '../components/SendSheet'
-import { Button, Card, Field, StatusBadge, TextArea, Toggle } from '../components/ui'
+import { Button, Card, Field, Sheet, StatusBadge, TextArea, Toggle } from '../components/ui'
 import { data } from '../data'
 import { emptyLine } from '../data/defaults'
 import { useMemberNames, useQuoteExpenses, useQuoteInvoices, useQuoteRequest, useQuoteWorkEntries, useSettings } from '../data/hooks'
-import { ExpenseRow } from '../components/ExpenseBits'
 import { Icon } from '../components/Icons'
 import { formatCHF, formatDate, formatDateTime, toISODate } from '../lib/format'
 import { countReminders, lastContactFromEvents, needsReminder } from '../lib/reminders'
@@ -23,11 +22,10 @@ import { formatMinutes, sumMinutes, totalsByEmployee } from '../lib/hours'
 import { DEFAULT_START, endTime, mapsUrl, movesToIcs, quoteDuration, timeLabel } from '../lib/planning'
 import { downloadBlob, generateQuotePdf, pdfFileName } from '../pdf/generate'
 import { backTarget, navigate, type QuoteAction } from '../router'
-import { CHANNEL_LABELS, type Channel, type Client, type NewQuoteEvent, type Place, type Quote, type QuoteEvent } from '../types'
+import { CHANNEL_LABELS, type Channel, type Client, type NewQuoteEvent, type Place, type Quote, type QuoteEvent, type QuoteLine } from '../types'
 import { EVENT_LABELS } from './eventLabels'
-import { EditableSection, InfoLine, Missing, PlaceFields, placeText, TotalsList } from '../components/QuoteFields'
+import { CompactSection, Missing, PlaceFields, TotalsList } from '../components/QuoteFields'
 import { TeamWhatsApp } from '../components/TeamWhatsApp'
-import { FoldCard } from '../components/FoldCard'
 
 type SaveState = 'saved' | 'pending' | 'saving' | 'error'
 
@@ -37,7 +35,29 @@ interface Loaded {
   events: QuoteEvent[]
 }
 
-const chip = 'inline-flex min-h-11 items-center gap-2 rounded-xl bg-creme px-3 text-sm font-medium text-vert'
+const iconChip = 'inline-flex h-11 w-11 items-center justify-center rounded-xl bg-creme text-vert'
+const tile =
+  'flex min-h-20 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-center ring-1 ring-vert/20 hover:bg-creme active:bg-creme'
+
+/** « Jeu. 14.01.2027 » */
+function dayLabel(iso: string): string {
+  const [y = 1970, m = 1, d = 1] = iso.split('-').map(Number)
+  const day = new Date(y, m - 1, d).toLocaleDateString('fr-CH', { weekday: 'short' }).replace('.', '')
+  return `${day.charAt(0).toUpperCase()}${day.slice(1)}. ${formatDate(iso)}`
+}
+/** « étage 3, sans ascenseur » ; vide sans étage ni ascenseur */
+function placeExtra(p: Place): string {
+  return [p.floor ? `étage ${p.floor}` : '', p.elevator ? 'ascenseur' : p.floor ? 'sans ascenseur' : ''].filter(Boolean).join(', ')
+}
+/** « 6 h », « × 20 », « forfait » */
+function lineQty(l: QuoteLine): string {
+  const unit = l.unit.trim()
+  if (unit === 'forfait') return l.quantity === 1 ? 'forfait' : `${l.quantity} forfaits`
+  if (!unit || unit === 'carton' || unit === 'pièce') return `× ${l.quantity}`
+  return `${l.quantity} ${unit}`
+}
+/** Montant sans « CHF » (le total le porte) : « 1'080.00 » */
+const formatAmount = (n: number) => formatCHF(n).replace(/^CHF\s*/, '')
 const errorMessage = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback)
 
 export default function QuoteEditor({ id, action }: { id: string; action?: QuoteAction }) {
@@ -100,6 +120,7 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
   const [saveState, setSaveState] = useState<SaveState>('saved')
   const [actionError, setActionError] = useState('')
   const [tab, setTab] = useState<'devis' | 'historique'>('devis')
+  const [planningOpen, setPlanningOpen] = useState(false)
   /** Partie du devis ouverte en modification (une à la fois) */
   const [editing, setEditing] = useState<'client' | 'move' | 'lines' | 'price' | 'notes' | null>(null)
   const [sendMode, setSendMode] = useState<SendMode | null>(() => {
@@ -213,11 +234,6 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
     ])
     downloadBlob(new Blob([ics], { type: 'text/calendar;charset=utf-8' }), `demenagement-${quote.number}.ics`)
   }
-  const billed = invoices
-    // une facture annulée par un avoir n'est plus comptée (l'avoir non plus)
-    .filter((i) => i.kind === 'invoice' && (i.status === 'issued' || i.status === 'paid'))
-    .reduce((acc, i) => ({ count: acc.count + 1, total: acc.total + i.snapshot.totals.total }), { count: 0, total: 0 })
-  const revenue = billed.count ? billed.total : totals.total
   const spentTotal = expenses.reduce((sum, e) => sum + e.amount, 0)
   const set = <K extends keyof Quote>(key: K, value: Quote[K]) => change((q) => ({ ...q, [key]: value }))
   const setPlace = (key: 'origin' | 'destination', patch: Partial<Place>) =>
@@ -582,8 +598,9 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
         {tab === 'historique' ? (
           <History quote={quote} events={events} />
         ) : (
-          <div className="space-y-3">
-            <EditableSection
+          <section className="rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-vert/10">
+            <div className="divide-y divide-vert/10">
+            <CompactSection
               title="Client"
               canEdit={!lock}
               editing={editing === 'client'}
@@ -592,21 +609,24 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
               edit={<ClientPicker client={client} onSelect={selectClient} onEdit={editClient} />}
             >
               {client ? (
-                <div className="space-y-1 text-sm">
-                  <p className="text-base font-semibold">{client.name || 'Sans nom'}</p>
-                  <div className="flex flex-wrap gap-2">
-                    {client.phone && (
-                      <a href={`tel:${client.phone.replace(/\s/g, '')}`} className={chip}>
-                        <Icon name="phone" size={18} /> {client.phone}
-                      </a>
-                    )}
-                    {client.email && (
-                      <a href={`mailto:${client.email}`} className={`${chip} min-w-0`}>
-                        <Icon name="mail" size={18} /> <span className="truncate">{client.email}</span>
-                      </a>
-                    )}
+                <div className="text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="min-w-0 text-base font-semibold">{client.name || 'Sans nom'}</p>
+                    <div className="flex shrink-0 gap-2">
+                      {client.phone && (
+                        <a href={`tel:${client.phone.replace(/\s/g, '')}`} className={iconChip} aria-label={`Appeler ${client.phone}`} title={client.phone}>
+                          <Icon name="phone" size={18} />
+                        </a>
+                      )}
+                      {client.email && (
+                        <a href={`mailto:${client.email}`} className={iconChip} aria-label={`E-mail à ${client.email}`} title={client.email}>
+                          <Icon name="mail" size={18} />
+                        </a>
+                      )}
+                    </div>
                   </div>
-                  {hasAddress(client) ? <p className="text-encre/70">{formatAddress(client)}</p> : null}
+                  {client.phone && <p className="text-encre/60">{client.phone}</p>}
+                  {hasAddress(client) ? <p className="text-encre/60">{formatAddress(client)}</p> : null}
                   {!client.phone && !client.email && <p><Missing>ni téléphone ni e-mail</Missing></p>}
                 </div>
               ) : (
@@ -614,9 +634,9 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
                   <Missing>Aucun client choisi</Missing>
                 </p>
               )}
-            </EditableSection>
+            </CompactSection>
 
-            <EditableSection
+            <CompactSection
               title="Déménagement"
               canEdit={!lock}
               editing={editing === 'move'}
@@ -640,42 +660,39 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
                 </div>
               }
             >
-              <dl className="space-y-2 text-sm">
-                <InfoLine
-                  label="Date"
-                  value={
-                    quote.moveDate ? (
-                      <>
-                        <span className="font-semibold">{formatDate(quote.moveDate)}</span>
-                        {' · '}
-                        {timeLabel(quote, duration)}
-                        {!quote.moveTime && <span className="block text-xs text-encre/50">heure non précisée ({DEFAULT_START} par défaut)</span>}
-                      </>
-                    ) : (
-                      <Missing />
-                    )
-                  }
-                />
+              <div className="space-y-1 text-sm">
+                <p className="text-base">
+                  {quote.moveDate ? (
+                    <>
+                      <span className="font-semibold">{dayLabel(quote.moveDate)}</span> · {timeLabel(quote, duration)}
+                    </>
+                  ) : (
+                    <Missing>Date à compléter</Missing>
+                  )}
+                  {' · '}
+                  {quote.volume.trim() || <Missing>volume ?</Missing>}
+                </p>
+                {!quote.moveTime && quote.moveDate && <p className="text-xs text-encre/50">heure non précisée ({DEFAULT_START} par défaut)</p>}
                 {(['origin', 'destination'] as const).map((k) => (
-                  <InfoLine
-                    key={k}
-                    label={k === 'origin' ? 'Départ' : 'Arrivée'}
-                    value={
-                      hasAddress(quote[k]) ? (
-                        <a href={mapsUrl(formatAddress(quote[k]))} target="_blank" rel="noreferrer" className="text-vert underline decoration-vert/30 underline-offset-2">
-                          {placeText(quote[k])}
+                  <p key={k} className="flex items-start gap-2">
+                    <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${k === 'origin' ? 'bg-emerald-600' : 'bg-terre'}`} />
+                    <span className="sr-only">{k === 'origin' ? 'Départ : ' : 'Arrivée : '}</span>
+                    {hasAddress(quote[k]) ? (
+                      <span>
+                        <a href={mapsUrl(formatAddress(quote[k]))} target="_blank" rel="noreferrer" className="underline decoration-encre/30 underline-offset-2">
+                          {formatAddress(quote[k])}
                         </a>
-                      ) : (
-                        <Missing />
-                      )
-                    }
-                  />
+                        {placeExtra(quote[k]) && <span className="text-encre/55"> · {placeExtra(quote[k])}</span>}
+                      </span>
+                    ) : (
+                      <Missing>{k === 'origin' ? 'Adresse de départ' : 'Adresse d’arrivée'} à compléter</Missing>
+                    )}
+                  </p>
                 ))}
-                <InfoLine label="Volume" value={quote.volume.trim() || <Missing />} />
-              </dl>
-            </EditableSection>
+              </div>
+            </CompactSection>
 
-            <EditableSection
+            <CompactSection
               title="Prestations"
               canEdit={!lock}
               editing={editing === 'lines'}
@@ -688,23 +705,20 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
                   <Missing>Aucune prestation</Missing>
                 </p>
               ) : (
-                <ul className="divide-y divide-vert/10 text-sm">
+                <ul className="space-y-1 text-sm">
                   {shownLines.map((l) => (
-                    <li key={l.id} className="flex justify-between gap-3 py-1.5">
+                    <li key={l.id} className="flex justify-between gap-3">
                       <span className="min-w-0">
-                        <span className="block">{l.description || 'Sans description'}</span>
-                        <span className="text-xs text-encre/60">
-                          {l.quantity} {l.unit} × {formatCHF(l.unitPrice)}
-                        </span>
+                        {l.description || 'Sans description'} <span className="text-encre/55">{lineQty(l)}</span>
                       </span>
-                      <span className="shrink-0 tabular-nums">{formatCHF(l.quantity * l.unitPrice)}</span>
+                      <span className="shrink-0 tabular-nums">{formatAmount(l.quantity * l.unitPrice)}</span>
                     </li>
                   ))}
                 </ul>
               )}
-            </EditableSection>
+            </CompactSection>
 
-            <EditableSection
+            <CompactSection
               title="Prix et conditions"
               canEdit={!lock}
               editing={editing === 'price'}
@@ -726,14 +740,22 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
                 </div>
               }
             >
-              <TotalsList quote={quote} />
-              <dl className="mt-2 space-y-1 text-sm">
-                <InfoLine label="TVA" value={quote.vatRate !== null ? `${quote.vatRate} %` : 'sans TVA'} />
-                <InfoLine label="Valable jusqu’au" value={formatDate(quote.validUntil) || <Missing />} />
-              </dl>
-            </EditableSection>
+              <div className="flex items-end justify-between gap-3">
+                <p className="min-w-0 text-sm text-encre/60">
+                  {[
+                    totals.discount > 0 ? `Rabais ${formatCHF(totals.discount)}` : '',
+                    totals.vatRate ? `TVA ${totals.vatRate} % comprise (${formatCHF(totals.totalVAT)})` : 'Sans TVA',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  {' · '}
+                  {quote.validUntil ? `valable jusqu’au ${formatDate(quote.validUntil)}` : <Missing>validité à compléter</Missing>}
+                </p>
+                <p className="shrink-0 text-xl font-bold whitespace-nowrap text-vert tabular-nums">{formatCHF(totals.total)}</p>
+              </div>
+            </CompactSection>
 
-            <EditableSection
+            <CompactSection
               title="Remarques"
               canEdit={!lock}
               editing={editing === 'notes'}
@@ -749,14 +771,15 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
               }
             >
               {quote.notes.trim() ? (
-                <p className="whitespace-pre-line text-sm">{quote.notes.trim()}</p>
+                <p className="text-sm whitespace-pre-line">{quote.notes.trim()}</p>
               ) : (
                 <p className="text-sm">
                   <Missing>Aucune remarque</Missing>
                 </p>
               )}
-            </EditableSection>
-          </div>
+            </CompactSection>
+            </div>
+          </section>
         )}
 
         {invoices.length > 0 && (
@@ -773,85 +796,31 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
           </Card>
         )}
 
-        {quote.status === 'accepte' && (
-          <FoldCard name="planning" title="Planning" summary={quote.moveDate ? `${formatDate(quote.moveDate)} · ${timeLabel(quote, duration)}` : 'Date du déménagement à compléter'}>
-            {quote.moveDate ? (
-              <>
-                <p className="text-sm">
-                  <span className="font-semibold">{formatDate(quote.moveDate)}</span> à <span className="font-semibold">{timeLabel(quote, duration)}</span>
-                  {!quote.moveTime && <span className="text-encre/60"> (heure non précisée, {DEFAULT_START} par défaut)</span>}
-                </p>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  <Button variant="secondary" onClick={onCalendar}>
-                    <Icon name="calendar" size={20} /> Ajouter à mon calendrier
-                  </Button>
-                  <a
-                    href="#/planning"
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-vert ring-1 ring-vert/20 hover:bg-creme"
-                  >
-                    Voir le planning
-                  </a>
-                </div>
-                <div className="mt-2">
-                  <TeamWhatsApp
-                    quote={quote}
-                    contact={{ name: client?.name ?? '', phone: client?.phone ?? '' }}
-                    employees={settings.employees}
-                    onSent={(who) => void logEvent({ type: 'note', channel: 'whatsapp', message: `Rendez-vous envoyé sur WhatsApp à ${who}` })}
-                  />
-                </div>
-              </>
-            ) : (
-              <p className="text-sm text-encre/60">Indiquez la date du déménagement (onglet Devis → Déménagement) pour l’ajouter au planning.</p>
-            )}
-          </FoldCard>
-        )}
-
-        {(quote.status === 'accepte' || expenses.length > 0) && (
-          <FoldCard name="depenses" title="Dépenses du déménagement" summary={expenses.length ? `${expenses.length} ticket${expenses.length > 1 ? 's' : ''} · ${formatCHF(spentTotal)}` : 'Aucun ticket'}>
-            <a
-              href={`#/depenses/nouvelle?devis=${quote.id}`}
-              className="mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-terre ring-1 ring-terre/30 hover:bg-terre/10"
-            >
-              <Icon name="camera" size={18} /> Ajouter un ticket
-            </a>
-            {expenses.length === 0 ? (
-              <p className="text-sm text-encre/60">Aucun ticket lié. Ajoutez carburant, location, matériel… pour connaître la marge.</p>
-            ) : (
-              <>
-                <ul className="-mx-4 divide-y divide-vert/10 border-y border-vert/10">
-                  {expenses.map((e) => (
-                    <ExpenseRow key={e.id} e={e} />
-                  ))}
-                </ul>
-                {quote.status !== 'accepte' && !billed.count ? (
-                  <p className="mt-3 flex justify-between text-sm font-semibold">
-                    <span>Total des dépenses</span>
-                    <span className="tabular-nums">{formatCHF(spentTotal)}</span>
-                  </p>
-                ) : (
-                <dl className="mt-3 space-y-1 text-sm">
-                  <div className="flex justify-between">
-                    <dt className="text-encre/60">{billed.count ? 'Facturé' : 'Montant du devis'}</dt>
-                    <dd className="tabular-nums">{formatCHF(revenue)}</dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-encre/60">Dépenses</dt>
-                    <dd className="tabular-nums">- {formatCHF(spentTotal)}</dd>
-                  </div>
-                  <div className="flex justify-between border-t border-vert/10 pt-1 font-bold">
-                    <dt>Marge (avant salaires)</dt>
-                    <dd className={`tabular-nums ${revenue - spentTotal < 0 ? 'text-red-700' : 'text-vert'}`}>{formatCHF(revenue - spentTotal)}</dd>
-                  </div>
-                </dl>
-                )}
-              </>
-            )}
-          </FoldCard>
+        {tab === 'devis' && (quote.status === 'accepte' || expenses.length > 0 || work.length > 0) && (
+          <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-vert/10">
+            <h2 className="mb-2.5 text-xs font-bold tracking-wider text-vert/75 uppercase">Suivi du déménagement (interne)</h2>
+            <div className="grid grid-cols-3 gap-2">
+              <button type="button" onClick={() => setPlanningOpen(true)} className={tile}>
+                <Icon name="calendar" size={22} className="text-vert" />
+                <span className="text-sm font-semibold text-vert">Planning</span>
+                <span className="text-xs text-encre/55">{quote.moveDate ? `${formatDate(quote.moveDate).slice(0, 5)} · ${quote.moveTime || DEFAULT_START}` : 'date ?'}</span>
+              </button>
+              <a href={`#/depenses/nouvelle?devis=${quote.id}`} className={tile}>
+                <Icon name="camera" size={22} className="text-terre" />
+                <span className="text-sm font-semibold text-vert">+ Dépense</span>
+                <span className="text-xs text-encre/55">{expenses.length ? `${expenses.length} · ${formatAmount(spentTotal)}` : 'aucune'}</span>
+              </a>
+              <a href={`#/heures/nouveau?date=${quote.moveDate}&devis=${encodeURIComponent(quote.id)}`} className={tile}>
+                <Icon name="clock" size={22} className="text-vert" />
+                <span className="text-sm font-semibold text-vert">+ Heures</span>
+                <span className="text-xs text-encre/55">{work.length ? `${formatMinutes(sumMinutes(work))} · ${totalsByEmployee(work).length} pers.` : 'aucune'}</span>
+              </a>
+            </div>
+          </section>
         )}
 
         {tab === 'devis' && (
-          <div className="flex flex-wrap gap-2 pt-2">
+          <div className="flex flex-wrap gap-2 pt-1">
             {deletable ? (
               <Button variant="danger" onClick={onDelete}>
                 {quote.status === 'annule' ? 'Supprimer le devis' : 'Supprimer le brouillon'}
@@ -859,7 +828,7 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
             ) : (
               quote.status !== 'annule' &&
               !lock && (
-                <Button variant="danger" onClick={onCancel}>
+                <Button variant="ghost" className="text-red-700! hover:bg-red-50" onClick={onCancel}>
                   Annuler le devis
                 </Button>
               )
@@ -871,38 +840,37 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
             )}
           </div>
         )}
-        {(quote.status === 'accepte' || work.length > 0) && (
-          <FoldCard name="heures" title="Heures de l’équipe (interne)" summary={work.length ? `${formatMinutes(sumMinutes(work))} · ${totalsByEmployee(work).length} personne${totalsByEmployee(work).length > 1 ? 's' : ''}` : 'Aucune heure saisie'}>
-            <a
-              href={`#/heures/nouveau?date=${quote.moveDate}&devis=${encodeURIComponent(quote.id)}`}
-              className="mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-vert ring-1 ring-vert/20 hover:bg-vert/10"
-            >
-              <Icon name="clock" size={18} /> Saisir des heures
-            </a>
-            <p className="mb-2 text-xs text-encre/60">
-              Heures de vos employés sur ce déménagement, pour la paie. N’apparaît ni sur le devis ni sur la facture.
-            </p>
-            {work.length === 0 ? (
-              <p className="text-sm text-encre/60">Aucune heure saisie pour ce déménagement.</p>
-            ) : (
-              <>
-                <ul className="space-y-1 text-sm">
-                  {totalsByEmployee(work).map((t) => (
-                    <li key={t.employeeId} className="flex justify-between">
-                      <span>{t.name}</span>
-                      <span className="tabular-nums">{formatMinutes(t.minutes)}</span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-2 flex justify-between border-t border-vert/10 pt-2 text-sm font-bold">
-                  <span>Total équipe</span>
-                  <span className="tabular-nums text-vert">{formatMinutes(sumMinutes(work))}</span>
-                </p>
-              </>
-            )}
-          </FoldCard>
-        )}
       </main>
+
+      <Sheet open={planningOpen} onClose={() => setPlanningOpen(false)} title="Planning">
+        {quote.moveDate ? (
+          <div className="space-y-3">
+            <p className="text-sm">
+              <span className="font-semibold">{dayLabel(quote.moveDate)}</span> · <span className="font-semibold">{timeLabel(quote, duration)}</span>
+              {!quote.moveTime && <span className="text-encre/60"> (heure non précisée, {DEFAULT_START} par défaut)</span>}
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button variant="secondary" onClick={onCalendar}>
+                <Icon name="calendar" size={20} /> Ajouter à mon calendrier
+              </Button>
+              <a
+                href="#/planning"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-vert ring-1 ring-vert/20 hover:bg-creme"
+              >
+                Voir le planning
+              </a>
+            </div>
+            <TeamWhatsApp
+              quote={quote}
+              contact={{ name: client?.name ?? '', phone: client?.phone ?? '' }}
+              employees={settings.employees}
+              onSent={(who) => void logEvent({ type: 'note', channel: 'whatsapp', message: `Rendez-vous envoyé sur WhatsApp à ${who}` })}
+            />
+          </div>
+        ) : (
+          <p className="text-sm text-encre/60">Indiquez la date du déménagement (Déménagement → Modifier) pour l’ajouter au planning.</p>
+        )}
+      </Sheet>
 
       <SendSheet
         open={sendMode !== null}
