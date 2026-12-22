@@ -1,4 +1,4 @@
-import { cartonField } from '../lib/lines'
+import { cartonField, cartonLabel } from '../lib/lines'
 import { COUNTRIES } from '../lib/address'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Icon } from '../components/Icons'
@@ -170,7 +170,7 @@ function PlaceInputs({
   )
 }
 
-/** Nombre de cartons par taille (celles des Réglages) ; « ? » affiche les dimensions de la taille sous les champs */
+/** Nombre par carton (ceux des Réglages) ; « ? » affiche les dimensions et l'usage sous la liste */
 function CartonsFields({
   cartons,
   v,
@@ -186,42 +186,40 @@ function CartonsFields({
   return (
     <div className="space-y-2 rounded-xl bg-creme p-3">
       <p className="text-sm text-encre/70">Combien environ ? Touchez « ? » pour voir les dimensions.</p>
-      <div className="grid grid-cols-3 gap-3">
+      <ul className="space-y-2">
         {list.map((c) => (
-          <div key={c.key}>
-            <div className="mb-1 flex items-center justify-between gap-1">
-              <label htmlFor={c.key} className="text-sm font-medium text-encre/70">
-                {c.size}
-              </label>
-              <button
-                type="button"
-                onClick={() => setHelp((h) => (h === c.key ? null : c.key))}
-                aria-expanded={help === c.key}
-                aria-label={`Dimensions du carton ${c.size}`}
-                className={`-my-2 flex h-11 w-11 items-center justify-center rounded-full ${help === c.key ? 'text-terre' : 'text-vert'}`}
-              >
-                <span className="flex h-6 w-6 items-center justify-center rounded-full border border-current text-sm font-bold">?</span>
-              </button>
-            </div>
+          <li key={c.key} className="flex items-center gap-2">
+            <label htmlFor={c.key} className="min-w-0 flex-1 text-sm font-medium text-encre/80">
+              {cartonLabel(c)}
+            </label>
+            <button
+              type="button"
+              onClick={() => setHelp((h) => (h === c.key ? null : c.key))}
+              aria-expanded={help === c.key}
+              aria-label={`Dimensions : ${cartonLabel(c)}`}
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${help === c.key ? 'text-terre' : 'text-vert'}`}
+            >
+              <span className="flex h-6 w-6 items-center justify-center rounded-full border border-current text-sm font-bold">?</span>
+            </button>
             <select
               id={c.key}
               value={v(c.key)}
               onChange={(e) => set(c.key)(e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-vert/20 bg-creme-2 px-2 text-[16px] outline-none focus:border-vert"
+              className="min-h-11 w-28 shrink-0 rounded-xl border border-vert/20 bg-creme-2 px-2 text-[16px] outline-none focus:border-vert"
             >
               <option value="">0</option>
               {CARTON_COUNTS.map((n) => (
                 <option key={n}>{n}</option>
               ))}
             </select>
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
       {shown && (
         <p role="status" className="rounded-lg bg-white px-3 py-2 text-sm text-encre/80">
           <span className="font-semibold">
-            Carton {shown.size}
-            {shown.name.trim() ? ` (${shown.name.trim().toLowerCase()})` : ''}
+            {cartonLabel(shown)}
+            {shown.name.trim() && !/carton/i.test(shown.size) ? ` (${shown.name.trim().toLowerCase()})` : ''}
             {shown.dims.trim() ? ` : ${shown.dims.trim()}` : ''}
           </span>
           {shown.use.trim() && (

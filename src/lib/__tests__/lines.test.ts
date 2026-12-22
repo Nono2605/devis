@@ -32,6 +32,13 @@ describe('lignes de prestations', () => {
     expect(normalizeCartons([])).toEqual([])
     expect(usableCartons([{ size: ' S ' }, { size: '' }, { size: 's' }, { size: 'Penderie' }]).map((c) => c.size)).toEqual(['S', 'Penderie'])
   })
+  it('description libre : « Carton standard » sans « Carton » en double', () => {
+    const list = [{ size: 'Carton standard', name: '', dims: '50 × 35 × 35 cm', use: '', price: 3 }]
+    const [line] = cartonLines({ Besoin_cartons: 'Oui', 'Cartons_Carton standard': '15' }, list)
+    expect([line?.description, line?.quantity, line?.unitPrice]).toEqual(['Carton standard (50 × 35 × 35 cm)', 15, 3])
+    expect(cartonSizeOf(line!, list)).toBe('Carton standard')
+    expect(normalizeCartons([{ size: 'Carton d’archives (A4)!' }])[0]?.size).toBe("Carton d'archives A4")
+  })
   it('tailles ajoutées : lignes depuis le formulaire et ligne reconnue', () => {
     const list = [...cartons, { size: 'Penderie', name: '', dims: '', use: 'vêtements sur cintres', price: 12 }]
     const lines = cartonLines({ Besoin_cartons: 'Oui', Cartons_Penderie: '3' }, list)

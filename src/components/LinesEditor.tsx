@@ -4,7 +4,7 @@ import { emptyLine } from '../data/defaults'
 import { formatCHF } from '../lib/format'
 import { lineTotal } from '../lib/totals'
 import type { CartonSize, CatalogItem, QuoteLine } from '../types'
-import { cartonLine, cartonSizeOf, UNITS, usableCartons, withCartonSize } from '../lib/lines'
+import { cartonLabel, cartonLine, cartonSizeOf, UNITS, usableCartons, withCartonSize } from '../lib/lines'
 import { NumberInput } from './NumberInput'
 import { Icon } from './Icons'
 import { Button, Sheet } from './ui'
@@ -81,7 +81,7 @@ export function LinesEditor({
                 {size ? (
                   <>
                     <div className="text-xs text-encre/60">Carton</div>
-                    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Taille du carton">
+                    <div className="grid gap-2" role="radiogroup" aria-label="Carton">
                       {sizes.map((c) => (
                         <button
                           key={c.size}
@@ -89,12 +89,12 @@ export function LinesEditor({
                           role="radio"
                           aria-checked={c.size === size}
                           onClick={() => replace(withCartonSize(line, c))}
-                          className={`min-h-14 rounded-xl border px-2 py-1 text-center ${
+                          className={`flex min-h-12 items-center justify-between gap-2 rounded-xl border px-3 py-1 text-left ${
                             c.size === size ? 'border-vert bg-vert text-creme-2' : 'border-vert/20 bg-white text-encre'
                           }`}
                         >
-                          <span className="block font-bold">{c.size}</span>
-                          <span className="block text-[11px] leading-tight opacity-80">{c.dims || c.name}</span>
+                          <span className="font-semibold">{cartonLabel(c)}</span>
+                          <span className="text-xs opacity-80">{c.dims}</span>
                         </button>
                       ))}
                     </div>
@@ -177,7 +177,7 @@ export function LinesEditor({
             {sizes[0] && (
               <AddChoice
                 title="Cartons"
-                detail={`Choisir la taille (${sizes.map((c) => c.size).join(', ')}) et la quantité`}
+                detail={`Choisir le carton (${sizes.map(cartonLabel).join(', ')}) et la quantité`}
                 onClick={() => add(cartonLine(sizes.find((c) => c.size === 'M') ?? sizes[0]!))}
               />
             )}

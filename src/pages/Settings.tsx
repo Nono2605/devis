@@ -276,8 +276,8 @@ function SettingsForm({ initial, section }: { initial: Settings; section: Settin
         >
           <p className="mb-3 text-sm text-encre/60">
             Proposés dans le formulaire envoyé au client (« ? » montre le nom, les dimensions et l’usage, jamais le prix) et avec
-            « Ajouter » dans les prestations d’un devis. Quand le client en demande, le devis reprend une ligne par taille avec le
-            nombre et le prix à la pièce.
+            « Ajouter » dans les prestations d’un devis. Quand le client en demande, le devis reprend une ligne par carton avec
+            le nombre et le prix à la pièce.
           </p>
           {s.cartons.length === 0 && <p className="text-sm text-encre/60">Aucun carton : le formulaire ne propose pas de tailles.</p>}
           <ul className="space-y-3">
@@ -287,26 +287,25 @@ function SettingsForm({ initial, section }: { initial: Settings; section: Settin
               const twice = !!size && s.cartons.some((x, j) => j < i && x.size.trim().toLowerCase() === size)
               return (
                 <li key={i} className="rounded-xl bg-creme-2 p-3">
-                  <div className="grid grid-cols-[5.5rem_1fr_auto] items-end gap-2">
+                  <div className="grid grid-cols-[1fr_auto] items-end gap-2">
                     <Field
-                      label="Taille"
+                      label="Description"
                       value={c.size}
-                      placeholder="ex. XL"
-                      maxLength={12}
+                      placeholder="ex. Carton standard"
+                      maxLength={40}
                       onChange={(e) => patch({ size: cleanCartonSize(e.target.value) })}
                     />
-                    <Field label="Nom" value={c.name} placeholder="ex. Petit" onChange={(e) => patch({ name: e.target.value })} />
                     <Button
                       variant="ghost"
                       className="text-red-700"
-                      aria-label={`Supprimer le carton ${c.size}`}
+                      aria-label={`Supprimer ${c.size || 'ce carton'}`}
                       onClick={() => update({ ...s, cartons: s.cartons.filter((_, j) => j !== i) })}
                     >
                       <Icon name="trash" size={20} />
                     </Button>
                   </div>
-                  {!size && <p className="mt-1 text-xs text-amber-700">Indiquez une taille (S, M, XL…) : sans elle, ce carton n’est pas proposé.</p>}
-                  {twice && <p className="mt-1 text-xs text-amber-700">Cette taille existe déjà : seule la première est proposée.</p>}
+                  {!size && <p className="mt-1 text-xs text-amber-700">Indiquez une description (ex. Carton standard) : sans elle, ce carton n’est pas proposé.</p>}
+                  {twice && <p className="mt-1 text-xs text-amber-700">Cette description existe déjà : seul le premier est proposé.</p>}
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <Field label="Dimensions" value={c.dims} placeholder="ex. 40 × 30 × 30 cm" onChange={(e) => patch({ dims: e.target.value })} />
                     <label className="text-sm font-medium text-encre/70">

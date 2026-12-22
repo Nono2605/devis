@@ -108,7 +108,13 @@ export function requestSections(r: QuoteRequest): ShownSection[] {
       const value = r.data[f.key]?.trim()
       const row = value ? [{ label: f.label, value }] : []
       if (f.key !== 'Besoin_cartons') return row
-      return [...row, ...cartons.map(([k, v]) => ({ label: `Cartons ${k.slice('Cartons_'.length).replace(/_/g, ' ')}`, value: v.trim() }))]
+      return [
+        ...row,
+        ...cartons.map(([k, v]) => {
+          const name = k.slice('Cartons_'.length).replace(/_/g, ' ')
+          return { label: /carton/i.test(name) ? name : `Cartons ${name}`, value: v.trim() }
+        }),
+      ]
     }),
   }))
   const other = Object.entries(r.data)

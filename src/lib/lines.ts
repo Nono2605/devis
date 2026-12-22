@@ -34,11 +34,21 @@ export const DEFAULT_CARTONS: CartonSize[] = [
   },
 ]
 
-/** Champ du formulaire pour une taille : « Cartons_M » */
+/** Champ du formulaire pour un carton : « Cartons_M », « Cartons_Carton standard » */
 export const cartonField = (size: string) => `Cartons_${size}`
 
-/** Taille utilisable comme nom de champ (lettres, chiffres, espace, tiret ; 12 caractères au plus) */
-export const cleanCartonSize = (s: string) => s.replace(/[^\p{L}\p{N} -]/gu, '').slice(0, 12)
+/**
+ * Description d'un carton (Réglages → Cartons, champ « Description » ; anciennement une taille courte « M »),
+ * utilisable comme nom de champ du formulaire : lettres, chiffres, espace, tiret, point, apostrophe ; 40 caractères au plus.
+ */
+export const cleanCartonSize = (s: string) =>
+  s
+    .replace(/’/g, "'")
+    .replace(/[^\p{L}\p{N} .'-]/gu, '')
+    .slice(0, 40)
+
+/** Nom affiché : la description si elle dit déjà « carton » (« Carton standard »), sinon « Carton M » */
+export const cartonLabel = (c: Pick<CartonSize, 'size'>) => (/carton/i.test(c.size) ? c.size.trim() : `Carton ${c.size.trim()}`)
 
 /**
  * Cartons lus dans les réglages (ou envoyés par la fonction). Jamais réglés : S, M, L par défaut.
@@ -57,7 +67,7 @@ export function normalizeCartons(raw: unknown): CartonSize[] {
     }))
 }
 
-/** Cartons proposés (formulaire, devis) : taille renseignée, une seule fois chacune */
+/** Cartons proposés (formulaire, devis) : description renseignée, une seule fois chacune */
 export function usableCartons(raw: unknown): CartonSize[] {
   const seen = new Set<string>()
   return normalizeCartons(raw)
@@ -98,10 +108,10 @@ function count(v: string | undefined): number {
   return n ? Number(n) : 0
 }
 
-/** Ligne « Carton M (50 × 35 × 35 cm) » au prix des Réglages */
+/** Ligne « Carton M (50 × 35 × 35 cm) » ou « Carton standard (…) » au prix des Réglages */
 export function cartonLine(c: CartonSize, quantity = 1): QuoteLine {
   return emptyLine({
-    description: `Carton ${c.size.trim()}${c.dims.trim() ? ` (${c.dims.trim()})` : ''}`,
+    description: `${cartonLabel(c)}${c.dims.trim() ? ` (${c.dims.trim()})` : ''}`,
     quantity,
     unit: 'carton',
     unitPrice: c.price,
@@ -112,7 +122,7 @@ export function cartonLine(c: CartonSize, quantity = 1): QuoteLine {
 export function cartonSizeOf(line: QuoteLine, cartons: CartonSize[]): string | null {
   if (line.unit.trim() !== 'carton') return null
   const text = line.description.trim()
-  const hit = cartons.find((c) => c.size.trim() && (text === `Carton ${c.size.trim()}` || text.startsWith(`Carton ${c.size.trim()} (`)))
+  const hit = cartons.find((c) => c.size.trim() && (text === cartonLabel(c) || text.startsWith(`${cartonLabel(c)} (`)))
   return hit ? hit.size : null
 }
 

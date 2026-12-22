@@ -30,6 +30,12 @@ describe('demandes du site', () => {
     expect(r.request.data.Meubles).toContain('Remontage')
   })
 
+  it('accepte les cartons décrits librement (« Carton d’archives »)', () => {
+    const r = parseRequest({ ...site, "Cartons_Carton d'archives A4": '12', 'Cartons_Carton standard': '30' })
+    expect(r.ok && r.request.data["Cartons_Carton d'archives A4"]).toBe('12')
+    expect(r.ok && r.request.data['Cartons_Carton standard']).toBe('30')
+  })
+
   it('réunit les cases cochées envoyées en liste', () => {
     const r = parseRequest({ ...site, Meubles: ['Démontage au départ', 'Fourniture de cartons'] })
     expect(r.ok && r.request.data.Meubles).toBe('Démontage au départ, Fourniture de cartons')
@@ -157,12 +163,13 @@ describe('devis pré-rempli depuis une demande', () => {
   })
 
   it('cartons de toutes tailles sous « Besoin de cartons »', () => {
-    const r = request({ Besoin_cartons: 'Oui', Cartons_S: '10', Cartons_Penderie: '2' })
+    const r = request({ Besoin_cartons: 'Oui', Cartons_S: '10', Cartons_Penderie: '2', 'Cartons_Carton standard': '5' })
     const volume = requestSections(r).find((x) => x.title === 'Volume')
     expect(volume?.rows).toEqual([
       { label: 'Besoin de cartons', value: 'Oui' },
       { label: 'Cartons S', value: '10' },
       { label: 'Cartons Penderie', value: '2' },
+      { label: 'Carton standard', value: '5' },
     ])
     expect(requestSections(r).map((x) => x.title)).not.toContain('Autres informations')
   })
