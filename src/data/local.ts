@@ -4,7 +4,7 @@
  */
 import { formatAddress, postal } from '../lib/address'
 import { uid } from '../lib/id'
-import { byDateDesc, entryProblem } from '../lib/hours'
+import { byDateDesc, duplicateWork, entryProblem } from '../lib/hours'
 import { invoiceReference, quoteLockInvoice, invoicesBlockingReopen } from '../lib/invoices'
 import { nextNumber, nextQuoteNumber } from '../lib/numbering'
 import { countReminders, lastContactFromEvents } from '../lib/reminders'
@@ -509,6 +509,8 @@ export function createLocalStore(): DataStore {
         checkWork(e)
         return e
       })
+      const dup = duplicateWork(created, work())
+      if (dup) throw new Error(dup)
       write(LOCAL_KEYS.workEntries, [...work(), ...created])
       return created
     },
@@ -517,6 +519,8 @@ export function createLocalStore(): DataStore {
       checkWork(e)
       const all = work()
       if (!all.some((x) => x.id === e.id)) throw new Error('Saisie introuvable')
+      const dup = duplicateWork([e], all)
+      if (dup) throw new Error(dup)
       write(LOCAL_KEYS.workEntries, all.map((x) => (x.id === e.id ? { ...e, updatedAt: new Date().toISOString() } : x)))
     },
 

@@ -363,6 +363,17 @@ select tests.ok((select move_time = '09:30' from public.quotes where id = '22222
 select tests.ok(not tests.fails($$insert into public.work_entries (id, work_date, employee_id, employee_name, start_time, end_time, break_minutes, quote_id)
   values ('99999999-9999-9999-9999-999999999999', '2027-01-14', 'e1', 'Marc', '08:00', '17:00', 60, '22222222-2222-2222-2222-222222222222')$$),
   'employé : saisie d''heures');
+select tests.ok(tests.fails($$insert into public.work_entries (work_date, employee_id, employee_name, start_time, end_time, quote_id)
+  values ('2027-01-14', 'e1', 'Marc', '13:00', '15:00', '22222222-2222-2222-2222-222222222222')$$),
+  'heures : même personne, même devis, même jour refusée');
+select tests.ok(not tests.fails($$insert into public.work_entries (work_date, employee_id, employee_name, start_time, end_time, quote_id)
+  values ('2027-01-15', 'e1', 'Marc', '08:00', '12:00', '22222222-2222-2222-2222-222222222222')$$)
+            and not tests.fails($$insert into public.work_entries (work_date, employee_id, employee_name, start_time, end_time, quote_id)
+  values ('2027-01-14', 'e3', 'Léa', '08:00', '17:00', '22222222-2222-2222-2222-222222222222')$$)
+            and not tests.fails($$insert into public.work_entries (work_date, employee_id, start_time, end_time) values ('2027-01-14', 'e1', '18:00', '19:00')$$),
+  'heures : autre jour, autre personne ou sans devis acceptés');
+select tests.ok(tests.fails($$update public.work_entries set work_date = '2027-01-14' where work_date = '2027-01-15' and employee_id = 'e1'$$),
+  'heures : modification qui crée un doublon refusée');
 select tests.ok(tests.fails($$insert into public.work_entries (work_date, employee_id, start_time, end_time) values ('2027-01-14', 'e1', '17:00', '08:00')$$),
   'heures : fin avant début refusée');
 select tests.ok(tests.fails($$insert into public.work_entries (work_date, employee_id, start_time, end_time, break_minutes) values ('2027-01-14', 'e1', '08:00', '09:00', 60)$$),

@@ -32,6 +32,7 @@ with checks(ordre, fichier, fait) as (
     (18, '20270102090000_invoice_payment_required.sql', exists (select 1 from pg_trigger where tgname = 'invoices_payment_locked')),
     (19, '20270103090000_quote_delete_cancelled.sql', exists (select 1 from pg_policies
                                           where schemaname = 'public' and tablename = 'quotes' and policyname = 'quotes_delete')),
+    (20, '20270104090000_work_entries_no_duplicate.sql', exists (select 1 from pg_trigger where tgname = 'work_entries_no_duplicate')),
     (90, 'cron_notify.sql (notifications du matin)',
          case when to_regclass('cron.job') is null then false
               else (xpath('/row/n/text()', query_to_xml(

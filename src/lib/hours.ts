@@ -46,6 +46,29 @@ export function entryProblem(e: Pick<WorkEntry, 'date' | 'start' | 'end' | 'brea
   return null
 }
 
+/**
+ * Doublon : la même personne déjà saisie pour le même devis le même jour (une seule saisie par personne,
+ * devis et jour ; un déménagement sur deux jours garde une saisie par jour). Sans devis lié : pas de contrôle.
+ * Renvoie le message à afficher, ou null.
+ */
+export function duplicateWork(
+  candidates: Pick<WorkEntry, 'id' | 'employeeId' | 'employeeName' | 'quoteId' | 'date'>[],
+  existing: Pick<WorkEntry, 'id' | 'employeeId' | 'quoteId' | 'date'>[],
+): string | null {
+  const key = (e: Pick<WorkEntry, 'employeeId' | 'quoteId' | 'date'>) => `${e.employeeId}|${e.quoteId}|${e.date}`
+  const names: string[] = []
+  const seen = new Set<string>()
+  for (const c of candidates) {
+    if (!c.quoteId) continue
+    const k = key(c)
+    const taken = seen.has(k) || existing.some((x) => x.id !== c.id && x.quoteId && key(x) === k)
+    seen.add(k)
+    if (taken && !names.includes(c.employeeName)) names.push(c.employeeName || 'cette personne')
+  }
+  if (names.length === 0) return null
+  return `Heures déjà saisies pour ${names.join(', ')} sur ce devis ce jour-là : modifiez la saisie existante au lieu d’en ajouter une.`
+}
+
 /** Lundi de la semaine de `isoDate` */
 export function weekStart(isoDate: string): string {
   const [y = 1970, m = 1, d = 1] = isoDate.split('-').map(Number)

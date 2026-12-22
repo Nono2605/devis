@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkEntry } from '../../types'
-import { decimalHours, entryProblem, formatMinutes, hoursCsv, isoWeek, totalsByEmployee, weekStart, workedMinutes } from '../hours'
+import { decimalHours, duplicateWork, entryProblem, formatMinutes, hoursCsv, isoWeek, totalsByEmployee, weekStart, workedMinutes } from '../hours'
 
 const w = (p: Partial<WorkEntry>): WorkEntry => ({
   id: 'x', date: '2027-01-14', employeeId: 'e1', employeeName: 'Marc', start: '08:00', end: '17:00', breakMinutes: 60,
@@ -54,5 +54,19 @@ describe('heures', () => {
     expect(lines[1]).toBe('Léa;14.01.2027;08:00;17:00;60;8.00;;')
     expect(lines[2]).toBe('Marc;14.01.2027;08:00;17:00;60;8.00;D-2027-003;')
     expect(lines).toContain('Total Marc;;;;;8.00;;1 jour')
+  })
+})
+
+describe('doublons d’heures', () => {
+  const base = { id: '', employeeId: 'e1', employeeName: 'Marc', quoteId: 'q1', date: '2027-01-14' }
+  it('même personne, même devis, même jour : refusé', () => {
+    expect(duplicateWork([base], [{ ...base, id: 'x' }])).toMatch(/^Heures déjà saisies pour Marc/)
+    expect(duplicateWork([base, { ...base }], [])).toMatch(/Marc/)
+  })
+  it('autre jour, autre personne, sans devis ou la saisie elle-même : accepté', () => {
+    expect(duplicateWork([{ ...base, date: '2027-01-15' }], [{ ...base, id: 'x' }])).toBeNull()
+    expect(duplicateWork([{ ...base, employeeId: 'e2' }], [{ ...base, id: 'x' }])).toBeNull()
+    expect(duplicateWork([{ ...base, quoteId: null }], [{ ...base, id: 'x', quoteId: null }])).toBeNull()
+    expect(duplicateWork([{ ...base, id: 'x' }], [{ ...base, id: 'x' }])).toBeNull()
   })
 })

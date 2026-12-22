@@ -18,6 +18,13 @@ export async function workScenario(store: DataStore) {
   expect(created).toHaveLength(2)
   expect(created[0]?.start).toBe('08:00')
   expect((await store.listQuoteWorkEntries(q.id)).map((e) => e.employeeName).sort()).toEqual(['Léa', 'Marc'])
+  // même personne, même devis, même jour : refusé ; un autre jour : accepté
+  await expect(
+    store.createWorkEntries([{ date: '2027-01-14', employeeId: 'e0', employeeName: 'Marc', start: '18:00', end: '19:00', quoteId: q.id }]),
+  ).rejects.toThrow(/déjà saisies pour Marc/)
+  const nextDay = await store.createWorkEntries([{ date: '2027-01-15', employeeId: 'e0', employeeName: 'Marc', start: '08:00', end: '12:00', quoteId: q.id }])
+  await expect(store.saveWorkEntry({ ...nextDay[0]!, date: '2027-01-14' })).rejects.toThrow(/déjà saisies/)
+  await store.deleteWorkEntry(nextDay[0]!.id)
 
   const first = created[0]!
   await store.saveWorkEntry({ ...first, end: '16:30', note: 'Départ anticipé' })

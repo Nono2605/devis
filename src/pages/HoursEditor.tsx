@@ -8,7 +8,7 @@ import { Button, Field, TextArea } from '../components/ui'
 import { data, dataMode } from '../data'
 import { useData, useQuotes, useSettings } from '../data/hooks'
 import { formatDate } from '../lib/format'
-import { entryProblem, formatMinutes, workedMinutes } from '../lib/hours'
+import { duplicateWork, entryProblem, formatMinutes, workedMinutes } from '../lib/hours'
 import { workTimesFromQuote } from '../lib/planning'
 import { uid } from '../lib/id'
 import { backTarget, navigate } from '../router'
@@ -154,11 +154,18 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
       if (isNew) {
         if (people.length === 0) throw new Error('Choisissez au moins une personne.')
         const base = { date: e.date, start: e.start, end: e.end, breakMinutes: e.breakMinutes, quoteId: e.quoteId, note: e.note.trim() }
-        await data.createWorkEntries(people.map((p) => ({ ...base, employeeId: p.id, employeeName: p.name })))
+        const entries = people.map((p) => ({ ...base, id: '', employeeId: p.id, employeeName: p.name }))
+        // même personne déjà saisie sur ce devis ce jour-là : refus avant d'écrire (la base le refuse aussi)
+        const dup = e.quoteId ? duplicateWork(entries, await data.listQuoteWorkEntries(e.quoteId)) : null
+        if (dup) throw new Error(dup)
+        await data.createWorkEntries(entries.map(({ id: _id, ...x }) => x))
       } else {
         const person = editingFree ? { id: e.employeeId, name: e.employeeName } : choices.find((c) => c.id === picked[0])
         if (!person?.name.trim()) throw new Error('Choisissez la personne.')
-        await data.saveWorkEntry({ ...e, employeeId: person.id, employeeName: person.name.trim(), note: e.note.trim() })
+        const next = { ...e, employeeId: person.id, employeeName: person.name.trim(), note: e.note.trim() }
+        const dup = e.quoteId ? duplicateWork([next], await data.listQuoteWorkEntries(e.quoteId)) : null
+        if (dup) throw new Error(dup)
+        await data.saveWorkEntry(next)
       }
       navigate('/heures')
     } catch (x) {

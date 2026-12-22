@@ -535,6 +535,8 @@ function workColumns(e: Partial<WorkEntry>): Partial<WorkRow> {
 
 /** Erreurs des heures : contraintes de la base en français */
 function failWork(error: PostgrestError, context: string): never {
+  // trigger work_entries_no_duplicate : message déjà rédigé pour l'utilisateur
+  if (error.code === '23505' && error.message.startsWith('Heures déjà saisies')) throw new DataError(error.message)
   if (error.code === '23514') {
     if (error.message.includes('work_entries_break')) throw new DataError(`${context} : la pause est plus longue que la journée.`)
     throw new DataError(`${context} : la fin doit être après le début.`)
