@@ -1,7 +1,8 @@
-# Reprise du projet (état au 21.12.2026, v0.11.0)
+# Reprise du projet (état au 23.12.2026, v0.26.1)
 
-Document de passage entre deux discussions avec Claude Code. À lire avec `PLAN.md` (plan et règles) et `README.md`
-(fonctionnalités détaillées, mise en route, tests).
+Document de passage entre deux discussions avec Claude Code. À lire avec `docs/RESUME_APP.md` (résumé de toutes les
+pages et règles), `PLAN.md` (plan et règles) et `README.md` (fonctionnalités détaillées, mise en route, tests).
+Le prompt à coller dans une nouvelle discussion est dans `docs/PROMPT_NOUVEAU_CHAT.md`.
 
 ## Le projet
 
@@ -27,7 +28,7 @@ Utilisée surtout sur iPhone (app ajoutée à l'écran d'accueil). Interface et 
 | 3. Factures avec QR-facture | ✅ fait (référence RF ou QRR, avoirs, export CSV, une seule facture active par devis) |
 | 4. Photos du devis et estimation IA du volume | ❌ pas commencé (table `quote_photos` prévue en base, aucun écran) |
 | 5. Lien client et acceptation en ligne | ❌ pas commencé |
-| 6. Demandes du site | 🟡 app prête (v0.10.0), plus formulaire envoyé par lien (v0.11.0, sans le site) ; reste à installer côté Supabase et à brancher le site (voir plus bas). Choix fait : une **demande** à traiter (pas de devis brouillon automatique), « Créer le devis » pré-remplit l'assistant |
+| 6. Demandes du site | 🟡 app et fonction `demande` en production, formulaire par lien en service ; reste à brancher le site (`site.js`). « Créer le devis » pré-remplit et enregistre un brouillon |
 | 7. WhatsApp Business API | ⛔ ne pas commencer sans accord explicite |
 
 Ajouts hors plan, faits : dépenses (photos des tickets, remboursements, marge), planning du mois et fichiers `.ics`,
@@ -35,7 +36,9 @@ heures de l'équipe (déduites du devis), export comptable (CSV + ZIP), menu lat
 fiches devis/facture lisibles avec « Modifier » par partie, verrou du devis après paiement, réouverture d'un devis
 facturé par avoir, message WhatsApp à l'équipe (sans prix), notifications push du matin (devis à relancer, factures
 en retard) et des nouvelles demandes, nouveau client créé seulement à l'enregistrement, adresses structurées (rue, NPA, ville, pays) dans les devis, clients,
-factures (bulletin QR) et formulaire par lien.
+factures (bulletin QR) et formulaire par lien ; moyen de paiement obligatoire, cartons libres, onglet Prestations,
+suppression d'un devis annulé, heures sans doublon, onglet Employés avec documents (patron seulement), fiche de
+devis compacte avec boutons Planning / + Dépense / + Heures, volume du devis en m³ seulement.
 
 ## Ce qui est installé en production
 
@@ -91,4 +94,6 @@ npm run test:demande     # Edge Function demande (Deno)
 ## Idées en attente
 
 - Phase 4 (photos + estimation IA) et phase 5 (lien client) : à proposer à l'utilisateur.
-- Question restée sans réponse : « pour le partage des devis / factures en PDF » (demande incomplète de l'utilisateur).
+- Questions sans réponse : garder « Annuler le paiement » sur une facture payée ? « pour le partage des devis /
+  factures en PDF » (demande incomplète).
+- La carte « Mise en route du serveur » (notifications) est cachée : `SHOW_PUSH_SETUP` dans `src/pages/Settings.tsx`.
