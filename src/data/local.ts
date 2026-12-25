@@ -39,6 +39,7 @@ export const LOCAL_KEYS = {
   receiptPhotos: 'ginier.v2.receiptPhotos',
   employeeDocs: 'ginier.v2.employeeDocs',
   employeeDocFiles: 'ginier.v2.employeeDocFiles',
+  requestPhotos: 'ginier.v2.requestPhotos',
   workEntries: 'ginier.v2.workEntries',
   requests: 'ginier.v2.requests',
   requestLinks: 'ginier.v2.requestLinks',
@@ -111,7 +112,9 @@ export function createLocalStore(): DataStore {
     return read<QuoteRequest>(LOCAL_KEYS.requests).map((r) => {
       const q = r.quoteId ? byId.get(r.quoteId) : undefined
       const quote = q ? { number: q.number, status: q.status, sentAt: q.sentAt ?? null } : null
-      return r.status === 'devis' && !r.quoteId ? { ...r, status: 'nouvelle' as const, quote } : { ...r, quote }
+      // demandes enregistrées avant les photos : liste vide
+      const base = { ...r, photos: Array.isArray(r.photos) ? r.photos : [], quote }
+      return r.status === 'devis' && !r.quoteId ? { ...base, status: 'nouvelle' as const } : base
     })
   }
   const clients = () => read<Client>(LOCAL_KEYS.clients).map((c) => ({ ...c, ...postal(c) }))
@@ -630,7 +633,16 @@ export function createLocalStore(): DataStore {
       write(LOCAL_KEYS.requestLinks, read<RequestLink>(LOCAL_KEYS.requestLinks).filter((l) => l.id !== id))
     },
     async deleteRequest(id) {
+      const photos = new Set(read<QuoteRequest>(LOCAL_KEYS.requests).find((r) => r.id === id)?.photos ?? [])
       write(LOCAL_KEYS.requests, read<QuoteRequest>(LOCAL_KEYS.requests).filter((r) => r.id !== id))
+      if (photos.size)
+        write(LOCAL_KEYS.requestPhotos, read<{ path: string; dataUrl: string }>(LOCAL_KEYS.requestPhotos).filter((p) => !photos.has(p.path)))
+    },
+
+    async requestPhotoUrl(path) {
+      const p = read<{ path: string; dataUrl: string }>(LOCAL_KEYS.requestPhotos).find((x) => x.path === path)
+      if (!p) throw new Error('Photo introuvable')
+      return p.dataUrl
     },
 
     async exportAll(): Promise<ExportFileV2> {

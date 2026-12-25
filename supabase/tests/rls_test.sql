@@ -603,4 +603,27 @@ set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select tests.ok(tests.affected('delete from public.employee_documents') = 1
             and tests.affected($$delete from storage.objects where bucket_id = 'employee-docs'$$) = 1, 'patron : supprime un document');
+
+-- Photos des demandes : membres en lecture, patron en suppression, aucun envoi depuis l'app
+reset role;
+insert into storage.objects (bucket_id, name) values ('request-photos', 'lien1/a.jpg'), ('request-photos', 'lien1/b.jpg');
+insert into public.quote_requests (name, photos) values ('Photos', array['lien1/a.jpg', 'lien1/b.jpg']);
+select tests.ok(tests.fails($$insert into public.quote_requests (name, photos) values ('Trop', array_fill('x'::text, array[13]))$$),
+  'demande : 12 photos au plus');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select tests.ok(tests.visible($$select * from storage.objects where bucket_id = 'request-photos'$$) = 2
+            and (select cardinality(photos) from public.quote_requests where name = 'Photos') = 2, 'employé : voit les photos d''une demande');
+select tests.ok(tests.fails($$insert into storage.objects (bucket_id, name) values ('request-photos', 'lien1/c.jpg')$$),
+  'employé : envoi de photo refusé (seule la fonction envoie)');
+select tests.ok(tests.affected($$delete from storage.objects where bucket_id = 'request-photos'$$) = 0, 'employé : ne supprime pas les photos');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select tests.ok(tests.visible($$select * from storage.objects where bucket_id = 'request-photos'$$) = 0, 'non-membre : aucune photo de demande');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select tests.ok(tests.fails($$insert into storage.objects (bucket_id, name) values ('request-photos', 'lien1/d.jpg')$$),
+  'patron : envoi depuis l''app refusé aussi');
+select tests.ok(tests.affected($$delete from storage.objects where bucket_id = 'request-photos'$$) = 2, 'patron : supprime les photos');
+reset role;
+set local role anon;
+select tests.ok(tests.visible($$select * from storage.objects where bucket_id = 'request-photos'$$) = -1, 'visiteur (anon) : photos inaccessibles');
 rollback;

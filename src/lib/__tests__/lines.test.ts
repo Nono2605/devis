@@ -49,7 +49,7 @@ describe('lignes de prestations', () => {
   it('devis depuis une demande : main d’œuvre puis cartons', () => {
     const now = new Date().toISOString()
     const r: QuoteRequest = {
-      id: 'r', createdAt: now, updatedAt: now, status: 'nouvelle', name: 'A', phone: '', email: '', desiredDate: '', quoteId: null, source: 'lien',
+      id: 'r', createdAt: now, updatedAt: now, status: 'nouvelle', name: 'A', phone: '', email: '', desiredDate: '', quoteId: null, source: 'lien', photos: [],
       data: { Besoin_cartons: 'Oui', Cartons_L: '5' },
     }
     const q = prefillQuote({ ...blankQuote('q', '', DEFAULT_SETTINGS), lines: [labourLine([])] }, r, cartons)

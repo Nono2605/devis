@@ -1,6 +1,7 @@
 import { cartonField, cartonLabel } from '../lib/lines'
 import { COUNTRIES } from '../lib/address'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { compressImage } from '../lib/image'
 import { Icon } from '../components/Icons'
 import { Button, Field, TextArea } from '../components/ui'
 import {
@@ -11,11 +12,14 @@ import {
   FURNITURE_COUNTS,
   FURNITURE_OPTIONS,
   linkInfo,
+  MAX_LINK_PHOTOS,
   PARKING,
+  removeLinkPhoto,
   ROOMS,
   SERVICES,
   SURFACES,
   submitLinkForm,
+  uploadLinkPhoto,
   type LinkInfo,
   type PublicCarton,
 } from '../lib/publicForm'
@@ -277,6 +281,120 @@ interface Saved {
   furniture: string[]
   fitting: string[]
   step: number
+  /** photos déjà envoyées : chemin et petite vignette (pour les revoir si la page est rouverte) */
+  photos?: SentPhoto[]
+}
+
+interface SentPhoto {
+  path: string
+  thumb: string
+}
+
+/** Vignette carrée (data URL) d'une photo, pour l'aperçu dans le formulaire */
+async function thumbnail(photo: Blob): Promise<string> {
+  const small = await compressImage(photo, 240, 0.7)
+  return await new Promise<string>((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result))
+    r.onerror = () => reject(new Error('Vignette illisible'))
+    r.readAsDataURL(small)
+  })
+}
+
+/** Photos facultatives : choisies dans la galerie ou prises, réduites puis envoyées une à une */
+function PhotosField({
+  token,
+  photos,
+  setPhotos,
+  onPending,
+}: {
+  token: string
+  photos: SentPhoto[]
+  setPhotos: (fn: (p: SentPhoto[]) => SentPhoto[]) => void
+  onPending: (n: number) => void
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const [pending, setPending] = useState(0)
+  useEffect(() => onPending(pending), [pending, onPending])
+  const [error, setError] = useState('')
+  const left = MAX_LINK_PHOTOS - photos.length - pending
+
+  async function add(files: File[]) {
+    setError('')
+    const chosen = files.filter((f) => f.type.startsWith('image/') || /\.(heic|heif|jpe?g|png|webp)$/i.test(f.name))
+    if (chosen.length < files.length) setError('Seules les photos sont acceptées.')
+    const batch = chosen.slice(0, Math.max(0, left))
+    if (chosen.length > batch.length) setError(`${MAX_LINK_PHOTOS} photos au plus.`)
+    for (const file of batch) {
+      setPending((n) => n + 1)
+      try {
+        const jpeg = await compressImage(file, 1600, 0.8)
+        const res = await uploadLinkPhoto(token, jpeg)
+        if ('path' in res) {
+          const thumb = await thumbnail(jpeg).catch(() => '')
+          setPhotos((p) => [...p, { path: res.path, thumb }])
+        } else setError(res.message)
+      } catch {
+        setError('Une photo n’a pas pu être lue. Essayez une autre photo.')
+      } finally {
+        setPending((n) => n - 1)
+      }
+    }
+  }
+
+  function remove(path: string) {
+    setPhotos((p) => p.filter((x) => x.path !== path))
+    void removeLinkPhoto(token, path)
+  }
+
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-encre/70">
+        Facultatif : quelques photos des pièces, des gros meubles ou de l’accès nous aident à estimer le volume ({MAX_LINK_PHOTOS} au plus).
+      </p>
+      {(photos.length > 0 || pending > 0) && (
+        <ul className="grid grid-cols-4 gap-2">
+          {photos.map((p, i) => (
+            <li key={p.path} className="relative aspect-square overflow-hidden rounded-xl bg-creme">
+              {p.thumb ? <img src={p.thumb} alt={`Photo ${i + 1}`} className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center text-xs">Photo {i + 1}</span>}
+              <button
+                type="button"
+                onClick={() => remove(p.path)}
+                aria-label={`Retirer la photo ${i + 1}`}
+                className="absolute top-0 right-0 flex h-11 w-11 items-start justify-end p-1"
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-encre/70 text-sm text-white">✕</span>
+              </button>
+            </li>
+          ))}
+          {Array.from({ length: pending }, (_, i) => (
+            <li key={`envoi-${i}`} className="flex aspect-square animate-pulse items-center justify-center rounded-xl bg-creme text-xs text-encre/60">
+              Envoi…
+            </li>
+          ))}
+        </ul>
+      )}
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        aria-label="Photos"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? [])
+          e.target.value = ''
+          void add(files)
+        }}
+      />
+      {left > 0 && (
+        <Button variant="secondary" className="w-full" onClick={() => input.current?.click()}>
+          <Icon name="camera" size={20} /> {photos.length ? 'Ajouter d’autres photos' : 'Ajouter des photos'}
+        </Button>
+      )}
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    </div>
+  )
 }
 
 /** Saisie en cours gardée sur le téléphone du client (reprise s'il ferme la page avant d'envoyer). */
@@ -306,6 +424,8 @@ function RequestForm({
   const [furniture, setFurniture] = useState<string[]>(saved?.furniture ?? [])
   const [fitting, setFitting] = useState<string[]>(saved?.fitting ?? [])
   const [stepState, setStep] = useState(Math.max(0, saved?.step ?? 0))
+  const [photos, setPhotos] = useState<SentPhoto[]>(saved?.photos ?? [])
+  const [photosPending, setPhotosPending] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const v = (k: string) => f[k] ?? ''
@@ -321,11 +441,11 @@ function RequestForm({
 
   useEffect(() => {
     try {
-      localStorage.setItem(draftKey(token), JSON.stringify({ f, furniture, fitting, step } satisfies Saved))
+      localStorage.setItem(draftKey(token), JSON.stringify({ f, furniture, fitting, step, photos } satisfies Saved))
     } catch {
       // stockage plein ou bloqué : tant pis, la saisie reste à l'écran
     }
-  }, [token, f, furniture, fitting, step])
+  }, [token, f, furniture, fitting, step, photos])
 
   function go(next: number) {
     setError('')
@@ -337,6 +457,7 @@ function RequestForm({
     setError('')
     if (!v('Nom').trim()) return setError('Indiquez votre nom.')
     if (!v('Telephone').trim() && !v('email').trim()) return setError('Indiquez un téléphone ou un e-mail pour vous répondre.')
+    if (photosPending > 0) return setError('Patientez : les photos sont en cours d’envoi.')
     setBusy(true)
     const fields: Record<string, string> = {}
     for (const [k, value] of Object.entries(f)) if (value.trim()) fields[k] = value.trim()
@@ -346,7 +467,11 @@ function RequestForm({
     const services = furniture.filter((o) => FURNITURE_OPTIONS.includes(o))
     if (services.length) fields.Meubles = services.join(', ')
     if (fitting.length) fields.Amenagement = fitting.join(', ')
-    const problem = await submitLinkForm(token, fields)
+    const problem = await submitLinkForm(
+      token,
+      fields,
+      photos.map((p) => p.path),
+    )
     setBusy(false)
     if (!problem) {
       localStorage.removeItem(draftKey(token))
@@ -463,6 +588,11 @@ function RequestForm({
             <span className="font-medium">Besoin de cartons</span>
           </label>
           {v('Besoin_cartons') === 'Oui' && info.cartons.length > 0 && <CartonsFields cartons={info.cartons} v={v} set={set} />}
+        </Section>
+      )}
+      {current.key === 'volume' && (
+        <Section title="Photos">
+          <PhotosField token={token} photos={photos} setPhotos={setPhotos} onPending={setPhotosPending} />
         </Section>
       )}
 

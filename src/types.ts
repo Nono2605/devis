@@ -90,6 +90,8 @@ export interface QuoteRequest {
   /** Ce devis (numéro, statut, envoi), s'il existe encore */
   quote?: { number: string; status: QuoteStatus; sentAt: string | null } | null
   source: string
+  /** Photos jointes par le client (formulaire par lien) : chemins dans le stockage privé, vide sinon */
+  photos: string[]
 }
 
 /** Lien de formulaire envoyé à un client (hors site) : une personne, une fois, 30 jours. */

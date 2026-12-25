@@ -465,6 +465,7 @@ interface RequestRow {
   data: Record<string, unknown> | null
   quote_id: string | null
   source: string
+  photos?: string[] | null
   // devis lié (relation : objet, ou tableau selon le typage)
   quote?: RequestQuoteRow | RequestQuoteRow[] | null
 }
@@ -493,6 +494,7 @@ function toRequest(r: RequestRow): QuoteRequest {
     quoteId: r.quote_id,
     quote: linkedQuote(r.quote),
     source: r.source,
+    photos: Array.isArray(r.photos) ? r.photos.filter((p): p is string => typeof p === 'string') : [],
   }
 }
 
@@ -520,8 +522,9 @@ const toLink = (r: LinkRow): RequestLink => ({
 })
 const LINK_COLUMNS = 'id, token, created_at, name, phone, email, expires_at, used_at, request_id'
 
-const REQUEST_COLUMNS =
-  'id, created_at, updated_at, status, name, phone, email, desired_date, data, quote_id, source, quote:quotes(number, status, sent_at)'
+// « * » : la colonne photos n'existe qu'après la migration 20270106090000_request_photos.sql
+const REQUEST_COLUMNS = '*, quote:quotes(number, status, sent_at)'
+const REQUEST_PHOTOS = 'request-photos'
 
 interface WorkRow {
   id: string
@@ -1132,9 +1135,19 @@ export function createSupabaseStore(sb: SupabaseClient): DataStore {
     },
 
     async deleteRequest(id) {
-      const res = await sb.from('quote_requests').delete().eq('id', id).select('id')
+      const res = await sb.from('quote_requests').delete().eq('id', id).select('*')
       if (res.error) fail(res.error, 'Suppression de la demande')
-      if ((res.data ?? []).length === 0) throw new DataError('Suppression refusée : seul le patron peut supprimer une demande.')
+      const rows = (res.data ?? []) as { photos?: string[] | null }[]
+      if (rows.length === 0) throw new DataError('Suppression refusée : seul le patron peut supprimer une demande.')
+      // photos : un échec laisse seulement des fichiers orphelins, invisibles dans l'app
+      const photos = rows.flatMap((r) => r.photos ?? [])
+      if (photos.length) await sb.storage.from(REQUEST_PHOTOS).remove(photos)
+    },
+
+    async requestPhotoUrl(path) {
+      const res = await sb.storage.from(REQUEST_PHOTOS).createSignedUrl(path, 3600)
+      if (res.error) fail(res.error, 'Affichage de la photo')
+      return res.data.signedUrl
     },
 
     async syncCounters() {

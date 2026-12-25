@@ -117,3 +117,37 @@ export function allowedOrigins(env: string | undefined): string[] {
 export function isLinkToken(t: string): boolean {
   return /^[0-9a-f]{64}$/.test(t)
 }
+
+/** Photos jointes au formulaire envoyé par lien */
+export const PHOTO_LIMITS = {
+  /** photos au plus par demande */
+  count: 8,
+  /** octets au plus par photo (JPEG réduit par le téléphone : ~200-500 Ko) */
+  bytes: 5 * 1024 * 1024,
+}
+
+/** Chemin d'une photo dans « request-photos » : <id du lien>/<uuid>.jpg */
+export function linkPhotoPath(linkId: string, uuid: string): string {
+  return `${linkId}/${uuid}.jpg`
+}
+
+/** Le chemin désigne-t-il bien une photo de CE lien ? (jamais celle d'un autre lien) */
+export function isLinkPhotoPath(linkId: string, path: unknown): path is string {
+  if (typeof path !== 'string' || !linkId) return false
+  const [folder, file, ...rest] = path.split('/')
+  return rest.length === 0 && folder === linkId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/.test(file ?? '')
+}
+
+/** Chemins des photos envoyés avec le formulaire : ceux du lien, sans doublon, 8 au plus */
+export function linkPhotoPaths(linkId: string, raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  return [...new Set(raw.filter((p): p is string => isLinkPhotoPath(linkId, p)))].slice(0, PHOTO_LIMITS.count)
+}
+
+/** Problème d'une photo envoyée (vide, trop lourde, pas un JPEG), ou null */
+export function photoProblem(bytes: Uint8Array): string | null {
+  if (bytes.length === 0) return 'Photo vide'
+  if (bytes.length > PHOTO_LIMITS.bytes) return 'Photo trop lourde (5 Mo au plus)'
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return 'Format non accepté (JPEG seulement)'
+  return null
+}

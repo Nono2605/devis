@@ -1,4 +1,4 @@
-# Reprise du projet (état au 23.12.2026, v0.26.1)
+# Reprise du projet (état au 25.12.2026, v0.27.0)
 
 Document de passage entre deux discussions avec Claude Code. À lire avec `docs/RESUME_APP.md` (résumé de toutes les
 pages et règles), `PLAN.md` (plan et règles) et `README.md` (fonctionnalités détaillées, mise en route, tests).
@@ -38,7 +38,8 @@ facturé par avoir, message WhatsApp à l'équipe (sans prix), notifications pus
 en retard) et des nouvelles demandes, nouveau client créé seulement à l'enregistrement, adresses structurées (rue, NPA, ville, pays) dans les devis, clients,
 factures (bulletin QR) et formulaire par lien ; moyen de paiement obligatoire, cartons libres, onglet Prestations,
 suppression d'un devis annulé, heures sans doublon, onglet Employés avec documents (patron seulement), fiche de
-devis compacte avec boutons Planning / + Dépense / + Heures, volume du devis en m³ seulement.
+devis compacte avec boutons Planning / + Dépense / + Heures, volume du devis en m³ seulement, photos facultatives
+dans le formulaire envoyé par lien (stockage privé `request-photos`, vignettes dans la fiche de la demande).
 
 ## Ce qui est installé en production
 
@@ -59,7 +60,10 @@ de l'utilisateur ; les fonctions répondent toujours à un GET avec leur version
    ensuite plus jamais : factures à garder 10 ans). Photos des tickets : Storage → `receipts`.
 2. Demandes (`docs/site-formulaire.md`) : l'extrait dans `site.js` du site (avec le client). Ensuite retirer le
    bandeau « À venir » de `src/pages/RequestList.tsx`.
-3. À lancer : `20270105090000_employee_documents.sql` (documents des employés, patron seulement).
+3. À lancer : `20270106090000_request_photos.sql` (photos du formulaire par lien) **et redéployer la fonction
+   `demande`** (coller `supabase/dashboard/demande.ts`, JWT désactivé) : sans la migration, les demandes passent mais
+   les photos ne peuvent pas être envoyées.
+   À lancer : `20270105090000_employee_documents.sql` (documents des employés, patron seulement).
    À lancer : `20270104090000_work_entries_no_duplicate.sql` (heures : pas deux saisies pour la même personne, le même devis et le même jour).
    Après chaque nouvelle migration : la coller dans Supabase, puis contrôler avec `supabase/verifier_installation.sql`.
 4. Supabase en offre Pro pour l'usage réel (sauvegardes, pas de mise en pause).

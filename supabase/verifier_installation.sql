@@ -35,6 +35,9 @@ with checks(ordre, fichier, fait) as (
     (20, '20270104090000_work_entries_no_duplicate.sql', exists (select 1 from pg_trigger where tgname = 'work_entries_no_duplicate')),
     (21, '20270105090000_employee_documents.sql', to_regclass('public.employee_documents') is not null
                                           and exists (select 1 from storage.buckets where id = 'employee-docs')),
+    (22, '20270106090000_request_photos.sql', exists (select 1 from information_schema.columns
+                                          where table_schema = 'public' and table_name = 'quote_requests' and column_name = 'photos')
+                                          and exists (select 1 from storage.buckets where id = 'request-photos')),
     (90, 'cron_notify.sql (notifications du matin)',
          case when to_regclass('cron.job') is null then false
               else (xpath('/row/n/text()', query_to_xml(

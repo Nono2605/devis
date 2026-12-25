@@ -137,6 +137,35 @@ function allowedOrigins(env) {
 function isLinkToken(t) {
 	return /^[0-9a-f]{64}$/.test(t);
 }
+/** Photos jointes au formulaire envoyé par lien */
+const PHOTO_LIMITS = {
+	/** photos au plus par demande */
+	count: 8,
+	/** octets au plus par photo (JPEG réduit par le téléphone : ~200-500 Ko) */
+	bytes: 5242880
+};
+/** Chemin d'une photo dans « request-photos » : <id du lien>/<uuid>.jpg */
+function linkPhotoPath(linkId, uuid) {
+	return `${linkId}/${uuid}.jpg`;
+}
+/** Le chemin désigne-t-il bien une photo de CE lien ? (jamais celle d'un autre lien) */
+function isLinkPhotoPath(linkId, path) {
+	if (typeof path !== "string" || !linkId) return false;
+	const [folder, file, ...rest] = path.split("/");
+	return rest.length === 0 && folder === linkId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/.test(file ?? "");
+}
+/** Chemins des photos envoyés avec le formulaire : ceux du lien, sans doublon, 8 au plus */
+function linkPhotoPaths(linkId, raw) {
+	if (!Array.isArray(raw)) return [];
+	return [...new Set(raw.filter((p) => isLinkPhotoPath(linkId, p)))].slice(0, PHOTO_LIMITS.count);
+}
+/** Problème d'une photo envoyée (vide, trop lourde, pas un JPEG), ou null */
+function photoProblem(bytes) {
+	if (bytes.length === 0) return "Photo vide";
+	if (bytes.length > PHOTO_LIMITS.bytes) return "Photo trop lourde (5 Mo au plus)";
+	if (bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255) return "Format non accepté (JPEG seulement)";
+	return null;
+}
 // supabase/functions/_shared/webpush.ts
 const enc = new TextEncoder();
 function b64urlEncode(bytes) {
@@ -264,7 +293,7 @@ async function sendPush(target, message, keys, opts = {}) {
 * (supabase/dashboard/*.ts) et l'écrit aussi dans src/lib/functionVersions.ts : l'app compare les deux
 * (Réglages → Sauvegarde → Vérifier l'installation) pour savoir si la fonction collée dans Supabase est à jour.
 */
-const FUNCTION_VERSION = "309a8680af64";
+const FUNCTION_VERSION = "b8fe82e85a4b";
 // supabase/functions/demande/index.ts
 /**
 * Edge Function « demande » : reçoit le formulaire de devis du site (ginier-co.ch/devis.html),
@@ -275,6 +304,9 @@ const FUNCTION_VERSION = "309a8680af64";
 *   5 demandes par heure et par adresse IP (seule une empreinte est gardée), 60 par heure au total.
 * - Lien de formulaire envoyé par l'app (?lien=<jeton>, table request_links) : GET → le lien est-il valable
 *   (et pour qui), POST → la demande, acceptée depuis le formulaire de l'app. Un lien ne sert qu'une fois.
+* - Photos du formulaire par lien (facultatives) : POST ?lien=<jeton>&photo (corps : JPEG) → { path },
+*   DELETE ?lien=<jeton>&photo=<path> ; puis « photos »: [path…] dans le JSON de la demande. 8 au plus, 5 Mo chacune,
+*   rangées dans le stockage privé « request-photos » sous <id du lien>/.
 *
 * Secrets : ceux de « notify » (VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT) pour la notification ;
 * ALLOWED_ORIGINS (facultatif) pour changer les adresses du site autorisées.
@@ -282,6 +314,8 @@ const FUNCTION_VERSION = "309a8680af64";
 */
 const PER_IP_PER_HOUR = 5;
 const ALL_PER_HOUR = 60;
+/** Stockage privé des photos jointes par le client (migration 20270106090000_request_photos.sql) */
+const PHOTOS = "request-photos";
 Deno.serve(async (req) => {
 	const origins = allowedOrigins(Deno.env.get("ALLOWED_ORIGINS"));
 	const origin = req.headers.get("Origin")?.replace(/\/$/, "") ?? "";
@@ -290,7 +324,7 @@ Deno.serve(async (req) => {
 	const cors = {
 		"Access-Control-Allow-Origin": viaLink && origin ? origin : origins.includes(origin) ? origin : origins[0] ?? "",
 		"Access-Control-Allow-Headers": "content-type",
-		"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+		"Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
 		Vary: "Origin"
 	};
 	const json = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -309,7 +343,7 @@ Deno.serve(async (req) => {
 		"Content-Type": "application/json; charset=utf-8"
 	} });
 	if (viaLink && !isLinkToken(token)) return json({ error: "Lien invalide" }, 404);
-	if (req.method !== "POST" && !(viaLink && req.method === "GET")) return json({ error: "méthode non prise en charge" }, 405);
+	if (req.method !== "POST" && !(viaLink && (req.method === "GET" || req.method === "DELETE"))) return json({ error: "méthode non prise en charge" }, 405);
 	if (!viaLink && origin && !origins.includes(origin)) return json({ error: "origine non autorisée" }, 403);
 	const sb = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", { auth: { persistSession: false } });
 	let link = null;
@@ -348,6 +382,32 @@ Deno.serve(async (req) => {
 			});
 		}
 	}
+	const photoParam = new URL(req.url).searchParams.get("photo");
+	if (link && photoParam !== null) {
+		if (req.method === "DELETE") {
+			if (!isLinkPhotoPath(link.id, photoParam)) return json({ error: "Photo inconnue" }, 404);
+			if ((await sb.storage.from(PHOTOS).remove([photoParam])).error) return json({ error: "Suppression impossible pour le moment" }, 500);
+			return json({ ok: true });
+		}
+		if (req.method !== "POST") return json({ error: "méthode non prise en charge" }, 405);
+		if (Number(req.headers.get("Content-Length") ?? 0) > PHOTO_LIMITS.bytes) return json({ error: "Photo trop lourde (5 Mo au plus)" }, 413);
+		const bytes = new Uint8Array(await req.arrayBuffer());
+		const problem = photoProblem(bytes);
+		if (problem) return json({ error: problem }, bytes.length > PHOTO_LIMITS.bytes ? 413 : 400);
+		const existing = await sb.storage.from(PHOTOS).list(link.id, { limit: 100 });
+		if (existing.error) return json({ error: "Envoi des photos indisponible pour le moment" }, 500);
+		if ((existing.data ?? []).length >= PHOTO_LIMITS.count) return json({ error: `${PHOTO_LIMITS.count} photos au plus` }, 409);
+		const path = linkPhotoPath(link.id, crypto.randomUUID());
+		if ((await sb.storage.from(PHOTOS).upload(path, bytes, {
+			contentType: "image/jpeg",
+			upsert: false
+		})).error) return json({ error: "Envoi de la photo impossible pour le moment" }, 500);
+		return json({
+			ok: true,
+			path
+		});
+	}
+	if (req.method === "DELETE") return json({ error: "méthode non prise en charge" }, 405);
 	let payload;
 	try {
 		if ((req.headers.get("Content-Type") ?? "").includes("application/json")) {
@@ -362,6 +422,12 @@ Deno.serve(async (req) => {
 		}
 	} catch {
 		return json({ error: "Formulaire illisible" }, 400);
+	}
+	let photos = [];
+	if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+		const p = payload;
+		if (link) photos = linkPhotoPaths(link.id, p.photos);
+		delete p.photos;
 	}
 	const parsed = parseRequest(payload);
 	if (!parsed.ok) return parsed.spam ? json({ ok: true }) : json({ error: parsed.error }, 400);
@@ -392,7 +458,12 @@ Deno.serve(async (req) => {
 			used: true
 		}, 410);
 	}
-	const ins = await sb.from("quote_requests").insert({
+	if (link && photos.length) {
+		const listed = await sb.storage.from(PHOTOS).list(link.id, { limit: 100 });
+		const present = new Set((listed.data ?? []).map((o) => `${link.id}/${o.name}`));
+		photos = listed.error ? [] : photos.filter((p) => present.has(p));
+	}
+	const row = {
 		name: r.name,
 		phone: r.phone,
 		email: r.email,
@@ -400,7 +471,12 @@ Deno.serve(async (req) => {
 		data: r.data,
 		ip_hash: hash,
 		source: link ? "lien" : "site"
-	}).select("id").single();
+	};
+	let ins = await sb.from("quote_requests").insert(photos.length ? {
+		...row,
+		photos
+	} : row).select("id").single();
+	if (ins.error && photos.length) ins = await sb.from("quote_requests").insert(row).select("id").single();
 	if (ins.error || !ins.data) {
 		if (link) await sb.from("request_links").update({ used_at: null }).eq("id", link.id);
 		return json({ error: "Enregistrement impossible pour le moment" }, 500);

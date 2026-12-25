@@ -40,8 +40,9 @@ Règles à respecter :
 - Phase 7 (WhatsApp Business API) : ne pas commencer sans mon accord explicite.
 
 Ce qui reste à faire de mon côté au moment de cette reprise (à vérifier avec moi) :
-- Lancer dans Supabase les migrations 20270104090000_work_entries_no_duplicate.sql et
-  20270105090000_employee_documents.sql, puis supabase/verifier_installation.sql (21 lignes ✓).
+- Lancer dans Supabase les migrations 20270104090000_work_entries_no_duplicate.sql,
+  20270105090000_employee_documents.sql et 20270106090000_request_photos.sql, puis
+  supabase/verifier_installation.sql (22 lignes ✓) ; redéployer la fonction demande (supabase/dashboard/demande.ts).
 - Remplir les Réglages, faire relire conditions et pied de facture, essai complet sur iPhone, vider les données de
   test avant la première vraie facture, brancher le site (site.js) et retirer le bandeau « À venir ».
 ```

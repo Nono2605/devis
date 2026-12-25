@@ -110,7 +110,7 @@ export async function linkInfo(token: string): Promise<LinkInfo> {
 }
 
 /** Envoie la demande ; renvoie null si tout va bien, sinon le message à afficher. */
-export async function submitLinkForm(token: string, fields: Record<string, string>): Promise<LinkProblem | null> {
+export async function submitLinkForm(token: string, fields: Record<string, string>, photos: string[] = []): Promise<LinkProblem | null> {
   if (!supabase) {
     const link = demoLink(token)
     const problem = demoStatus(link)
@@ -128,6 +128,7 @@ export async function submitLinkForm(token: string, fields: Record<string, strin
       data: Object.fromEntries(Object.entries(fields).filter(([, v]) => v.trim())),
       quoteId: null,
       source: 'lien',
+      photos,
     }
     localStorage.setItem(LOCAL_KEYS.requests, JSON.stringify([...readLocal<QuoteRequest>(LOCAL_KEYS.requests), request]))
     localStorage.setItem(
@@ -142,13 +143,60 @@ export async function submitLinkForm(token: string, fields: Record<string, strin
     const { status, body } = await call(token, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(fields),
+      body: JSON.stringify(photos.length ? { ...fields, photos } : fields),
     })
     if (status === 200 && body.ok) return null
     return failure(status, body)
   } catch {
     return { status: 'error', message: 'Pas de connexion. Vérifiez internet et réessayez.' }
   }
+}
+
+/** Photos que le client peut joindre (comme la fonction « demande ») */
+export const MAX_LINK_PHOTOS = 8
+
+/**
+ * Envoie une photo (déjà réduite en JPEG) pour ce lien ; renvoie son chemin, ou le problème à afficher.
+ * Les photos partent une à une avant la demande ; la demande liste ensuite leurs chemins.
+ */
+export async function uploadLinkPhoto(token: string, photo: Blob): Promise<{ path: string } | LinkProblem> {
+  if (!supabase) {
+    const problem = demoStatus(demoLink(token))
+    if (problem) return problem
+    const bytes = new Uint8Array(await photo.arrayBuffer())
+    let bin = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+    const path = `demo/${uid()}.jpg`
+    try {
+      const all = readLocal<{ path: string; dataUrl: string }>(LOCAL_KEYS.requestPhotos)
+      localStorage.setItem(LOCAL_KEYS.requestPhotos, JSON.stringify([...all, { path, dataUrl: `data:image/jpeg;base64,${btoa(bin)}` }]))
+    } catch {
+      return { status: 'error', message: 'Photo non enregistrée : stockage du navigateur plein (mode démo).' }
+    }
+    return { path }
+  }
+  try {
+    const res = await fetch(`${functionsUrl}/demande?lien=${encodeURIComponent(token)}&photo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: photo,
+    })
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>
+    if (res.status === 200 && typeof body.path === 'string') return { path: body.path }
+    return failure(res.status, body)
+  } catch {
+    return { status: 'error', message: 'Pas de connexion : photo non envoyée. Réessayez.' }
+  }
+}
+
+/** Retire une photo déjà envoyée (le client change d'avis) ; un échec n'empêche rien : elle ne sera pas jointe. */
+export async function removeLinkPhoto(token: string, path: string): Promise<void> {
+  if (!supabase) {
+    const all = readLocal<{ path: string; dataUrl: string }>(LOCAL_KEYS.requestPhotos)
+    localStorage.setItem(LOCAL_KEYS.requestPhotos, JSON.stringify(all.filter((p) => p.path !== path)))
+    return
+  }
+  await fetch(`${functionsUrl}/demande?lien=${encodeURIComponent(token)}&photo=${encodeURIComponent(path)}`, { method: 'DELETE' }).catch(() => undefined)
 }
 
 /** Message d'envoi du lien (WhatsApp, SMS…) */

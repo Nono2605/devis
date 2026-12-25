@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { allowedOrigins, parseRequest, requestMessage } from '../../../supabase/functions/_shared/requestRules.ts'
+import {
+  allowedOrigins,
+  isLinkPhotoPath,
+  linkPhotoPath,
+  linkPhotoPaths,
+  parseRequest,
+  PHOTO_LIMITS,
+  photoProblem,
+  requestMessage,
+} from '../../../supabase/functions/_shared/requestRules.ts'
 
 const site = {
   access_key: 'cle-web3forms',
@@ -90,6 +99,7 @@ const request = (data: Record<string, string>, extra: Partial<QuoteRequest> = {}
   data,
   quoteId: null,
   source: 'site',
+  photos: [],
   ...extra,
 })
 
@@ -225,7 +235,7 @@ describe('client tiré de la demande', () => {
   const now = new Date().toISOString()
   const r: QuoteRequest = {
     id: 'r', createdAt: now, updatedAt: now, status: 'nouvelle', name: 'Mme Martin', phone: '079 123 45 67', email: 'm@ex.ch',
-    desiredDate: '', quoteId: null, source: 'lien',
+    desiredDate: '', quoteId: null, source: 'lien', photos: [],
     data: { Adresse_depart: 'Rue A 1', NPA_depart: '1204', Ville_depart: 'Genève' },
   }
   it('nouvelle fiche : nom, contact et adresse de départ', () => {
@@ -236,5 +246,26 @@ describe('client tiré de la demande', () => {
     expect(completeClient(c, requestClientInfo(r))).toMatchObject({ name: 'Martin', phone: '0791234567', email: 'm@ex.ch', address: 'Rue A 1', city: 'Genève' })
     const full = { ...c, email: 'a@b.ch', address: 'Autre 2', city: 'Lancy' }
     expect(completeClient(full, requestClientInfo(r))).toBe(full)
+  })
+})
+
+describe('photos du formulaire par lien', () => {
+  const link = '11111111-2222-3333-4444-555555555555'
+  const photo = `${link}/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jpg`
+  it('garde seulement les photos de ce lien, sans doublon, 8 au plus', () => {
+    expect(isLinkPhotoPath(link, photo)).toBe(true)
+    expect(isLinkPhotoPath(link, `autre/${photo.split('/')[1]}`)).toBe(false)
+    expect(isLinkPhotoPath(link, `${link}/../x.jpg`)).toBe(false)
+    expect(isLinkPhotoPath(link, `${link}/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.png`)).toBe(false)
+    const many = Array.from({ length: 10 }, (_, i) => `${link}/aaaaaaaa-bbbb-cccc-dddd-${String(i).padStart(12, '0')}.jpg`)
+    expect(linkPhotoPaths(link, [photo, photo, 'x', 3, ...many])).toHaveLength(PHOTO_LIMITS.count)
+    expect(linkPhotoPaths(link, 'pas une liste')).toEqual([])
+    expect(linkPhotoPath(link, 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee')).toBe(photo)
+  })
+  it('accepte un JPEG, refuse le reste', () => {
+    expect(photoProblem(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1]))).toBeNull()
+    expect(photoProblem(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toMatch(/JPEG/)
+    expect(photoProblem(new Uint8Array([]))).toMatch(/vide/)
+    expect(photoProblem(new Uint8Array(PHOTO_LIMITS.bytes + 1).fill(0xff))).toMatch(/lourde/)
   })
 })

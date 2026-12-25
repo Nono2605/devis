@@ -483,7 +483,10 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
             className="flex min-h-11 items-center gap-2 rounded-xl bg-terre/5 px-3 text-sm font-semibold text-terre ring-1 ring-terre/20"
           >
             <Icon name="inbox" size={18} />
-            <span className="flex-1">Demande du client du {formatDate(siteRequest.createdAt.slice(0, 10))}</span>
+            <span className="flex-1">
+              Demande du client du {formatDate(siteRequest.createdAt.slice(0, 10))}
+              {siteRequest.photos.length > 0 ? ` · ${siteRequest.photos.length} photo${siteRequest.photos.length > 1 ? 's' : ''}` : ''}
+            </span>
             <Icon name="chevron" size={16} />
           </a>
         )}

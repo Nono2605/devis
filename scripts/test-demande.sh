@@ -139,6 +139,17 @@ echo "✓ formulaire du lien envoyé : demande « lien » enregistrée, lien mar
 r=$(link "$T1" -X POST -H 'Content-Type: application/json' -d '{"Nom":"Encore","Telephone":"0790000000"}')
 [[ $r == *"HTTP 410"* && $(rows) == $((before + 1)) ]] || fail "lien réutilisé"; echo "✓ lien déjà utilisé → 410, rien enregistré"
 r=$(link "$T1"); [[ $r == *"HTTP 410"* && $r == *'"used":true'* ]] || fail "GET lien utilisé"; echo "✓ réouvrir le lien : « déjà envoyé »"
+# photos : contrôles faits avant tout accès au stockage (le stockage n'existe pas dans ce test)
+r=$(link "$T1&photo" -X POST -H 'Content-Type: image/jpeg' --data-binary $'\xff\xd8\xff\xe0x')
+[[ $r == *"HTTP 410"* ]] || fail "photo lien utilisé"; echo "✓ photo sur un lien déjà utilisé → 410"
+r=$(printf '\x89PNG....' | link "$T2&photo" -X POST -H 'Content-Type: image/jpeg' --data-binary @-)
+[[ $r == *"HTTP 400"* && $r == *JPEG* ]] || fail "photo PNG"; echo "✓ photo qui n'est pas un JPEG → 400"
+r=$(link "$T2&photo=autre-lien/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jpg" -X DELETE)
+[[ $r == *"HTTP 404"* ]] || fail "suppression photo d'un autre lien"; echo "✓ retirer la photo d'un autre lien → 404"
+r=$(link "$T2" -X POST -H 'Content-Type: application/json' -d '{"Nom":"Mme Photo","Telephone":"079 333 44 55","photos":["autre-lien/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jpg"]}')
+[[ $r == *"HTTP 200"* ]] || fail "POST lien avec photos"
+[[ $($PSQL -tA -d "$DB" -c "select cardinality(photos) || '|' || (data ? 'photos')::text from quote_requests where name = 'Mme Photo'") == "0|false" ]] || fail "photos d'un autre lien"
+echo "✓ demande avec la photo d'un autre lien : enregistrée sans cette photo, rien dans les champs"
 r=$(curl -s -w "\nHTTP %{http_code}" -X POST localhost:8000 -H "Origin: $APP" -H 'Content-Type: application/json' -d "$GOOD")
 [[ $r == *"HTTP 403"* ]] || fail "app sans lien"; echo "✓ sans lien, l'app (autre origine) ne peut pas envoyer → 403"
 

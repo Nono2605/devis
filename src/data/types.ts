@@ -139,7 +139,10 @@ export interface DataStore {
   /** Seuls le statut et le devis lié changent (le contenu reste celui envoyé par le client). */
   setRequestStatus(id: string, status: RequestStatus, quoteId?: string | null): Promise<void>
   /** Patron seulement (règle en base). */
+  /** Supprime aussi les photos jointes (patron seulement) */
   deleteRequest(id: string): Promise<void>
+  /** Lien d'affichage d'une photo jointe à une demande (signé, valable une heure) */
+  requestPhotoUrl(path: string): Promise<string>
 
   /** Liens de formulaire envoyés aux clients, les plus récents d'abord */
   listRequestLinks(): Promise<RequestLink[]>

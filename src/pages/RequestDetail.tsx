@@ -180,6 +180,12 @@ export default function RequestDetail({ id }: { id: string }) {
           <RequestFields request={request} />
         </Card>
 
+        {request.photos.length > 0 && (
+          <Card title={`Photos du client (${request.photos.length})`}>
+            <RequestPhotos paths={request.photos} />
+          </Card>
+        )}
+
         <div className="grid gap-2 sm:grid-cols-2">
           {state === 'sans_suite' ? (
             <Button variant="secondary" disabled={busy} onClick={() => void setStatus(request.quoteId ? 'devis' : 'nouvelle')}>
@@ -202,5 +208,42 @@ export default function RequestDetail({ id }: { id: string }) {
         </p>
       </main>
     </>
+  )
+}
+
+/** Photos jointes par le client : vignettes, touchées → photo en grand (nouvel onglet). Liens signés d'une heure. */
+function RequestPhotos({ paths }: { paths: string[] }) {
+  const [urls, setUrls] = useState<Record<string, string | null>>({})
+  const key = paths.join('|')
+  useEffect(() => {
+    let active = true
+    for (const path of key.split('|'))
+      data
+        .requestPhotoUrl(path)
+        .then((url) => active && setUrls((u) => ({ ...u, [path]: url })))
+        .catch(() => active && setUrls((u) => ({ ...u, [path]: null })))
+    return () => {
+      active = false
+    }
+  }, [key])
+  return (
+    <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+      {paths.map((path, i) => {
+        const url = urls[path]
+        return (
+          <li key={path} className="aspect-square overflow-hidden rounded-xl bg-creme">
+            {url ? (
+              <a href={url} target="_blank" rel="noreferrer" aria-label={`Photo ${i + 1} en grand`}>
+                <img src={url} alt={`Photo ${i + 1} du client`} loading="lazy" className="h-full w-full object-cover" />
+              </a>
+            ) : (
+              <span className="flex h-full items-center justify-center p-1 text-center text-xs text-encre/50">
+                {url === null ? 'Photo indisponible' : 'Chargement…'}
+              </span>
+            )}
+          </li>
+        )
+      })}
+    </ul>
   )
 }

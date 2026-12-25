@@ -1,6 +1,6 @@
 # Devis Ginier & Co : résumé complet de l'application
 
-État au 23.12.2026, version **0.26.1**, branche `claude/determined-thompson-ls64vq`.
+État au 23.12.2026, version **0.27.0**, branche `claude/determined-thompson-ls64vq`.
 Pour le détail de chaque fonction : `README.md`. Pour reprendre le travail : `docs/REPRISE.md`.
 
 ## 1. En bref
@@ -50,8 +50,11 @@ Badges : devis à relancer (Accueil), nouvelles demandes, factures en retard.
 
 ### Formulaire client (`#/formulaire/<jeton>`, public, sans compte)
 - Par étapes : votre demande, date, départ, arrivée, volume (logement, pièces, surface, m³ si connu, meubles,
-  cartons par type avec « ? » pour les dimensions), services, coordonnées.
-- Saisie gardée si le client ferme la page. Le lien ne marche plus après l'envoi.
+  cartons par type avec « ? » pour les dimensions, **photos facultatives** : 8 au plus, réduites sur le téléphone),
+  services, coordonnées.
+- Saisie (et photos) gardée si le client ferme la page. Le lien ne marche plus après l'envoi.
+- Les photos vont dans le stockage privé `request-photos` (rangées par lien) ; la fiche de la demande les montre en
+  vignettes aux membres ; elles sont supprimées avec la demande (patron).
 
 ### Devis (`#/devis`, `#/devis/<id>`, `#/devis/nouveau`)
 - **Liste** avec statut, recherche, filtre.
@@ -151,7 +154,7 @@ Badges : devis à relancer (Accueil), nouvelles demandes, factures en retard.
 - Stockage privé : `receipts` (tickets), `employee-docs` (documents des employés).
 - Vercel : seulement `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY`.
 
-### Migrations (21, dans `supabase/migrations/`)
+### Migrations (22, dans `supabase/migrations/`)
 
 1. `20261220090000_schema` · 2. `_rls` · 3. `_functions` · 4. `20261220120000_reminders` ·
 5. `20261221090000_invoices` · 6. `20261222090000_expenses` · 7. `20261223090000_planning_hours` ·
@@ -160,14 +163,16 @@ Badges : devis à relancer (Accueil), nouvelles demandes, factures en retard.
 14. `20261230090000_structured_address` · 15. `20261231090000_request_links_48h` ·
 16. `20261231100000_request_quote_delete` · 17. `20270101090000_invoice_payment_method` ·
 18. `20270102090000_invoice_payment_required` · 19. `20270103090000_quote_delete_cancelled` ·
-20. `20270104090000_work_entries_no_duplicate` · 21. `20270105090000_employee_documents`
+20. `20270104090000_work_entries_no_duplicate` · 21. `20270105090000_employee_documents` ·
+22. `20270106090000_request_photos`
 
 Contrôle : `supabase/verifier_installation.sql` (lecture seule), une ligne ✓ ou ✗ par migration.
 `supabase/install_all.sql` réunit toutes les migrations pour une base neuve.
 
 ## 7. État et suite
 
-- Production confirmée jusqu'à la migration 19. **À lancer : 20 et 21**, puis vérifier les 21 lignes.
+- Production confirmée jusqu'à la migration 19. **À lancer : 20, 21 et 22**, puis vérifier les 22 lignes.
+  Redéployer la fonction `demande` (photos du formulaire).
 - Avant le lancement : remplir les Réglages, faire relire conditions et pied de facture, essai complet sur iPhone,
   vider les données de test, brancher le site (`site.js`, retirer « À venir »), passer Supabase en offre Pro.
 - Questions ouvertes : garder « Annuler le paiement » ? Phase 4 (photos et estimation IA), phase 5 (lien client
