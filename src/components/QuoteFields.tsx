@@ -130,23 +130,27 @@ export function CompactSection({
   return (
     <section className="py-3 first:pt-0 last:pb-0">
       <div className="mb-1.5 flex min-h-9 items-center justify-between gap-2">
-        <h2 className="text-xs font-bold tracking-wider text-vert/75 uppercase">{title}</h2>
-        {canEdit &&
-          (open ? (
-            <button type="button" onClick={onDone} className={`${actionClass} bg-vert text-creme-2 hover:bg-vert/90`}>
-              ✓ Terminé
-            </button>
-          ) : (
-            <button type="button" onClick={onEdit} aria-label={`Modifier : ${title}`} className={`${actionClass} -mr-2 inline-flex items-center gap-1 text-vert hover:bg-vert/10`}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
-                <path d="M4 20h4L19 9l-4-4L4 16v4z" />
-              </svg>
-              Modifier
-            </button>
-          ))}
+        <h2 className="text-[11px] font-semibold tracking-wider text-encre/50 uppercase">{title}</h2>
+        {canEdit && <EditToggle title={title} open={open} onEdit={onEdit} onDone={onDone} />}
       </div>
       {open ? edit : children}
     </section>
+  )
+}
+
+/** Bouton « Modifier » (crayon) ou « ✓ Terminé » pendant la modification */
+export function EditToggle({ title, open, onEdit, onDone }: { title: string; open: boolean; onEdit: () => void; onDone: () => void }) {
+  return open ? (
+    <button type="button" onClick={onDone} className={`${actionClass} shrink-0 bg-vert text-creme-2 hover:bg-vert/90`}>
+      ✓ Terminé
+    </button>
+  ) : (
+    <button type="button" onClick={onEdit} aria-label={`Modifier : ${title}`} className={`${actionClass} -mr-2 inline-flex shrink-0 items-center gap-1 text-vert hover:bg-vert/10`}>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+        <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+      </svg>
+      Modifier
+    </button>
   )
 }
 

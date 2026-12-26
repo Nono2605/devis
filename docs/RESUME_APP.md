@@ -1,6 +1,6 @@
 # Devis Ginier & Co : résumé complet de l'application
 
-État au 23.12.2026, version **0.28.0**, branche `claude/determined-thompson-ls64vq`.
+État au 23.12.2026, version **0.29.0**, branche `claude/determined-thompson-ls64vq`.
 Pour le détail de chaque fonction : `README.md`. Pour reprendre le travail : `docs/REPRISE.md`.
 
 ## 1. En bref
@@ -65,11 +65,13 @@ Badges : devis à relancer (Accueil), nouvelles demandes, factures en retard.
   « Valider et envoyer » ou « Brouillon ». Saisie interrompue reprise au retour.
 - **Prestations** : une ligne simple par prestation ; « + Ajouter » propose le catalogue, des cartons (choix du
   carton et de la quantité) ou une ligne vide.
-- **Fiche d'un devis (affichage compact, maquette A)** :
-  - En haut : statut, onglets Devis / Historique, actions (Envoyer, Relancer, Accepté, Refusé, Créer la facture,
-    Rouvrir, PDF, Dupliquer ou Renvoyer).
-  - Un seul cadre : Client, Déménagement, Prestations, Prix et conditions, Remarques, chacun avec « Modifier ».
-  - En bas, **Suivi du déménagement (interne)** : boutons **Planning** (calendrier, voir le planning, prévenir
+- **Fiche d'un devis (en cartes, même style que les demandes)** :
+  - En haut (à droite sur ordinateur) : statut, onglets Devis / Historique, actions (Envoyer, Relancer, Accepté,
+    Refusé, Créer la facture, Rouvrir, PDF, Dupliquer ou Renvoyer).
+  - Cartes : Déménagement (date, horaire, volume, total), **Départ** (vert) et **Arrivée** (terre), Prestations et
+    prix, Remarques, chacune avec son « Modifier ». Client (appel, e-mail, lien vers la demande) à part.
+  - Sur ordinateur, deux colonnes ; sur téléphone, actions en haut, client et suivi sous le devis.
+  - **Suivi du déménagement (interne)** : boutons **Planning** (calendrier, voir le planning, prévenir
     l'équipe sur WhatsApp), **+ Dépense**, **+ Heures**, avec un résumé.
   - Bas de page : Annuler le devis, ou Supprimer (brouillon jamais envoyé, ou devis annulé sans facture).
 - Statuts : brouillon, envoyé, relancé, accepté, refusé, annulé. Numéro `D-AAAA-NNN` donné par la base.
