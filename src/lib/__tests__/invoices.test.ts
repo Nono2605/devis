@@ -12,6 +12,8 @@ import {
   invoicesCsv,
   invoiceState,
   issueProblems,
+  invoiceClient,
+  invoiceClientName,
   parseSwissAddress,
   qrBillData,
   normalizeSnapshot,
@@ -139,6 +141,13 @@ describe('brouillon et émission', () => {
       'Titulaire du compte manquant (Paramètres → Facturation).',
     ])
     expect(issueProblems('credit_note', s, noBank)).toEqual([])
+  })
+  it('client facultatif : « Client de passage »', () => {
+    const s = { ...draftFromQuote(quote, null, settings), client: invoiceClient(null) }
+    expect(issueProblems('invoice', s, settings)).toEqual([])
+    expect(invoiceClientName(s.client)).toBe('Client de passage')
+    expect(qrBillData({ ...issued(), snapshot: s })?.debtor).toBeUndefined()
+    expect(invoiceClientName(invoiceClient(client))).toBe(client.name)
   })
   it('avoir : reprend la facture et son numéro', () => {
     const c = creditNoteDraft(issued())

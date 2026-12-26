@@ -1,13 +1,12 @@
 import { isPending, requestState } from '../lib/requests'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useSession } from '../App'
 import { Icon, type IconName } from '../components/Icons'
 import { ErrorBox } from '../components/QuoteCard'
 import { MenuButton } from '../components/SideNav'
-import { data } from '../data'
 import { useExpenses, useInvoices, useQuotes, useRequests, useSettings } from '../data/hooks'
 import { today } from '../components/InvoiceBits'
-import { blankDraft, paidInPeriod, unpaidStats } from '../lib/invoices'
+import { paidInPeriod, unpaidStats } from '../lib/invoices'
 import { expenseStats, inPeriod, monthRange, reimbursementsDue } from '../lib/expenses'
 import { formatCHF, formatDate } from '../lib/format'
 import { needsReminder } from '../lib/reminders'
@@ -51,25 +50,8 @@ export default function Dashboard() {
   const month = new Intl.DateTimeFormat('fr-CH', { month: 'long' }).format(new Date())
   const dateLabel = new Intl.DateTimeFormat('fr-CH', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())
   const firstName = member.name.split(' ')[0] ?? ''
-  const [busy, setBusy] = useState(false)
-
-  async function run(fn: () => Promise<string>) {
-    if (busy) return
-    setBusy(true)
-    try {
-      navigate(await fn())
-    } catch (e) {
-      alert(e instanceof Error ? e.message : 'Création impossible')
-    } finally {
-      setBusy(false)
-    }
-  }
   const newQuote = () => navigate('/devis/nouveau')
-  const newInvoice = () =>
-    run(async () => {
-      const inv = await data.createInvoice({ kind: 'invoice', quoteId: null, clientId: null, creditNoteFor: null, snapshot: blankDraft(null, settings) })
-      return `/factures/${inv.id}`
-    })
+  const newInvoice = () => navigate('/factures/nouvelle')
 
   const todo = toRemind.length + unpaid.overdue + (dueTotal > 0 ? 1 : 0) + newRequests.length
 

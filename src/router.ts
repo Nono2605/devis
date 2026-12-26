@@ -21,6 +21,7 @@ export type Route =
   | { name: 'hoursEntry'; id: string }
   | { name: 'invoices' }
   | { name: 'invoice'; id: string }
+  | { name: 'newInvoice'; clientId: string | null }
   | { name: 'requests' }
   /** Formulaire public envoyé à un client (sans connexion) */
   | { name: 'publicForm'; token: string }
@@ -63,6 +64,8 @@ export function parseHash(hash: string): Route {
   const hours = /^\/heures\/([^/]+)$/.exec(path)
   if (hours?.[1]) return { name: 'hoursEntry', id: decodeURIComponent(hours[1]) }
   if (path === '/heures') return { name: 'hours' }
+  const freshInvoice = /^\/factures\/nouvelle(?:\?(.*))?$/.exec(path)
+  if (freshInvoice) return { name: 'newInvoice', clientId: new URLSearchParams(freshInvoice[1] ?? '').get('client') }
   const invoice = /^\/factures\/([^/]+)$/.exec(path)
   if (invoice?.[1]) return { name: 'invoice', id: decodeURIComponent(invoice[1]) }
   if (path === '/factures') return { name: 'invoices' }

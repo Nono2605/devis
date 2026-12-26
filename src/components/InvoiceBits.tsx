@@ -1,4 +1,4 @@
-import { INVOICE_STATE_LABELS, invoiceState, invoiceTitle, type InvoiceState } from '../lib/invoices'
+import { INVOICE_STATE_LABELS, invoiceClientName, invoiceState, invoiceTitle, type InvoiceState } from '../lib/invoices'
 import { formatCHF, formatDate, toISODate } from '../lib/format'
 import { paymentMethodLabel, type Invoice } from '../types'
 
@@ -39,7 +39,7 @@ export function InvoiceRow({ invoice: inv }: { invoice: Invoice }) {
       className="flex min-h-14 items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-vert/10 hover:ring-vert/30"
     >
       <div className="min-w-0">
-        <div className="truncate font-semibold">{inv.snapshot.client.name || 'Client non renseigné'}</div>
+        <div className="truncate font-semibold">{invoiceClientName(inv.snapshot.client)}</div>
         <div className="truncate text-sm text-encre/60">
           {invoiceTitle(inv)} {inv.number ?? '(brouillon)'} · {detail}
         </div>

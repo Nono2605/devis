@@ -14,6 +14,7 @@ import InvoiceList from './pages/InvoiceList'
 import { LoadingPage, LoginPage, MessagePage } from './pages/Login'
 import QuoteEditor from './pages/QuoteEditor'
 import NewQuote from './pages/NewQuote'
+import NewInvoice from './pages/NewInvoice'
 import QuoteList from './pages/QuoteList'
 import SettingsPage from './pages/Settings'
 import MorePage from './pages/More'
@@ -117,6 +118,7 @@ function Main() {
       {route.name === 'revenue' && <RevenuePage />}
       {route.name === 'invoices' && <InvoiceList />}
       {route.name === 'invoice' && <InvoiceEditor key={route.id} id={route.id} />}
+      {route.name === 'newInvoice' && <NewInvoice key={route.clientId ?? ''} clientId={route.clientId} />}
       {route.name === 'expenses' && <ExpenseList />}
       {route.name === 'expense' && <ExpenseEditor key={route.id} id={route.id} />}
       {route.name === 'planning' && <Planning />}

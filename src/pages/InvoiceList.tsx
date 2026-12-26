@@ -4,10 +4,9 @@ import { Header, HeaderAction } from '../components/Header'
 import { InvoiceRow, today } from '../components/InvoiceBits'
 import { ErrorBox } from '../components/QuoteCard'
 import { Icon } from '../components/Icons'
-import { data } from '../data'
-import { useInvoices, useSettings } from '../data/hooks'
+import { useInvoices } from '../data/hooks'
 import { formatCHF } from '../lib/format'
-import { blankDraft, invoiceState } from '../lib/invoices'
+import { invoiceClientName, invoiceState } from '../lib/invoices'
 import { navigate } from '../router'
 
 type Filter = 'toutes' | 'impayees' | 'retard' | 'payees' | 'brouillons' | 'avoirs'
@@ -23,11 +22,8 @@ const FILTERS: { key: Filter; label: string }[] = [
 
 export default function InvoiceList() {
   const { data: invoices, loading, error, reload } = useInvoices()
-  const { settings } = useSettings()
   const [filter, setFilter] = useState<Filter>('toutes')
   const [search, setSearch] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [actionError, setActionError] = useState('')
 
   const day = today()
   const filtered = useMemo(() => {
@@ -40,7 +36,7 @@ export default function InvoiceList() {
       if (filter === 'brouillons' && st !== 'draft') return false
       if (filter === 'avoirs' && st !== 'credit' && st !== 'cancelled') return false
       if (!q) return true
-      return [inv.number ?? '', inv.snapshot.client.name, inv.snapshot.subject, inv.snapshot.quoteNumber ?? '']
+      return [inv.number ?? '', invoiceClientName(inv.snapshot.client), inv.snapshot.subject, inv.snapshot.quoteNumber ?? '']
         .join(' ')
         .toLowerCase()
         .includes(q)
@@ -51,38 +47,20 @@ export default function InvoiceList() {
   const overdue = unpaid.filter((i) => invoiceState(i, day) === 'overdue')
   const unpaidTotal = unpaid.reduce((sum, i) => sum + i.snapshot.totals.total, 0)
 
-  async function onNew() {
-    setBusy(true)
-    setActionError('')
-    try {
-      const inv = await data.createInvoice({
-        kind: 'invoice',
-        quoteId: null,
-        clientId: null,
-        creditNoteFor: null,
-        snapshot: blankDraft(null, settings),
-      })
-      navigate(`/factures/${inv.id}`)
-    } catch (e) {
-      setActionError(e instanceof Error ? e.message : 'Création impossible')
-    } finally {
-      setBusy(false)
-    }
-  }
+  const onNew = () => navigate('/factures/nouvelle')
 
   return (
     <>
       <Header
         title="Factures"
         right={
-          <HeaderAction onClick={() => !busy && void onNew()}>
+          <HeaderAction onClick={() => onNew()}>
             <Icon name="plus" size={18} /> Nouvelle
           </HeaderAction>
         }
       />
       <main className="mx-auto max-w-3xl space-y-3 p-3">
         {error && <ErrorBox message={error} onRetry={reload} />}
-        {actionError && <ErrorBox message={actionError} />}
 
         {unpaid.length > 0 && (
           <button

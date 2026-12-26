@@ -1,6 +1,6 @@
 # Devis Ginier & Co : résumé complet de l'application
 
-État au 23.12.2026, version **0.32.0**, branche `claude/determined-thompson-ls64vq`.
+État au 23.12.2026, version **0.33.0**, branche `claude/determined-thompson-ls64vq`.
 Pour le détail de chaque fonction : `README.md`. Pour reprendre le travail : `docs/REPRISE.md`.
 
 ## 1. En bref
@@ -85,7 +85,8 @@ Badges : devis à relancer (Accueil), nouvelles demandes, factures en retard.
   charges par catégorie, mois par mois. Calculs dans `src/lib/revenue.ts` (testés).
 
 ### Factures (`#/factures`, `#/factures/<id>`)
-- Depuis un devis accepté (**une seule facture active par devis**) ou à partir de rien.
+- Depuis un devis accepté (**une seule facture active par devis**) ou à la main : formulaire par étapes (`#/factures/nouvelle`, `src/pages/NewInvoice.tsx`).
+- Client facultatif : « Client de passage » (`invoiceClientName`).
 - Brouillon modifiable, puis **émission** : numéro `F-AAAA-NNNN` sans trou, contenu figé.
 - PDF avec **bulletin QR suisse** (référence RF, ou QRR avec un QR-IBAN).
 - **Marquer payée** : date et **moyen de paiement obligatoire** (virement, cash, TWINT, carte, autre).

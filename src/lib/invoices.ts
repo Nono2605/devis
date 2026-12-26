@@ -74,6 +74,14 @@ export function parseSwissAddress(
   }
 }
 
+/** Nom affiché quand la facture n'a pas de client (vente sans fiche) */
+export const WALK_IN_CLIENT = 'Client de passage'
+
+/** Nom du client de la facture, ou « Client de passage » */
+export function invoiceClientName(c: Pick<InvoiceClient, 'name'>): string {
+  return c.name.trim() || WALK_IN_CLIENT
+}
+
 export function invoiceClient(client: Client | null): InvoiceClient {
   return {
     name: client?.name ?? '',
@@ -204,7 +212,6 @@ export function finalizeSnapshot(s: InvoiceSnapshot, client: Client | null, sett
 /** Ce qui manque pour émettre. Vide = prêt. */
 export function issueProblems(kind: Invoice['kind'], s: InvoiceSnapshot, settings: Settings): string[] {
   const p: string[] = []
-  if (!s.client.name.trim()) p.push('Choisissez le client.')
   if (!s.lines.some((l) => l.description.trim())) p.push('Ajoutez au moins une prestation.')
   if (kind === 'credit_note') return p
   if (!(s.totals.total > 0)) p.push('Le montant doit être supérieur à zéro.')
@@ -316,7 +323,7 @@ export function invoicesCsv(invoices: Invoice[], from: string, to: string): stri
         invoiceTitle(i),
         formatDate(i.issueDate),
         formatDate(i.dueDate),
-        i.snapshot.client.name,
+        invoiceClientName(i.snapshot.client),
         csvAmount(sign * t.totalHT),
         csvAmount(sign * t.totalVAT),
         csvAmount(sign * t.total),

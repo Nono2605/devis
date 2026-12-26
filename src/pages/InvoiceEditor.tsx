@@ -22,6 +22,7 @@ import {
   dueDate,
   finalizeSnapshot,
   invoiceClient,
+  invoiceClientName,
   invoiceState,
   invoiceTitle,
   invoiceVariables,
@@ -433,13 +434,13 @@ function DraftEditor({ initial, onIssued }: { initial: Loaded; onIssued: () => P
               onDone={() => setEditing(null)}
               edit={<ClientPicker client={client} onSelect={selectClient} onEdit={editClient} />}
             >
-              {snap.client.name.trim() ? (
-                <ClientCard name={snap.client.name} lines={addressLines(snap.client)} phone={client?.phone || snap.client.phone} email={client?.email || snap.client.email} />
-              ) : (
-                <p className="text-sm">
-                  <Missing>Aucun client choisi</Missing>
-                </p>
-              )}
+              <ClientCard
+                name={invoiceClientName(snap.client)}
+                lines={addressLines(snap.client)}
+                phone={client?.phone || snap.client.phone}
+                email={client?.email || snap.client.email}
+              />
+              {!snap.client.name.trim() && <p className="mt-1 text-xs text-encre/60">Aucune fiche client : « Modifier » pour en choisir une.</p>}
               {!isCredit && snap.client.name.trim() && !qrDebtor(snap.client) && (
                 <p className="mt-2 text-xs text-encre/60">Sans adresse complète (rue, NPA et ville), la case « Payable par » du bulletin QR reste vide.</p>
               )}
@@ -708,7 +709,7 @@ function IssuedView({ state, onChange }: { state: Loaded; onChange: () => Promis
             <section className={box}>
               <h2 className={`${label} mb-2`}>Client</h2>
               <ClientCard
-                name={snap.client.name || '—'}
+                name={invoiceClientName(snap.client)}
                 lines={addressLines(snap.client)}
                 phone={state.client?.phone || snap.client.phone}
                 email={state.client?.email || snap.client.email}
