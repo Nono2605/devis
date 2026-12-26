@@ -1,6 +1,6 @@
 # Devis Ginier & Co : résumé complet de l'application
 
-État au 23.12.2026, version **0.42.0**, branche `claude/determined-thompson-ls64vq`.
+État au 23.12.2026, version **0.43.0**, branche `claude/determined-thompson-ls64vq`.
 Pour le détail de chaque fonction : `README.md`. Pour reprendre le travail : `docs/REPRISE.md`.
 
 ## 1. En bref
@@ -53,16 +53,21 @@ Badges : devis à relancer (Accueil), nouvelles demandes, factures en retard.
 ### Formulaire client (`#/formulaire/<jeton>`, public, sans compte)
 - Par étapes : votre demande, date, départ, arrivée, volume (logement, pièces, surface, m³ si connu, meubles,
   cartons par type avec « ? » pour les dimensions, **photos facultatives** : 8 au plus, réduites sur le téléphone),
-  services, coordonnées.
+  inventaire des objets (facultatif), services, coordonnées.
 - Saisie (et photos) gardée si le client ferme la page. Le lien ne marche plus après l'envoi.
 - Les photos vont dans le stockage privé `request-photos` (rangées par lien) ; la fiche de la demande les montre en
   vignettes aux membres ; elles sont supprimées avec la demande (patron).
 
 ### Devis (`#/devis`, `#/devis/<id>`, `#/devis/nouveau`)
 - **Liste** avec statut, recherche, filtre.
-- **Nouveau devis en 7 étapes** : 1. Client, 2. Adresse de départ, 3. Adresse d'arrivée, 4. Date et volume,
-  5. Prestations, 6. Prix et conditions, 7. Récapitulatif (points à compléter, aperçu PDF).
+- **Nouveau devis en 8 étapes** : 1. Client, 2. Adresse de départ, 3. Adresse d'arrivée, 4. Date et volume,
+  5. Inventaire (facultatif), 6. Prestations, 7. Prix et conditions, 8. Récapitulatif (points à compléter, aperçu PDF).
   « Valider et envoyer » ou « Brouillon ». Saisie interrompue reprise au retour.
+- **Coller un message du client** (étape Client) : message WhatsApp / SMS / e-mail collé, ou capture d'écran lue
+  sur le téléphone ; lecture sans IA (`src/lib/clientMessage.ts`) : nom, téléphone, e-mail, date, heure, adresses,
+  étage, ascenseur, pièces, m², m³, objets et dimensions. Aperçu, puis client retrouvé ou créé et champs vides remplis.
+- **Inventaire** : objets (nom, quantité, dimensions, fragile, à démonter, description), carte sur la fiche,
+  page séparée à la fin du PDF ; repris de la demande du client.
 - **Prestations** : une ligne simple par prestation ; « + Ajouter » propose le catalogue, des cartons (choix du
   carton et de la quantité) ou une ligne vide.
 - **Fiche d'un devis (en cartes, même style que les demandes)** :

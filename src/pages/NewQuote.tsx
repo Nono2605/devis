@@ -1,4 +1,6 @@
 import { InventoryEditor, InventoryList } from '../components/InventoryEditor'
+import { PasteMessage } from '../components/PasteMessage'
+import { applyToQuote, foundSummary, type ParsedMessage } from '../lib/clientMessage'
 import { filledItems } from '../lib/inventory'
 import { GuardedBack } from '../components/LeaveGuard'
 import { restoreContent, sameContent } from '../lib/dirty'
@@ -273,6 +275,47 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
   const set = <K extends keyof Quote>(key: K, value: Quote[K]) => setQuote((q) => ({ ...q, [key]: value }))
   const setPlace = (key: 'origin' | 'destination', patch: Partial<Place>) => setQuote((q) => ({ ...q, [key]: { ...q[key], ...patch } }))
 
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [pasted, setPasted] = useState<string[]>([])
+
+  /** Message du client lu : client retrouvé (même téléphone ou e-mail) ou créé, puis devis complété */
+  async function applyMessage(p: ParsedMessage) {
+    setProblem('')
+    let filled = foundSummary(p).map((r) => r.label.replace(/ \(\d+\)$/, '').toLowerCase())
+    if (!client && (p.name || p.phone || p.email)) {
+      filled = filled.filter((f) => !['nom', 'téléphone', 'e-mail'].includes(f))
+      try {
+        const candidates = [
+          ...(p.phone.replace(/\D/g, '').length >= 6 ? await data.listClients(p.phone) : []),
+          ...(p.email ? await data.listClients(p.email) : []),
+        ]
+        const info = {
+          name: p.name || p.phone || p.email,
+          phone: p.phone,
+          email: p.email,
+          address: p.origin?.address ?? '',
+          zip: p.origin?.zip ?? '',
+          city: p.origin?.city ?? '',
+          country: 'CH',
+        }
+        const found = matchClient(candidates, p)
+        if (found) {
+          const completed = completeClient(found, info)
+          if (completed !== found) await data.updateClient(completed)
+          setClient(completed)
+          filled.unshift(`client déjà connu (${completed.name})`)
+        } else {
+          setClient(await data.createClient(info))
+          filled.unshift('nouveau client')
+        }
+      } catch (e) {
+        setProblem(e instanceof Error ? e.message : 'Client non créé : choisissez-le à la main.')
+      }
+    }
+    setQuote((q) => applyToQuote(q, p))
+    setPasted(filled)
+  }
+
   function editClient(c: Client) {
     setClient(c)
     window.clearTimeout(clientTimer.current)
@@ -472,6 +515,35 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
         )}
 
         {current.key === 'client' && (
+          <button
+            type="button"
+            onClick={() => setPasteOpen(true)}
+            className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left ring-1 ring-vert/15 hover:bg-creme"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-vert/10 text-vert">
+              <Icon name="message" size={22} />
+            </span>
+            <span className="flex-1">
+              <span className="block font-semibold text-vert">Coller un message du client</span>
+              <span className="block text-sm text-encre/60">WhatsApp, SMS, e-mail ou capture d’écran : remplit le devis</span>
+            </span>
+            <Icon name="chevron" size={18} className="text-encre/40" />
+          </button>
+        )}
+
+        {pasted.length > 0 && (
+          <div className="flex items-start gap-3 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-950 ring-1 ring-emerald-200" role="status">
+            <Icon name="check" size={20} className="mt-0.5 shrink-0" />
+            <span className="flex-1">
+              Rempli depuis le message : {pasted.join(', ')}. Vérifiez chaque étape avec « Continuer ».
+            </span>
+            <button type="button" aria-label="Fermer" className="-m-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-white" onClick={() => setPasted([])}>
+              <Icon name="close" size={18} />
+            </button>
+          </div>
+        )}
+
+        {current.key === 'client' && (
           <Card>
             <p className="mb-3 text-sm text-encre/60">Recherchez un client existant (nom, téléphone, e-mail) ou créez-le.</p>
             <ClientPicker client={client} onSelect={setClient} onEdit={editClient} />
@@ -561,6 +633,7 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
         )}
 
         {current.key === 'resume' && <Summary quote={quote} client={client} goTo={go} onPreview={() => void onPreview()} busy={!!busy} />}
+        <PasteMessage open={pasteOpen} onClose={() => setPasteOpen(false)} onApply={(p) => void applyMessage(p)} />
       </main>
 
       {/* Barre d'actions, toujours visible */}

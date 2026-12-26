@@ -31,6 +31,7 @@ export type IconName =
   | 'calendar'
   | 'phone'
   | 'mail'
+  | 'message'
   | 'pin'
   | 'inbox'
   | 'chart'
@@ -184,6 +185,12 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <rect x="3" y="5.5" width="18" height="13" rx="2" />
       <path d="m3.5 7 8.5 6.5L20.5 7" />
+    </>
+  ),
+  message: (
+    <>
+      <path d="M4.5 18.5 5.8 15A7.5 7.5 0 1 1 9 18.2Z" />
+      <path d="M8.5 10h7M8.5 13h4.5" />
     </>
   ),
   pin: (
