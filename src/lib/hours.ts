@@ -117,23 +117,57 @@ export function byDateDesc(a: WorkEntry, b: WorkEntry): number {
   return b.date.localeCompare(a.date) || a.start.localeCompare(b.start) || a.employeeName.localeCompare(b.employeeName)
 }
 
-/** Export CSV pour la paie : une ligne par saisie, puis le total par employé. */
+/** Ordre des noms : alphabétique, sans tenir compte des accents ni des majuscules */
+export const byName = (a: string, b: string) => a.localeCompare(b, 'fr', { sensitivity: 'base' })
+
+/** Mois en toutes lettres (« Janvier 2027 ») pour l'export */
+function monthName(month: string): string {
+  const [y = 1970, m = 1] = month.split('-').map(Number)
+  const s = new Intl.DateTimeFormat('fr-CH', { month: 'long', year: 'numeric' }).format(new Date(y, m - 1, 1))
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+/**
+ * Export CSV pour la paie, rangé par mois, puis par employé (ordre alphabétique), puis par date.
+ * Chaque employé a son total du mois ; un récapitulatif par employé termine la période.
+ */
 export function hoursCsv(entries: WorkEntry[], from: string, to: string, quoteNumbers: Map<string, string> = new Map()): string {
   const list = entries
     .filter((e) => e.date >= from && e.date <= to)
-    .sort((a, b) => a.employeeName.localeCompare(b.employeeName) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
-  const header = ['Employé', 'Date', 'Début', 'Fin', 'Pause (min)', 'Heures', 'Devis', 'Remarque']
-  const rows = list.map((e) => [
-    e.employeeName,
-    formatDate(e.date),
-    e.start,
-    e.end,
-    String(e.breakMinutes),
-    decimalHours(workedMinutes(e)),
-    (e.quoteId && quoteNumbers.get(e.quoteId)) || '',
-    e.note.replace(/\s*\n\s*/g, ' '),
-  ])
-  const totals = totalsByEmployee(list).map((t) => [`Total ${t.name}`, '', '', '', '', decimalHours(t.minutes), '', `${t.days} jour${t.days > 1 ? 's' : ''}`])
-  const all = [header, ...rows, ...(totals.length ? [[], ...totals] : [])]
+    .sort((a, b) => a.date.slice(0, 7).localeCompare(b.date.slice(0, 7)) || byName(a.employeeName, b.employeeName) || a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
+  const header = ['Mois', 'Employé', 'Date', 'Début', 'Fin', 'Pause (min)', 'Heures', 'Devis', 'Remarque']
+  const days = (n: number) => `${n} jour${n > 1 ? 's' : ''}`
+  const all: string[][] = [header]
+  const months = [...new Set(list.map((e) => e.date.slice(0, 7)))]
+  for (const month of months) {
+    const ofMonth = list.filter((e) => e.date.startsWith(month))
+    const label = monthName(month)
+    const people = [...new Set(ofMonth.map((e) => e.employeeId))]
+    for (const id of people) {
+      const mine = ofMonth.filter((e) => e.employeeId === id)
+      for (const e of mine)
+        all.push([
+          label,
+          e.employeeName,
+          formatDate(e.date),
+          e.start,
+          e.end,
+          String(e.breakMinutes),
+          decimalHours(workedMinutes(e)),
+          (e.quoteId && quoteNumbers.get(e.quoteId)) || '',
+          e.note.replace(/\s*\n\s*/g, ' '),
+        ])
+      const t = totalsByEmployee(mine)[0]
+      if (t) all.push([label, `Total ${t.name}`, '', '', '', '', decimalHours(t.minutes), '', days(t.days)])
+    }
+    all.push([label, 'Total du mois', '', '', '', '', decimalHours(sumMinutes(ofMonth)), '', ''])
+    all.push([])
+  }
+  if (months.length > 1) {
+    all.push(['Période', `Du ${formatDate(from)} au ${formatDate(to)}`])
+    for (const t of [...totalsByEmployee(list)].sort((a, b) => byName(a.name, b.name)))
+      all.push(['Période', `Total ${t.name}`, '', '', '', '', decimalHours(t.minutes), '', days(t.days)])
+    all.push(['Période', 'Total', '', '', '', '', decimalHours(sumMinutes(list)), '', ''])
+  }
   return '\uFEFF' + all.map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n'
 }

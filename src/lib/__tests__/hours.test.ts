@@ -47,13 +47,33 @@ describe('heures', () => {
     ])
   })
 
-  it('export CSV pour la paie', () => {
-    const csv = hoursCsv([w({ quoteId: 'q1' }), w({ id: 'b', employeeId: 'e2', employeeName: 'Léa' }), w({ id: 'old', date: '2026-01-01' })], '2027-01-01', '2027-01-31', new Map([['q1', 'D-2027-003']]))
+  it('export CSV pour la paie : par mois, puis par employé, puis par date', () => {
+    const csv = hoursCsv(
+      [
+        w({ id: 'm2', date: '2027-02-03' }),
+        w({ id: 'm1b', date: '2027-01-20', quoteId: 'q1' }),
+        w({ id: 'l1', employeeId: 'e2', employeeName: 'léa' }),
+        w({ id: 'm1a', date: '2027-01-14', start: '07:00', end: '12:00', breakMinutes: 0 }),
+        w({ id: 'old', date: '2026-01-01' }),
+      ],
+      '2027-01-01',
+      '2027-02-28',
+      new Map([['q1', 'D-2027-003']]),
+    )
     const lines = csv.split('\r\n')
-    expect(lines[0]).toBe('\uFEFFEmployé;Date;Début;Fin;Pause (min);Heures;Devis;Remarque')
-    expect(lines[1]).toBe('Léa;14.01.2027;08:00;17:00;60;8.00;;')
-    expect(lines[2]).toBe('Marc;14.01.2027;08:00;17:00;60;8.00;D-2027-003;')
-    expect(lines).toContain('Total Marc;;;;;8.00;;1 jour')
+    expect(lines.slice(0, 9)).toEqual([
+      '\uFEFFMois;Employé;Date;Début;Fin;Pause (min);Heures;Devis;Remarque',
+      'Janvier 2027;léa;14.01.2027;08:00;17:00;60;8.00;;',
+      'Janvier 2027;Total léa;;;;;8.00;;1 jour',
+      'Janvier 2027;Marc;14.01.2027;07:00;12:00;0;5.00;;',
+      'Janvier 2027;Marc;20.01.2027;08:00;17:00;60;8.00;D-2027-003;',
+      'Janvier 2027;Total Marc;;;;;13.00;;2 jours',
+      'Janvier 2027;Total du mois;;;;;21.00;;',
+      '',
+      'Février 2027;Marc;03.02.2027;08:00;17:00;60;8.00;;',
+    ])
+    expect(lines).toContain('Période;Total Marc;;;;;21.00;;3 jours')
+    expect(lines).toContain('Période;Total;;;;;29.00;;')
   })
 })
 
