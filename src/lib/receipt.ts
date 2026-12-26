@@ -37,7 +37,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
 
 /** Première date plausible (jj.mm.aa ou jj.mm.aaaa, avec . / ou -), pas dans le futur */
 export function findDate(text: string, today: string): string | null {
-  for (const m of text.matchAll(/(?<!\d)(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(\d{4}|\d{2})(?!\d)/g)) {
+  for (const m of text.matchAll(/(?<!\d)(\d{1,2})\s?[./,-]\s?(\d{1,2})\s?[./,-]\s?(\d{4}|\d{2})(?!\d)/g)) {
     const d = Number(m[1])
     const mo = Number(m[2])
     let y = Number(m[3])
@@ -53,17 +53,16 @@ export function findDate(text: string, today: string): string | null {
 }
 
 const TOTAL_WORDS = /\b(total|totale|à payer|a payer|montant|summe|betrag|zu zahlen|endbetrag|gesamt|net à payer|total chf|chf total)\b/i
-const NOT_TOTAL = /\b(sous[- ]?total|subtotal|zwischensumme|rendu|retour|monnaie|rückgeld|change|tva|mwst|ttc incl|points|cumulus|supercard)\b/i
-const VAT_WORDS = /\b(tva|t\.v\.a|mwst|mw\.?st|iva|vat)\b/i
+const NOT_TOTAL = /\b(sous[- ]?total|subtotal|zwischensumme|rendu|retour|monnaie|rückgeld|change|tva|tua|mwst|ttc incl|points|cumulus|supercard|eur|euro)\b|€/i
+const VAT_WORDS = /\b(tva|tua|t\.v\.a|mwst|mw\.?st|iva|vat)/i
 
 function findTotal(lines: string[]): number | null {
-  const candidates: number[] = []
-  for (const line of lines) {
-    if (!TOTAL_WORDS.test(line) || NOT_TOTAL.test(line)) continue
-    candidates.push(...amountsIn(line))
-  }
+  const totalLines = lines.filter((l) => TOTAL_WORDS.test(l) && !NOT_TOTAL.test(l) && amountsIn(l).length)
+  // « Total CHF » d'abord (un ticket peut aussi donner le total en euros)
+  const chf = totalLines.filter((l) => /\bchf\b|\bfr\.?\b/i.test(l))
+  const candidates: number[] = (chf.length ? chf : totalLines).flatMap(amountsIn)
   // « TOTAL » seul sur une ligne, montant sur la suivante
-  lines.forEach((line, i) => {
+  if (!candidates.length) lines.forEach((line, i) => {
     if (TOTAL_WORDS.test(line) && !NOT_TOTAL.test(line) && amountsIn(line).length === 0) candidates.push(...amountsIn(lines[i + 1] ?? ''))
   })
   const plausible = (n: number) => n > 0 && n < 50000
@@ -72,6 +71,9 @@ function findTotal(lines: string[]): number | null {
   const all = lines.flatMap(amountsIn).filter(plausible)
   return all.length ? Math.max(...all) : null
 }
+
+/** Taux de TVA suisses (actuels et anciens) : jamais pris pour un montant */
+const SWISS_RATES = [8.1, 7.7, 8, 2.6, 2.5, 3.8, 3.7]
 
 function findVat(lines: string[], total: number | null): number | null {
   const below = (n: number) => n > 0 && (total === null || n < total / 2)
@@ -83,13 +85,16 @@ function findVat(lines: string[], total: number | null): number | null {
     }
   }
   let sum = 0
-  for (const line of lines) {
-    if (!VAT_WORDS.test(line)) continue
-    // les taux (8.1 %, 2.6 %) ne sont pas des montants
-    const rates = [...line.matchAll(/(\d{1,2}[.,]\d{1,2})\s?%/g)].map((m) => Number((m[1] ?? '').replace(',', '.')))
-    const a = amountsIn(line).filter((n) => below(n) && !rates.includes(n))
+  lines.forEach((line, i) => {
+    if (!VAT_WORDS.test(line)) return
+    // tableau TVA : en-tête sans montant, chiffres sur la ligne suivante
+    const target = amountsIn(line).length ? line : (lines[i + 1] ?? '')
+    if (target !== line && VAT_WORDS.test(target)) return
+    // les taux (8.1 %, 2.6 % ; « % » souvent lu « à ») ne sont pas des montants
+    const rates = [...target.matchAll(/(\d{1,2}[.,]\d{1,2})\s?[%àa&]/g)].map((m) => Number((m[1] ?? '').replace(',', '.')))
+    const a = amountsIn(target).filter((n) => below(n) && !rates.includes(n) && !SWISS_RATES.includes(n))
     if (a.length) sum += Math.min(...a)
-  }
+  })
   return sum > 0 ? Math.round(sum * 100) / 100 : null
 }
 
