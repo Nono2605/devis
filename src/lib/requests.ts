@@ -125,6 +125,115 @@ export function requestSections(r: QuoteRequest): ShownSection[] {
   return shown.filter((s) => s.rows.length > 0)
 }
 
+/** Un lieu de la demande (départ ou arrivée), prêt à afficher */
+export interface RequestPlace {
+  address: PostalAddress
+  /** « 3e étage », « Rez-de-chaussée » ; vide si non indiqué */
+  floor: string
+  /** « Sans ascenseur », « Ascenseur petit (2–4 personnes) » ; vide si non indiqué */
+  elevator: string
+}
+
+/** Vue d'ensemble de la demande, pour la fiche : chaque champ connu à sa place, le reste dans « other » */
+export interface RequestOverview {
+  service: string
+  profile: string
+  /** date reconnue (yyyy-mm-dd) ou vide ; sinon le texte du client est dans dateText */
+  date: string
+  dateText: string
+  datePrecision: string
+  volume: string
+  departure: RequestPlace | null
+  arrival: RequestPlace | null
+  parking: string
+  /** cases « Logement et volume » */
+  housing: { label: string; value: string }[]
+  furnitureText: string
+  cartons: string
+  services: string[]
+  notes: string
+  other: { label: string; value: string }[]
+}
+
+/** « 3 » → « 3e étage », « 1 » → « 1er étage », « 5e et + » → « 5e étage et + », texte libre tel quel */
+export function floorLabel(v: string | undefined): string {
+  const s = (v ?? '').trim()
+  if (!s) return ''
+  if (/^\d+$/.test(s)) return s === '1' ? '1er étage' : `${s}e étage`
+  if (/^5e et \+$/.test(s)) return '5e étage et +'
+  return s
+}
+
+/** « Aucun » → « Sans ascenseur », « Petit (…) » → « Ascenseur petit (…) », texte libre tel quel */
+export function elevatorLabel(v: string | undefined): string {
+  const s = (v ?? '').trim()
+  if (!s) return ''
+  if (/^(aucun|non)\b/i.test(s)) return 'Sans ascenseur'
+  if (/^(petit|grand)\b/i.test(s)) return `Ascenseur ${s.charAt(0).toLowerCase()}${s.slice(1)}`
+  if (/^oui$/i.test(s)) return 'Ascenseur'
+  return /ascenseur|monte/i.test(s) ? s : `Ascenseur : ${s}`
+}
+
+function placeOverview(d: Record<string, string>, side: 'depart' | 'arrivee'): RequestPlace | null {
+  const address = placeFromForm(d, side)
+  const floor = floorLabel(d[`Etage_${side}`])
+  const elevator = elevatorLabel(d[`Ascenseur_${side}`])
+  if (!address.address && !address.zip && !address.city && !floor && !elevator) return null
+  return { address, floor, elevator }
+}
+
+const OVERVIEW_KEYS = [
+  ...CONTACT_KEYS,
+  'Prestation', 'Profil', 'Date_souhaitee', 'Date_precision', 'Volume_m3', 'Stationnement',
+  ...['Adresse', 'NPA', 'Ville', 'Pays', 'Etage', 'Ascenseur'].flatMap((k) => [`${k}_depart`, `${k}_arrivee`]),
+  'Type_logement', 'Nombre_pieces', 'Surface_m2', 'Nombre_meubles', 'Descriptif_meubles', 'Besoin_cartons',
+  'Meubles', 'Amenagement', 'Precisions',
+]
+
+export function requestOverview(r: QuoteRequest): RequestOverview {
+  const d = r.data
+  const get = (k: string) => d[k]?.trim() ?? ''
+  const rawDate = get('Date_souhaitee') || r.desiredDate.trim()
+  const date = dateFromForm(rawDate)
+  const rooms = get('Nombre_pieces')
+  const surface = get('Surface_m2')
+  const housing = [
+    { label: 'Logement', value: get('Type_logement') },
+    { label: 'Pièces', value: rooms },
+    { label: 'Surface', value: /^\d+$/.test(surface) ? `${surface} m²` : surface },
+    { label: 'Meubles', value: get('Nombre_meubles') },
+  ].filter((x) => x.value)
+  const cartonList = Object.entries(d)
+    .filter(([k, v]) => k.startsWith('Cartons_') && v.trim())
+    .map(([k, v]) => {
+      const name = k.slice('Cartons_'.length).replace(/_/g, ' ')
+      return `${v.trim()} × ${/carton/i.test(name) ? name : `carton ${name}`}`
+    })
+  const needs = get('Besoin_cartons')
+  const cartons = cartonList.length ? cartonList.join(' · ') : needs && !/^non$/i.test(needs) ? needs : ''
+  const split = (v: string) => v.split(/\s*,\s*/).filter(Boolean)
+  const known = new Set(OVERVIEW_KEYS)
+  return {
+    service: get('Prestation'),
+    profile: get('Profil'),
+    date,
+    dateText: date ? '' : rawDate,
+    datePrecision: get('Date_precision'),
+    volume: volumeFromForm(d),
+    departure: placeOverview(d, 'depart'),
+    arrival: placeOverview(d, 'arrivee'),
+    parking: get('Stationnement'),
+    housing,
+    furnitureText: get('Descriptif_meubles'),
+    cartons,
+    services: [...split(get('Meubles')), ...split(get('Amenagement'))],
+    notes: get('Precisions'),
+    other: Object.entries(d)
+      .filter(([k, v]) => !known.has(k) && !k.startsWith('Cartons_') && v.trim())
+      .map(([k, v]) => ({ label: k.replace(/_/g, ' '), value: v.trim() })),
+  }
+}
+
 /** Résumé d'une ligne pour la liste : prestation et trajet. */
 export function requestSummary(r: QuoteRequest): string {
   const from = shortPlace(placeFromForm(r.data, 'depart'))

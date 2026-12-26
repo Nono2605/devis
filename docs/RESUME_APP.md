@@ -1,6 +1,6 @@
 # Devis Ginier & Co : résumé complet de l'application
 
-État au 23.12.2026, version **0.27.0**, branche `claude/determined-thompson-ls64vq`.
+État au 23.12.2026, version **0.28.0**, branche `claude/determined-thompson-ls64vq`.
 Pour le détail de chaque fonction : `README.md`. Pour reprendre le travail : `docs/REPRISE.md`.
 
 ## 1. En bref
@@ -41,7 +41,9 @@ Badges : devis à relancer (Accueil), nouvelles demandes, factures en retard.
 - Arrivent du **site ginier-co.ch** (fonction `demande`) ou du **formulaire envoyé par lien**.
 - Notification immédiate sur l'iPhone.
 - Statuts : **nouvelle**, **devis** (un devis existe), **sans suite**.
-- Fiche : sections (adresses et accès, volume, services, précisions), boutons appel, e-mail, WhatsApp « Demander des photos ».
+- Fiche : prestation, date et volume en haut ; cartes **Départ** (vert) et **Arrivée** (terre) avec adresse, étage,
+  ascenseur, camion et lien Plans ; logement et volume, services, précisions, photos. Sur ordinateur, deux colonnes
+  (action, client, statut à droite). Boutons appel, e-mail, WhatsApp « Demander des photos ».
 - **Créer le devis** : retrouve ou crée le client, pré-remplit adresses, étages, ascenseurs, date, cartons et le volume
   (seulement les m³ donnés par le client, jamais la surface), et enregistre tout de suite un brouillon.
 - **+ Formulaire** : crée un lien personnel pour un client (usage unique, valable 48 h), envoyé par WhatsApp, SMS,

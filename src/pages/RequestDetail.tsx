@@ -3,37 +3,15 @@ import { useSession } from '../App'
 import { BackLink, Header } from '../components/Header'
 import { Icon } from '../components/Icons'
 import { ErrorBox } from '../components/QuoteCard'
+import { RequestOverview } from '../components/RequestOverview'
 import { Button, Card } from '../components/ui'
 import { data } from '../data'
 import { useRequest, useSettings } from '../data/hooks'
 import { formatDateTime } from '../lib/format'
 import { whatsappUrl } from '../lib/phone'
-import { REQUEST_STATE, requestSections, requestSource, requestState } from '../lib/requests'
+import { REQUEST_STATE, requestSource, requestState } from '../lib/requests'
 import { navigate } from '../router'
-import type { Quote, QuoteRequest, RequestStatus } from '../types'
-
-/** Les détails de la demande, section par section (aussi affichés pendant la saisie du devis). */
-export function RequestFields({ request }: { request: QuoteRequest }) {
-  const sections = requestSections(request)
-  if (sections.length === 0) return <p className="text-sm text-encre/60">Aucun détail en plus des coordonnées.</p>
-  return (
-    <div className="space-y-4">
-      {sections.map((s) => (
-        <div key={s.title}>
-          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-encre/50">{s.title}</h3>
-          <dl className="space-y-1.5 text-sm">
-            {s.rows.map((row) => (
-              <div key={row.label} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3">
-                <dt className="text-encre/60">{row.label}</dt>
-                <dd className="whitespace-pre-line break-words">{row.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      ))}
-    </div>
-  )
-}
+import type { Quote, RequestStatus } from '../types'
 
 export default function RequestDetail({ id }: { id: string }) {
   const { member } = useSession()
@@ -109,13 +87,15 @@ export default function RequestDetail({ id }: { id: string }) {
 
   return (
     <>
-      <Header title={request.name || 'Demande'} subtitle={`${requestSource(request)} · ${formatDateTime(request.createdAt)}`} left={<BackLink href="#/demandes" />} />
-      <main className="mx-auto max-w-3xl space-y-3 p-3 pb-10">
-        <div className="flex items-center gap-2 px-1">
-          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${st.tone}`}>{st.label}</span>
-          {request.desiredDate && <span className="text-sm text-encre/60">Date souhaitée : {request.desiredDate}</span>}
-        </div>
-
+      <Header
+        title={request.name || 'Demande'}
+        subtitle={`${requestSource(request)} · ${formatDateTime(request.createdAt)}`}
+        left={<BackLink href="#/demandes" />}
+        right={<span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${st.tone}`}>{st.label}</span>}
+      />
+      {/* mobile : action, demande, puis client ; grand écran : demande à gauche, action et client à droite */}
+      <main className="mx-auto flex max-w-3xl flex-col gap-3 p-3 pb-10 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-4 lg:p-4">
+        <div className="space-y-3 lg:col-start-2 lg:row-start-1">
         {problem && <ErrorBox message={problem} />}
 
         {request.quoteId && linked?.status === 'brouillon' ? (
@@ -150,9 +130,22 @@ export default function RequestDetail({ id }: { id: string }) {
           </Button>
         )}
 
-        <Card title="Coordonnées">
-          <p className="font-semibold">{request.name}</p>
-          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+        </div>
+
+        <div className="min-w-0 space-y-3 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <RequestOverview request={request} />
+          {request.photos.length > 0 && (
+            <Card title={`Photos du client (${request.photos.length})`}>
+              <RequestPhotos paths={request.photos} />
+            </Card>
+          )}
+        </div>
+
+        <div className="space-y-3 lg:col-start-2 lg:row-start-2">
+        <Card title="Client">
+          <p className="text-lg font-bold leading-tight">{request.name}</p>
+          {request.data.Profil?.trim() && <p className="text-sm text-encre/60">{request.data.Profil.trim()}</p>}
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
             {request.phone && (
               <a href={`tel:${request.phone.replace(/[^\d+]/g, '')}`} className="flex min-h-11 items-center gap-2 rounded-xl border border-vert/25 px-3 text-sm font-semibold text-vert">
                 <Icon name="phone" size={18} /> {request.phone}
@@ -176,17 +169,7 @@ export default function RequestDetail({ id }: { id: string }) {
           </div>
         </Card>
 
-        <Card title="Ce que le client demande">
-          <RequestFields request={request} />
-        </Card>
-
-        {request.photos.length > 0 && (
-          <Card title={`Photos du client (${request.photos.length})`}>
-            <RequestPhotos paths={request.photos} />
-          </Card>
-        )}
-
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
           {state === 'sans_suite' ? (
             <Button variant="secondary" disabled={busy} onClick={() => void setStatus(request.quoteId ? 'devis' : 'nouvelle')}>
               Remettre « à traiter »
@@ -206,6 +189,7 @@ export default function RequestDetail({ id }: { id: string }) {
           Données personnelles envoyées par le client via le site : à n’utiliser que pour sa demande. Supprimez une demande dont vous
           n’avez plus besoin.
         </p>
+        </div>
       </main>
     </>
   )

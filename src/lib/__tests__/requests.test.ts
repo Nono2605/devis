@@ -84,7 +84,7 @@ describe('demandes du site', () => {
 })
 
 import { blankQuote, DEFAULT_SETTINGS } from '../../data/defaults'
-import { dateFromForm, floorFromForm, matchClient, prefillQuote, requestSections, requestSummary, volumeFromForm, housingFromForm } from '../requests'
+import { dateFromForm, floorFromForm, matchClient, prefillQuote, requestSections, requestSummary, volumeFromForm, housingFromForm, requestOverview, floorLabel, elevatorLabel } from '../requests'
 import type { Client, QuoteRequest } from '../../types'
 
 const request = (data: Record<string, string>, extra: Partial<QuoteRequest> = {}): QuoteRequest => ({
@@ -267,5 +267,68 @@ describe('photos du formulaire par lien', () => {
     expect(photoProblem(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toMatch(/JPEG/)
     expect(photoProblem(new Uint8Array([]))).toMatch(/vide/)
     expect(photoProblem(new Uint8Array(PHOTO_LIMITS.bytes + 1).fill(0xff))).toMatch(/lourde/)
+  })
+})
+
+describe('vue d’ensemble de la demande', () => {
+  it('range départ, arrivée, logement, services et le reste', () => {
+    const o = requestOverview(
+      request({
+        Prestation: 'Déménagement',
+        Profil: 'Particulier',
+        Date_souhaitee: '2027-03-12',
+        Date_precision: 'plutôt le matin',
+        Adresse_depart: 'Rue de Carouge 24',
+        NPA_depart: '1205',
+        Ville_depart: 'Genève',
+        Etage_depart: '3',
+        Ascenseur_depart: 'Petit (2–4 personnes)',
+        Adresse_arrivee: 'Chemin des Vignes 8',
+        NPA_arrivee: '1260',
+        Ville_arrivee: 'Nyon',
+        Etage_arrivee: 'Rez-de-chaussée',
+        Ascenseur_arrivee: 'Aucun',
+        Stationnement: 'Devant l’entrée',
+        Type_logement: 'Appartement',
+        Nombre_pieces: '4.5',
+        Surface_m2: '90',
+        Volume_m3: '35',
+        Besoin_cartons: 'Oui',
+        'Cartons_Carton standard': '15',
+        Cartons_L: '5',
+        Meubles: 'Démontage au départ, Remontage à l’arrivée',
+        Precisions: 'Piano',
+        Champ_inconnu: 'x',
+      }),
+    )
+    expect(o.date).toBe('2027-03-12')
+    expect(o.volume).toBe('35 m³')
+    expect(o.departure).toEqual({ address: { address: 'Rue de Carouge 24', zip: '1205', city: 'Genève', country: 'CH' }, floor: '3e étage', elevator: 'Ascenseur petit (2–4 personnes)' })
+    expect(o.arrival?.floor).toBe('Rez-de-chaussée')
+    expect(o.arrival?.elevator).toBe('Sans ascenseur')
+    expect(o.parking).toBe('Devant l’entrée')
+    expect(o.housing).toEqual([
+      { label: 'Logement', value: 'Appartement' },
+      { label: 'Pièces', value: '4.5' },
+      { label: 'Surface', value: '90 m²' },
+    ])
+    expect(o.cartons).toBe('15 × Carton standard · 5 × carton L')
+    expect(o.services).toEqual(['Démontage au départ', 'Remontage à l’arrivée'])
+    expect(o.other).toEqual([{ label: 'Champ inconnu', value: 'x' }])
+  })
+  it('date libre gardée telle quelle, pas d’arrivée si rien d’indiqué', () => {
+    const o = requestOverview(request({ Date_souhaitee: 'fin mars', Adresse_depart: 'Rue A 1, 1200 Genève' }))
+    expect(o.date).toBe('')
+    expect(o.dateText).toBe('fin mars')
+    expect(o.arrival).toBeNull()
+    expect(o.departure?.address.address).toBeTruthy()
+  })
+  it('étages et ascenseurs lisibles', () => {
+    expect(floorLabel('1')).toBe('1er étage')
+    expect(floorLabel('5e et +')).toBe('5e étage et +')
+    expect(floorLabel('')).toBe('')
+    expect(elevatorLabel('Grand (monte-charge)')).toBe('Ascenseur grand (monte-charge)')
+    expect(elevatorLabel('Non')).toBe('Sans ascenseur')
+    expect(elevatorLabel('Oui')).toBe('Ascenseur')
   })
 })

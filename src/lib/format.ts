@@ -67,3 +67,10 @@ export function parseAmount(input: string): number {
   const n = Number.parseFloat(cleaned)
   return Number.isFinite(n) ? n : 0
 }
+
+/** « Jeu. 14.01.2027 » (date au format yyyy-mm-dd) */
+export function shortDayLabel(iso: string): string {
+  const [y = 1970, m = 1, d = 1] = iso.split('-').map(Number)
+  const day = new Date(y, m - 1, d).toLocaleDateString('fr-CH', { weekday: 'short' }).replace('.', '')
+  return `${day.charAt(0).toUpperCase()}${day.slice(1)}. ${formatDate(iso)}`
+}

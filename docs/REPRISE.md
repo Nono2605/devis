@@ -1,4 +1,4 @@
-# Reprise du projet (état au 25.12.2026, v0.27.0)
+# Reprise du projet (état au 25.12.2026, v0.28.0)
 
 Document de passage entre deux discussions avec Claude Code. À lire avec `docs/RESUME_APP.md` (résumé de toutes les
 pages et règles), `PLAN.md` (plan et règles) et `README.md` (fonctionnalités détaillées, mise en route, tests).
@@ -39,7 +39,8 @@ en retard) et des nouvelles demandes, nouveau client créé seulement à l'enreg
 factures (bulletin QR) et formulaire par lien ; moyen de paiement obligatoire, cartons libres, onglet Prestations,
 suppression d'un devis annulé, heures sans doublon, onglet Employés avec documents (patron seulement), fiche de
 devis compacte avec boutons Planning / + Dépense / + Heures, volume du devis en m³ seulement, photos facultatives
-dans le formulaire envoyé par lien (stockage privé `request-photos`, vignettes dans la fiche de la demande).
+dans le formulaire envoyé par lien (stockage privé `request-photos`, vignettes dans la fiche de la demande), fiche de demande refaite (cartes Départ / Arrivée,
+deux colonnes sur ordinateur, composant `src/components/RequestOverview.tsx`).
 
 ## Ce qui est installé en production
 

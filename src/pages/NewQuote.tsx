@@ -5,6 +5,7 @@ import { formatAddress, hasAddress } from '../lib/address'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ClientPicker } from '../components/ClientPicker'
 import { BackLink, Header } from '../components/Header'
+import { RequestOverview } from '../components/RequestOverview'
 import { Icon } from '../components/Icons'
 import { LinesEditor } from '../components/LinesEditor'
 import { NumberInput } from '../components/NumberInput'
@@ -22,7 +23,6 @@ import { computeTotals } from '../lib/totals'
 import { downloadBlob, generateQuotePdf } from '../pdf/generate'
 import { backTarget, navigate } from '../router'
 import { completeClient, housingFromForm, matchClient, prefillQuote, requestClientInfo } from '../lib/requests'
-import { RequestFields } from './RequestDetail'
 import type { Client, Place, Quote, QuoteRequest, Settings } from '../types'
 
 /**
@@ -461,7 +461,7 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
               <Icon name="chevron" size={18} className="transition group-open:rotate-90" />
             </summary>
             <div className="border-t border-terre/15 px-4 pb-4 pt-3">
-              <RequestFields request={request} />
+              <RequestOverview request={request} />
               <p className="mt-3 text-xs text-encre/50">Pour vous seulement : rien de ceci n’apparaît sur le devis du client.</p>
             </div>
           </details>

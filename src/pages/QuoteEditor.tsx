@@ -14,7 +14,7 @@ import { data } from '../data'
 import { emptyLine } from '../data/defaults'
 import { useMemberNames, useQuoteExpenses, useQuoteInvoices, useQuoteRequest, useQuoteWorkEntries, useSettings } from '../data/hooks'
 import { Icon } from '../components/Icons'
-import { formatCHF, formatDate, formatDateTime, toISODate } from '../lib/format'
+import { formatCHF, formatDate, formatDateTime, toISODate, shortDayLabel } from '../lib/format'
 import { countReminders, lastContactFromEvents, needsReminder } from '../lib/reminders'
 import { creditNoteDraft, draftFromQuote, finalizeSnapshot, invoicesBlockingReopen, quoteLockInvoice } from '../lib/invoices'
 import { computeTotals } from '../lib/totals'
@@ -40,12 +40,7 @@ const iconChip = 'inline-flex h-11 w-11 items-center justify-center rounded-xl b
 const tile =
   'flex min-h-20 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-center ring-1 ring-vert/20 hover:bg-creme active:bg-creme'
 
-/** « Jeu. 14.01.2027 » */
-function dayLabel(iso: string): string {
-  const [y = 1970, m = 1, d = 1] = iso.split('-').map(Number)
-  const day = new Date(y, m - 1, d).toLocaleDateString('fr-CH', { weekday: 'short' }).replace('.', '')
-  return `${day.charAt(0).toUpperCase()}${day.slice(1)}. ${formatDate(iso)}`
-}
+const dayLabel = shortDayLabel
 /** « étage 3, sans ascenseur » ; vide sans étage ni ascenseur */
 function placeExtra(p: Place): string {
   return [p.floor ? `étage ${p.floor}` : '', p.elevator ? 'ascenseur' : p.floor ? 'sans ascenseur' : ''].filter(Boolean).join(', ')
