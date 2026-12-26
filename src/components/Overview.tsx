@@ -4,6 +4,9 @@
  */
 import type { ReactNode } from 'react'
 import { addressLines, formatAddress, type PostalAddress } from '../lib/address'
+import { formatCHF } from '../lib/format'
+import type { Totals } from '../lib/totals'
+import type { QuoteLine } from '../types'
 import { mapsUrl } from '../lib/planning'
 import { Icon, type IconName } from './Icons'
 
@@ -106,6 +109,76 @@ export function Fact({ title, value, sub }: { title: string; value: ReactNode; s
       <p className={label}>{title}</p>
       <p className="text-lg leading-tight font-bold break-words">{value}</p>
       {sub && <p className="text-sm break-words text-encre/60">{sub}</p>}
+    </div>
+  )
+}
+
+/**
+ * Mise en page des fiches : sur téléphone, `top` (actions) puis `main` puis `side` ;
+ * sur grand écran, `main` à gauche, `top` et `side` dans une colonne à droite.
+ */
+export function PageColumns({ top, main, side }: { top: ReactNode; main: ReactNode; side: ReactNode }) {
+  return (
+    <main className="mx-auto flex max-w-3xl flex-col gap-3 p-3 pb-10 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-4 lg:p-4">
+      <div className="space-y-3 lg:col-start-2 lg:row-start-1">{top}</div>
+      <div className="min-w-0 space-y-3 lg:col-start-1 lg:row-span-2 lg:row-start-1">{main}</div>
+      <div className="space-y-3 lg:col-start-2 lg:row-start-2">{side}</div>
+    </main>
+  )
+}
+
+/** « 6 h », « × 20 », « forfait » */
+export function lineQty(l: Pick<QuoteLine, 'quantity' | 'unit'>): string {
+  const unit = l.unit.trim()
+  if (unit === 'forfait') return l.quantity === 1 ? 'forfait' : `${l.quantity} forfaits`
+  if (!unit || unit === 'carton' || unit === 'pièce') return `× ${l.quantity}`
+  return `${l.quantity} ${unit}`
+}
+
+/** Montant sans « CHF » (le total le porte) : « 1'080.00 » */
+export const formatAmount = (n: number) => formatCHF(n).replace(/^CHF\s*/, '')
+
+/** Lignes de prestations : description, quantité en gris, montant à droite */
+export function LinesList({ lines, empty }: { lines: QuoteLine[]; empty: ReactNode }) {
+  const shown = lines.filter((l) => l.description.trim() || l.unitPrice)
+  if (!shown.length) return <p className="text-sm">{empty}</p>
+  return (
+    <ul className="divide-y divide-vert/5">
+      {shown.map((l) => (
+        <li key={l.id} className="flex items-baseline justify-between gap-3 py-1.5">
+          <span className="min-w-0">
+            <span className="font-medium">{l.description || 'Sans description'}</span>{' '}
+            <span className="text-sm whitespace-nowrap text-encre/55">{lineQty(l)}</span>
+          </span>
+          <span className="shrink-0 tabular-nums">{formatAmount(l.quantity * l.unitPrice)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Prix : détail (rabais, HT, TVA…) à gauche, total en grand à droite */
+export function PriceBlock({ totals, label, details }: { totals: Totals; label: string; details?: ReactNode }) {
+  return (
+    <div className="flex items-end justify-between gap-3">
+      <div className="min-w-0 space-y-0.5 text-sm text-encre/60">
+        {totals.discount > 0 && <p>Rabais {formatCHF(totals.discount)}</p>}
+        {totals.vatRate ? (
+          <>
+            <p>Total HT {formatCHF(totals.totalHT)}</p>
+            <p>
+              TVA {totals.vatRate} % {formatCHF(totals.totalVAT)}
+            </p>
+          </>
+        ) : (
+          <p>Sans TVA</p>
+        )}
+        {details}
+      </div>
+      <div className="shrink-0 text-right">
+        <p className="text-[11px] font-semibold tracking-wider text-encre/50 uppercase">{label}</p>
+        <p className="text-2xl font-bold whitespace-nowrap text-vert tabular-nums">{formatCHF(totals.total)}</p>
+      </div>
     </div>
   )
 }

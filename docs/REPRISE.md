@@ -1,4 +1,4 @@
-# Reprise du projet (état au 25.12.2026, v0.30.0)
+# Reprise du projet (état au 25.12.2026, v0.31.0)
 
 Document de passage entre deux discussions avec Claude Code. À lire avec `docs/RESUME_APP.md` (résumé de toutes les
 pages et règles), `PLAN.md` (plan et règles) et `README.md` (fonctionnalités détaillées, mise en route, tests).

@@ -22,11 +22,11 @@ import { formatMinutes, sumMinutes, totalsByEmployee } from '../lib/hours'
 import { DEFAULT_START, endTime, movesToIcs, quoteDuration, timeLabel } from '../lib/planning'
 import { downloadBlob, generateQuotePdf, pdfFileName } from '../pdf/generate'
 import { backTarget, navigate, type QuoteAction } from '../router'
-import { CHANNEL_LABELS, type Channel, type Client, type NewQuoteEvent, type Place, type Quote, type QuoteEvent, type QuoteLine } from '../types'
+import { CHANNEL_LABELS, type Channel, type Client, type NewQuoteEvent, type Place, type Quote, type QuoteEvent } from '../types'
 import { EVENT_LABELS } from './eventLabels'
 import { floorLabel, housingFromForm } from '../lib/requests'
 import { CompactSection, EditToggle, Missing, PlaceFields, TotalsList } from '../components/QuoteFields'
-import { box, Fact, Route, RouteCard, type RouteTag } from '../components/Overview'
+import { box, Fact, formatAmount, LinesList, Route, RouteCard, type RouteTag } from '../components/Overview'
 import { TeamWhatsApp } from '../components/TeamWhatsApp'
 
 type SaveState = 'saved' | 'pending' | 'saving' | 'error'
@@ -43,15 +43,6 @@ const tile =
   'flex min-h-20 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-center ring-1 ring-vert/20 hover:bg-creme active:bg-creme'
 
 const dayLabel = shortDayLabel
-/** « 6 h », « × 20 », « forfait » */
-function lineQty(l: QuoteLine): string {
-  const unit = l.unit.trim()
-  if (unit === 'forfait') return l.quantity === 1 ? 'forfait' : `${l.quantity} forfaits`
-  if (!unit || unit === 'carton' || unit === 'pièce') return `× ${l.quantity}`
-  return `${l.quantity} ${unit}`
-}
-/** Montant sans « CHF » (le total le porte) : « 1'080.00 » */
-const formatAmount = (n: number) => formatCHF(n).replace(/^CHF\s*/, '')
 const errorMessage = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback)
 
 export default function QuoteEditor({ id, action }: { id: string; action?: QuoteAction }) {
@@ -628,23 +619,7 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
                   onDone={() => setEditing(null)}
                   edit={<LinesEditor lines={quote.lines} catalog={settings.catalog} cartons={settings.cartons} onChange={(lines) => set('lines', lines)} />}
                 >
-                  {shownLines.length === 0 ? (
-                    <p className="text-sm">
-                      <Missing>Aucune prestation</Missing>
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-vert/5">
-                      {shownLines.map((l) => (
-                        <li key={l.id} className="flex items-baseline justify-between gap-3 py-1.5">
-                          <span className="min-w-0">
-                            <span className="font-medium">{l.description || 'Sans description'}</span>{' '}
-                            <span className="text-sm whitespace-nowrap text-encre/55">{lineQty(l)}</span>
-                          </span>
-                          <span className="shrink-0 tabular-nums">{formatAmount(l.quantity * l.unitPrice)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  <LinesList lines={shownLines} empty={<Missing>Aucune prestation</Missing>} />
                 </CompactSection>
 
                 <CompactSection

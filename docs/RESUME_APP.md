@@ -1,6 +1,6 @@
 # Devis Ginier & Co : résumé complet de l'application
 
-État au 23.12.2026, version **0.30.0**, branche `claude/determined-thompson-ls64vq`.
+État au 23.12.2026, version **0.31.0**, branche `claude/determined-thompson-ls64vq`.
 Pour le détail de chaque fonction : `README.md`. Pour reprendre le travail : `docs/REPRISE.md`.
 
 ## 1. En bref
@@ -92,6 +92,7 @@ Badges : devis à relancer (Accueil), nouvelles demandes, factures en retard.
 - Correction : **Annuler par un avoir** (`A-AAAA-NNNN`), puis facture corrigée.
 - Statuts affichés : brouillon, à payer, en retard, payée, annulée, avoir.
 - Liste : filtres, recherche, total impayé, export CSV.
+- Fiche en cartes comme les devis (`PageColumns`, `LinesList`, `PriceBlock` dans `src/components/Overview.tsx`).
 
 ### Dépenses (`#/depenses`)
 - Photo du ticket (réduite, stockage privé `receipts`), montant au centime, date, fournisseur, catégorie,

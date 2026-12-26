@@ -8,7 +8,9 @@ import { InvoiceStateBadge, today } from '../components/InvoiceBits'
 import { LinesEditor } from '../components/LinesEditor'
 import { NumberInput } from '../components/NumberInput'
 import { ErrorBox } from '../components/QuoteCard'
-import { EditableSection, Missing } from '../components/QuoteFields'
+import { CompactSection, Missing } from '../components/QuoteFields'
+import { Icon } from '../components/Icons'
+import { box, Fact, label, LinesList, PageColumns, PriceBlock } from '../components/Overview'
 import { ShareSheet } from '../components/ShareSheet'
 import { Button, Card, Field, TextArea, Toggle } from '../components/ui'
 import { data } from '../data'
@@ -29,7 +31,6 @@ import {
   recompute,
 } from '../lib/invoices'
 import { fillTemplate } from '../lib/messages'
-import { lineTotal } from '../lib/totals'
 import { downloadBlob, generateInvoicePdf, invoiceFileName } from '../pdf/generate'
 import { backTarget, navigate } from '../router'
 import {
@@ -275,154 +276,178 @@ function DraftEditor({ initial, onIssued }: { initial: Loaded; onIssued: () => P
         }
         right={<SaveIndicator state={saveState} />}
       />
-      <main className="mx-auto max-w-3xl space-y-3 p-3">
-        {saveState === 'error' && (
-          <ErrorBox
-            message="L’enregistrement a échoué (connexion ?). Vos modifications sont conservées à l’écran."
-            onRetry={() => void persist().catch(() => undefined)}
-          />
-        )}
-        {actionError && (
-          <div onClick={() => setActionError('')}>
-            <ErrorBox message={actionError} />
-          </div>
-        )}
-
-        <div className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
-          {isCredit ? (
-            <>Brouillon d’avoir : il annulera entièrement la facture {snap.creditedNumber}. Ajoutez le motif dans les remarques.</>
-          ) : (
-            <>
-              Brouillon : modifiable (heures réelles, frais…). Il reçoit son numéro à l’émission
-              {snap.quoteNumber ? ` · d’après le devis ${snap.quoteNumber}` : ''}.
-            </>
-          )}
-        </div>
-
-        {problems.length > 0 && (
-          <Card title="À compléter avant l’émission">
-            <ul className="list-disc space-y-1 pl-5 text-sm">
-              {problems.map((p) => (
-                <li key={p}>
-                  {p.includes('Paramètres') ? (
-                    <a href="#/parametres/facturation" className="text-vert underline">
-                      {p}
-                    </a>
-                  ) : (
-                    p
-                  )}
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
-
-        <div className="grid grid-cols-2 gap-2">
-          <Button className="col-span-2" onClick={onIssue} disabled={busy || problems.length > 0}>
-            {isCredit ? 'Émettre l’avoir' : 'Émettre la facture'}
-          </Button>
-          <Button variant="secondary" onClick={onPreview} disabled={busy}>
-            📄 Aperçu PDF
-          </Button>
-          <Button variant="danger" onClick={onDelete} disabled={busy}>
-            Supprimer
-          </Button>
-        </div>
-
-        <EditableSection
-          title="Client"
-          canEdit={!isCredit}
-          editing={editing === 'client'}
-          onEdit={() => setEditing('client')}
-          onDone={() => setEditing(null)}
-          edit={<ClientPicker client={client} onSelect={selectClient} onEdit={editClient} />}
-        >
-          {snap.client.name.trim() ? <ClientSummary snap={snap} /> : <p className="text-sm"><Missing>Aucun client choisi</Missing></p>}
-          {!isCredit && snap.client.name.trim() && !qrDebtor(snap.client) && (
-            <p className="mt-2 text-xs text-encre/60">
-              Sans adresse complète (rue, NPA et ville), la case « Payable par » du bulletin QR reste vide.
-            </p>
-          )}
-        </EditableSection>
-
-        <EditableSection
-          title="Objet"
-          editing={editing === 'subject'}
-          onEdit={() => setEditing('subject')}
-          onDone={() => setEditing(null)}
-          edit={
-            <Field
-              label="Objet de la facture"
-              value={snap.subject}
-              placeholder="ex. Déménagement du 14.01.2027"
-              onChange={(e) => setSnap({ subject: e.target.value })}
-            />
-          }
-        >
-          <p className="text-sm">{snap.subject.trim() || <Missing />}</p>
-        </EditableSection>
-
-        <EditableSection
-          title="Prestations"
-          canEdit={!isCredit}
-          editing={editing === 'lines'}
-          onEdit={() => setEditing('lines')}
-          onDone={() => setEditing(null)}
-          edit={<LinesEditor lines={snap.lines} catalog={settings.catalog} cartons={settings.cartons} onChange={(lines) => setSnap({ lines })} />}
-        >
-          <LinesSummary snap={snap} />
-        </EditableSection>
-
-        <EditableSection
-          title="Prix et conditions"
-          canEdit={!isCredit}
-          editing={editing === 'price'}
-          onEdit={() => setEditing('price')}
-          onDone={() => setEditing(null)}
-          edit={
-            <div className="space-y-2">
-              <label className="flex items-center justify-between gap-3">
-                <span className="text-sm font-medium">Rabais (CHF)</span>
-                <NumberInput money value={snap.discount} onChange={(n) => setSnap({ discount: n })} className="max-w-36" />
-              </label>
-              <Toggle
-                label={`TVA ${snap.vatRate ?? settings.vat.rate} %`}
-                checked={snap.vatRate !== null}
-                onChange={(v) => setSnap({ vatRate: v ? settings.vat.rate : null }, true)}
+      <PageColumns
+        top={
+          <>
+            {saveState === 'error' && (
+              <ErrorBox
+                message="L’enregistrement a échoué (connexion ?). Vos modifications sont conservées à l’écran."
+                onRetry={() => void persist().catch(() => undefined)}
               />
-              <TotalsList snap={snap} label={`Total à payer${t.vatRate ? ' TTC' : ''}`} />
-            </div>
-          }
-        >
-          <TotalsList snap={snap} label={isCredit ? 'Montant crédité' : `Total à payer${t.vatRate ? ' TTC' : ''}`} />
-          {!isCredit && (
-            <p className="mt-2 text-xs text-encre/60">Échéance à l’émission : {settings.paymentDays} jours (Paramètres → Facturation).</p>
-          )}
-        </EditableSection>
+            )}
+            {actionError && (
+              <div onClick={() => setActionError('')}>
+                <ErrorBox message={actionError} />
+              </div>
+            )}
 
-        <EditableSection
-          title={isCredit ? 'Motif / remarques' : 'Remarques'}
-          editing={editing === 'notes'}
-          onEdit={() => setEditing('notes')}
-          onDone={() => setEditing(null)}
-          edit={
-            <TextArea
-              value={snap.notes}
-              onChange={(e) => setSnap({ notes: e.target.value })}
-              placeholder={isCredit ? 'ex. Erreur sur le nombre d’heures' : 'Visibles sur la facture'}
-              rows={3}
-            />
-          }
-        >
-          {snap.notes.trim() ? (
-            <p className="whitespace-pre-line text-sm">{snap.notes.trim()}</p>
-          ) : (
-            <p className="text-sm">
-              <Missing>{isCredit ? 'Aucun motif (conseillé)' : 'Aucune remarque'}</Missing>
-            </p>
-          )}
-        </EditableSection>
-      </main>
+            <div className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+              {isCredit ? (
+                <>Brouillon d’avoir : il annulera entièrement la facture {snap.creditedNumber}. Ajoutez le motif dans les remarques.</>
+              ) : (
+                <>
+                  Brouillon : modifiable (heures réelles, frais…). Il reçoit son numéro à l’émission
+                  {snap.quoteNumber ? ` · d’après le devis ${snap.quoteNumber}` : ''}.
+                </>
+              )}
+            </div>
+
+            {problems.length > 0 && (
+              <Card title="À compléter avant l’émission">
+                <ul className="list-disc space-y-1 pl-5 text-sm">
+                  {problems.map((p) => (
+                    <li key={p}>
+                      {p.includes('Paramètres') ? (
+                        <a href="#/parametres/facturation" className="text-vert underline">
+                          {p}
+                        </a>
+                      ) : (
+                        p
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+
+            <div className="grid grid-cols-2 gap-2">
+              <Button className="col-span-2" onClick={onIssue} disabled={busy || problems.length > 0}>
+                {isCredit ? 'Émettre l’avoir' : 'Émettre la facture'}
+              </Button>
+              <Button variant="secondary" onClick={onPreview} disabled={busy}>
+                📄 Aperçu PDF
+              </Button>
+              <Button variant="danger" onClick={onDelete} disabled={busy}>
+                Supprimer
+              </Button>
+            </div>
+          </>
+        }
+        main={
+          <>
+            <section className={box}>
+              <CompactSection
+                title={isCredit ? 'Avoir' : 'Facture'}
+                editing={editing === 'subject'}
+                onEdit={() => setEditing('subject')}
+                onDone={() => setEditing(null)}
+                edit={
+                  <Field
+                    label="Objet de la facture"
+                    value={snap.subject}
+                    placeholder="ex. Déménagement du 14.01.2027"
+                    onChange={(e) => setSnap({ subject: e.target.value })}
+                  />
+                }
+              >
+                <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:flex sm:flex-wrap">
+                  <div className="col-span-2">
+                    <Fact title="Objet" value={snap.subject.trim() || <Missing>à compléter</Missing>} />
+                  </div>
+                  {snap.quoteNumber && <Fact title="Devis" value={snap.quoteNumber} />}
+                  {!isCredit && <Fact title="Échéance" value={`${settings.paymentDays} jours`} sub="à partir de l’émission" />}
+                  <Fact title={isCredit ? 'Montant crédité' : 'Total'} value={<span className="text-vert tabular-nums">{formatCHF(t.total)}</span>} />
+                </div>
+              </CompactSection>
+            </section>
+
+            <section className={`${box} divide-y divide-vert/10 py-3`}>
+              <CompactSection
+                title="Prestations"
+                canEdit={!isCredit}
+                editing={editing === 'lines'}
+                onEdit={() => setEditing('lines')}
+                onDone={() => setEditing(null)}
+                edit={<LinesEditor lines={snap.lines} catalog={settings.catalog} cartons={settings.cartons} onChange={(lines) => setSnap({ lines })} />}
+              >
+                <LinesList lines={snap.lines} empty={<Missing>Aucune prestation</Missing>} />
+              </CompactSection>
+
+              <CompactSection
+                title="Prix"
+                canEdit={!isCredit}
+                editing={editing === 'price'}
+                onEdit={() => setEditing('price')}
+                onDone={() => setEditing(null)}
+                edit={
+                  <div className="space-y-2">
+                    <label className="flex items-center justify-between gap-3">
+                      <span className="text-sm font-medium">Rabais (CHF)</span>
+                      <NumberInput money value={snap.discount} onChange={(n) => setSnap({ discount: n })} className="max-w-36" />
+                    </label>
+                    <Toggle
+                      label={`TVA ${snap.vatRate ?? settings.vat.rate} %`}
+                      checked={snap.vatRate !== null}
+                      onChange={(v) => setSnap({ vatRate: v ? settings.vat.rate : null }, true)}
+                    />
+                    <TotalsList snap={snap} label={`Total à payer${t.vatRate ? ' TTC' : ''}`} />
+                  </div>
+                }
+              >
+                <PriceBlock totals={t} label={isCredit ? 'Montant crédité' : `Total à payer${t.vatRate ? ' TTC' : ''}`} />
+              </CompactSection>
+            </section>
+
+            <section className={box}>
+              <CompactSection
+                title={isCredit ? 'Motif / remarques' : 'Remarques'}
+                editing={editing === 'notes'}
+                onEdit={() => setEditing('notes')}
+                onDone={() => setEditing(null)}
+                edit={
+                  <TextArea
+                    value={snap.notes}
+                    onChange={(e) => setSnap({ notes: e.target.value })}
+                    placeholder={isCredit ? 'ex. Erreur sur le nombre d’heures' : 'Visibles sur la facture'}
+                    rows={3}
+                  />
+                }
+              >
+                {snap.notes.trim() ? (
+                  <p className="whitespace-pre-line">{snap.notes.trim()}</p>
+                ) : (
+                  <p className="text-sm">
+                    <Missing>{isCredit ? 'Aucun motif (conseillé)' : 'Aucune remarque'}</Missing>
+                  </p>
+                )}
+              </CompactSection>
+            </section>
+          </>
+        }
+        side={
+          <section className={box}>
+            <CompactSection
+              title="Client"
+              canEdit={!isCredit}
+              editing={editing === 'client'}
+              onEdit={() => setEditing('client')}
+              onDone={() => setEditing(null)}
+              edit={<ClientPicker client={client} onSelect={selectClient} onEdit={editClient} />}
+            >
+              {snap.client.name.trim() ? (
+                <ClientCard name={snap.client.name} lines={addressLines(snap.client)} phone={client?.phone || snap.client.phone} email={client?.email || snap.client.email} />
+              ) : (
+                <p className="text-sm">
+                  <Missing>Aucun client choisi</Missing>
+                </p>
+              )}
+              {!isCredit && snap.client.name.trim() && !qrDebtor(snap.client) && (
+                <p className="mt-2 text-xs text-encre/60">Sans adresse complète (rue, NPA et ville), la case « Payable par » du bulletin QR reste vide.</p>
+              )}
+            </CompactSection>
+          </section>
+        }
+      />
     </>
   )
 }
@@ -567,138 +592,171 @@ function IssuedView({ state, onChange }: { state: Loaded; onChange: () => Promis
   return (
     <>
       <Header title={inv.number ?? title} left={<BackButton />} />
-      <main className="mx-auto max-w-3xl space-y-3 p-3">
-        {actionError && (
-          <div onClick={() => setActionError('')}>
-            <ErrorBox message={actionError} />
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2">
-          <InvoiceStateBadge invoice={inv} />
-          <span className="text-sm text-encre/70">
-            {title} du {formatDate(inv.issueDate)}
-            {inv.dueDate && !isCredit ? ` · échéance ${formatDate(inv.dueDate)}` : ''}
-            {inv.paidAt ? ` · payée le ${formatDate(inv.paidAt)}` : ''}
-            {reminders ? ` · ${reminders} rappel${reminders > 1 ? 's' : ''}` : ''}
-          </span>
-        </div>
-
-        {st === 'cancelled' && (
-          <div className="rounded-2xl bg-encre/5 p-3 text-sm">
-            Facture annulée
-            {related ? (
-              <>
-                {' '}
-                par l’avoir{' '}
-                <a className="font-semibold text-vert underline" href={`#/factures/${related.id}`}>
-                  {related.number ?? '(brouillon)'}
-                </a>
-              </>
-            ) : null}
-            . Elle reste conservée telle quelle.
-          </div>
-        )}
-        {isCredit && related && (
-          <div className="rounded-2xl bg-violet-50 p-3 text-sm text-violet-900">
-            Cet avoir annule la facture{' '}
-            <a className="font-semibold underline" href={`#/factures/${related.id}`}>
-              {related.number}
-            </a>
-            .
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-2">
-          {unpaid && (
-            <>
-              <Button
-                variant={st === 'overdue' ? 'warning' : 'primary'}
-                className="col-span-2"
-                onClick={() => setSheet(st === 'overdue' ? 'reminder' : 'send')}
-              >
-                {st === 'overdue' ? '🔔 Rappel de paiement (en retard)' : 'Envoyer la facture'}
-              </Button>
-              {payDate === null ? (
-                <Button
-                  variant="secondary"
-                  className="col-span-2"
-                  onClick={startPayment}
-                  disabled={busy}
-                >
-                  ✅ Marquer payée
-                </Button>
-              ) : (
-                payBox
-              )}
-            </>
-          )}
-          {st === 'cancelled' && (
-            <Button className="col-span-2" onClick={onCorrected} disabled={busy}>
-              Créer une facture corrigée
-            </Button>
-          )}
-          <Button variant="secondary" onClick={onPdf} disabled={busy}>
-            📄 PDF
-          </Button>
-          <Button variant="secondary" onClick={() => setSheet(st === 'overdue' ? 'send' : unpaid ? 'reminder' : 'send')}>
-            {unpaid ? (st === 'overdue' ? 'Renvoyer' : 'Rappel') : 'Envoyer'}
-          </Button>
-        </div>
-
-        <Card title="Détail">
-          <dl className="space-y-1 text-sm">
-            <Row label="Client" value={snap.client.name || '—'} />
-            {snap.subject && <Row label="Objet" value={snap.subject} />}
-            {inv.quoteId && snap.quoteNumber && (
-              <div className="flex justify-between gap-3">
-                <dt className="text-encre/70">Devis</dt>
-                <dd>
-                  <a className="text-vert underline" href={`#/devis/${inv.quoteId}`}>
-                    {snap.quoteNumber}
-                  </a>
-                </dd>
+      <PageColumns
+        top={
+          <>
+            {actionError && (
+              <div onClick={() => setActionError('')}>
+                <ErrorBox message={actionError} />
               </div>
             )}
-            {st === 'paid' && (
-              <Row
-                label="Paiement"
-                value={`le ${formatDate(inv.paidAt)}${inv.paymentMethod ? ` · ${paymentMethodLabel(inv.paymentMethod)}` : ''}`}
-              />
-            )}
-            {inv.qrReference && <Row label="Référence" value={formatReference(inv.qrReference)} />}
-            {!isCredit && snap.bank.iban && <Row label="Compte" value={cleanIban(snap.bank.iban).replace(/(.{4})/g, '$1 ').trim()} />}
-          </dl>
-          <div className="mt-3 border-t border-vert/10 pt-3">
-            <LinesSummary snap={snap} />
-            <div className="mt-2">
-              <TotalsList snap={snap} label={isCredit ? 'Montant crédité' : `Total${snap.totals.vatRate ? ' TTC' : ''}`} />
+
+            <div className="flex flex-wrap items-center gap-2">
+              <InvoiceStateBadge invoice={inv} />
+              {reminders > 0 && (
+                <span className="text-sm text-encre/60">
+                  {reminders} rappel{reminders > 1 ? 's' : ''}
+                </span>
+              )}
             </div>
-          </div>
-          {snap.notes && <p className="mt-3 whitespace-pre-wrap text-sm">{snap.notes}</p>}
-        </Card>
 
-        <InvoiceHistory events={events} />
+            {st === 'cancelled' && (
+              <div className="rounded-2xl bg-encre/5 p-3 text-sm">
+                Facture annulée
+                {related ? (
+                  <>
+                    {' '}
+                    par l’avoir{' '}
+                    <a className="font-semibold text-vert underline" href={`#/factures/${related.id}`}>
+                      {related.number ?? '(brouillon)'}
+                    </a>
+                  </>
+                ) : null}
+                . Elle reste conservée telle quelle.
+              </div>
+            )}
+            {isCredit && related && (
+              <div className="rounded-2xl bg-violet-50 p-3 text-sm text-violet-900">
+                Cet avoir annule la facture{' '}
+                <a className="font-semibold underline" href={`#/factures/${related.id}`}>
+                  {related.number}
+                </a>
+                .
+              </div>
+            )}
 
-        <div className="flex flex-wrap gap-2 pt-2">
-          {inv.kind === 'invoice' && st !== 'cancelled' && (
-            <Button variant="danger" onClick={onCreditNote} disabled={busy}>
-              Annuler par un avoir
-            </Button>
-          )}
-          {st === 'paid' && (
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={() =>
-                confirm('Revenir à « non payée » ?') && void run(() => data.setInvoicePaid(inv.id, null), 'Mise à jour impossible')
-              }
-            >
-              Annuler le paiement
-            </Button>
-          )}
-        </div>
-      </main>
+            <div className="grid grid-cols-2 gap-2">
+              {unpaid && (
+                <>
+                  <Button variant={st === 'overdue' ? 'warning' : 'primary'} className="col-span-2" onClick={() => setSheet(st === 'overdue' ? 'reminder' : 'send')}>
+                    {st === 'overdue' ? '🔔 Rappel de paiement (en retard)' : 'Envoyer la facture'}
+                  </Button>
+                  {payDate === null ? (
+                    <Button variant="secondary" className="col-span-2" onClick={startPayment} disabled={busy}>
+                      ✅ Marquer payée
+                    </Button>
+                  ) : (
+                    payBox
+                  )}
+                </>
+              )}
+              {st === 'cancelled' && (
+                <Button className="col-span-2" onClick={onCorrected} disabled={busy}>
+                  Créer une facture corrigée
+                </Button>
+              )}
+              <Button variant="secondary" onClick={onPdf} disabled={busy}>
+                📄 PDF
+              </Button>
+              <Button variant="secondary" onClick={() => setSheet(st === 'overdue' ? 'send' : unpaid ? 'reminder' : 'send')}>
+                {unpaid ? (st === 'overdue' ? 'Renvoyer' : 'Rappel') : 'Envoyer'}
+              </Button>
+            </div>
+          </>
+        }
+        main={
+          <>
+            <section className={box}>
+              <h2 className={`${label} mb-2`}>{title}</h2>
+              <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:flex sm:flex-wrap">
+                {snap.subject && (
+                  <div className="col-span-2">
+                    <Fact title="Objet" value={snap.subject} />
+                  </div>
+                )}
+                <Fact title="Date" value={formatDate(inv.issueDate)} />
+                {!isCredit && inv.dueDate && (
+                  <Fact title="Échéance" value={<span className={st === 'overdue' ? 'text-red-700' : ''}>{formatDate(inv.dueDate)}</span>} />
+                )}
+                {st === 'paid' && (
+                  <Fact title="Payée le" value={formatDate(inv.paidAt)} sub={inv.paymentMethod ? paymentMethodLabel(inv.paymentMethod) : undefined} />
+                )}
+                <Fact title={isCredit ? 'Montant crédité' : 'Total'} value={<span className="text-vert tabular-nums">{formatCHF(snap.totals.total)}</span>} />
+              </div>
+            </section>
+
+            <section className={`${box} divide-y divide-vert/10 py-3`}>
+              <div className="pb-3">
+                <h2 className={`${label} mb-1.5`}>Prestations</h2>
+                <LinesList lines={snap.lines} empty={<span className="text-encre/60">Aucune prestation.</span>} />
+              </div>
+              <div className="pt-3">
+                <h2 className={`${label} mb-1.5`}>Prix</h2>
+                <PriceBlock totals={snap.totals} label={isCredit ? 'Montant crédité' : `Total${snap.totals.vatRate ? ' TTC' : ''}`} />
+              </div>
+            </section>
+
+            {snap.notes.trim() && (
+              <section className={box}>
+                <h2 className={`${label} mb-1.5`}>{isCredit ? 'Motif / remarques' : 'Remarques'}</h2>
+                <p className="whitespace-pre-line">{snap.notes.trim()}</p>
+              </section>
+            )}
+          </>
+        }
+        side={
+          <>
+            <section className={box}>
+              <h2 className={`${label} mb-2`}>Client</h2>
+              <ClientCard
+                name={snap.client.name || '—'}
+                lines={addressLines(snap.client)}
+                phone={state.client?.phone || snap.client.phone}
+                email={state.client?.email || snap.client.email}
+              />
+            </section>
+
+            {(inv.qrReference || (!isCredit && snap.bank.iban) || (inv.quoteId && snap.quoteNumber)) && (
+              <section className={box}>
+                <h2 className={`${label} mb-2`}>Paiement</h2>
+                <dl className="space-y-1 text-sm">
+                  {inv.quoteId && snap.quoteNumber && (
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-encre/70">Devis</dt>
+                      <dd>
+                        <a className="font-semibold text-vert underline" href={`#/devis/${inv.quoteId}`}>
+                          {snap.quoteNumber}
+                        </a>
+                      </dd>
+                    </div>
+                  )}
+                  {inv.qrReference && <Row label="Référence" value={formatReference(inv.qrReference)} />}
+                  {!isCredit && snap.bank.iban && <Row label="Compte" value={cleanIban(snap.bank.iban).replace(/(.{4})/g, '$1 ').trim()} />}
+                </dl>
+              </section>
+            )}
+
+            <InvoiceHistory events={events} />
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              {inv.kind === 'invoice' && st !== 'cancelled' && (
+                <Button variant="danger" onClick={onCreditNote} disabled={busy}>
+                  Annuler par un avoir
+                </Button>
+              )}
+              {st === 'paid' && (
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => confirm('Revenir à « non payée » ?') && void run(() => data.setInvoicePaid(inv.id, null), 'Mise à jour impossible')}
+                >
+                  Annuler le paiement
+                </Button>
+              )}
+            </div>
+          </>
+        }
+      />
 
       <ShareSheet
         open={sheet !== null}
@@ -727,35 +785,29 @@ function Row({ label, value }: { label: string; value: string }) {
   )
 }
 
-function ClientSummary({ snap }: { snap: InvoiceSnapshot }) {
-  return (
-    <div className="text-sm">
-      <div className="font-semibold">{snap.client.name || '—'}</div>
-      {addressLines(snap.client).map((l) => (
-        <div key={l}>{l}</div>
-      ))}
-    </div>
-  )
-}
+const contactChip = 'flex min-h-11 items-center gap-2 rounded-xl border border-vert/25 px-3 text-sm font-semibold text-vert'
 
-function LinesSummary({ snap }: { snap: InvoiceSnapshot }) {
-  const lines = snap.lines.filter((l) => l.description.trim() || l.unitPrice)
-  if (!lines.length) return <p className="text-sm text-encre/60">Aucune prestation.</p>
+/** Client : nom, adresse, boutons appel et e-mail */
+function ClientCard({ name, lines, phone, email }: { name: string; lines: string[]; phone?: string; email?: string }) {
   return (
-    <ul className="space-y-1 text-sm">
-      {lines.map((l) => (
-        <li key={l.id} className="flex justify-between gap-3">
-          <span>
-            {l.description}
-            <span className="text-encre/60">
-              {' '}
-              · {l.quantity} {l.unit} × {formatCHF(l.unitPrice)}
-            </span>
-          </span>
-          <span className="shrink-0">{formatCHF(lineTotal(l))}</span>
-        </li>
-      ))}
-    </ul>
+    <div>
+      <p className="text-lg leading-tight font-bold">{name}</p>
+      {lines.length > 0 && <p className="text-sm text-encre/60">{lines.join(', ')}</p>}
+      {(phone || email) && (
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+          {phone && (
+            <a href={`tel:${phone.replace(/\s/g, '')}`} className={contactChip}>
+              <Icon name="phone" size={18} /> {phone}
+            </a>
+          )}
+          {email && (
+            <a href={`mailto:${email}`} className={`${contactChip} min-w-0`}>
+              <Icon name="mail" size={18} /> <span className="truncate">{email}</span>
+            </a>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 
