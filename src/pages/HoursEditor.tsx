@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSession } from '../App'
 import { BackLink, Header } from '../components/Header'
 import { Icon } from '../components/Icons'
+import { GuardedBack } from '../components/LeaveGuard'
+import { box, Fact, PageColumns, Tag } from '../components/Overview'
+import { CompactSection, Missing } from '../components/QuoteFields'
+import { StepPart, StepProgress } from '../components/Steps'
 import { today } from '../components/InvoiceBits'
 import { ErrorBox } from '../components/QuoteCard'
 import { Button, Field, TextArea } from '../components/ui'
@@ -55,6 +59,18 @@ export default function HoursEditor({ id }: { id: string }) {
   }
   return <Form isNew={false} back={back} initial={existing} />
 }
+
+const CARD = 'rounded-2xl bg-white p-4 shadow-sm ring-1 ring-vert/10'
+
+const STEPS = [
+  { key: 'personnes', label: 'Personnes' },
+  { key: 'demenagement', label: 'Déménagement' },
+  { key: 'horaire', label: 'Horaire' },
+  { key: 'remarque', label: 'Remarque' },
+  { key: 'resume', label: 'Récapitulatif' },
+] as const
+const LAST = STEPS.length - 1
+const stepOf = (key: (typeof STEPS)[number]['key']) => STEPS.findIndex((s) => s.key === key)
 
 /** Identifiant d'une personne saisie à la main (absente de la liste Équipe) */
 const freeId = (name: string) => `libre:${name.trim().toLowerCase()}`
@@ -145,10 +161,10 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
     setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
   }
 
-  async function onSave() {
-    setErr('')
+  /** Enregistre ; `leave` : revient ensuite à la liste des heures */
+  async function save(leave: boolean) {
     const problem = entryProblem(e)
-    if (problem) return setErr(problem)
+    if (problem) throw new Error(problem)
     setBusy('Enregistrement…')
     try {
       if (isNew) {
@@ -167,10 +183,18 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
         if (dup) throw new Error(dup)
         await data.saveWorkEntry(next)
       }
-      navigate('/heures')
+    } finally {
+      setBusy('')
+    }
+    if (leave) navigate('/heures')
+  }
+
+  async function onSave() {
+    setErr('')
+    try {
+      await save(true)
     } catch (x) {
       setErr(x instanceof Error ? x.message : 'Enregistrement impossible')
-      setBusy('')
     }
   }
 
@@ -186,20 +210,8 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
     }
   }
 
-  const title = isNew ? 'Saisir des heures' : e.employeeName || 'Heures'
-
-  return (
-    <>
-      <Header title={title} subtitle={isNew ? undefined : formatDate(e.date)} left={back} />
-      <main className="mx-auto max-w-3xl space-y-3 p-3 pb-32">
-        {!canEdit && (
-          <p className="rounded-2xl bg-amber-100 p-3 text-sm text-amber-900">
-            Seuls le patron et la personne qui a saisi ces heures peuvent les modifier.
-          </p>
-        )}
-        <fieldset disabled={!canEdit || !!busy} className="space-y-3">
-          <section className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-vert/10">
-            <h2 className="mb-2 font-semibold text-vert">{isNew ? 'Qui a travaillé ?' : 'Personne'}</h2>
+  const peopleBlock = (
+      <>
             {editingFree ? (
               <Field label="Nom" value={e.employeeName} onChange={(ev) => set('employeeName', ev.target.value)} />
             ) : (
@@ -275,11 +287,11 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
                 )}
               </>
             )}
-          </section>
-
-          <section className="space-y-3 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-vert/10">
+      </>
+    )
+  const quoteBlock = (
             <label className="block">
-              <span className="mb-1 block font-semibold text-vert">Déménagement</span>
+              <span className="mb-1 block text-sm font-medium text-encre/70">Déménagement</span>
               <select
                 className="min-h-11 w-full rounded-xl border border-vert/20 bg-creme-2 px-3 text-[16px]"
                 value={e.quoteId ?? ''}
@@ -298,7 +310,9 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
                 ))}
               </select>
             </label>
-
+  )
+  const timesBlock = (
+    <div className="space-y-3">
             {!showTimes && (
               <div className="rounded-xl bg-creme p-3">
                 <p className="text-sm text-encre/70">Horaire selon le devis {linkedLabel}</p>
@@ -365,31 +379,197 @@ function Form({ initial, isNew, back }: { initial: WorkEntry; isNew: boolean; ba
                 )}
               </>
             )}
-
             <div className="flex items-center justify-between rounded-xl bg-creme px-3 py-2">
               <span className="text-sm font-medium text-encre/70">Total {people.length > 1 ? 'par personne' : ''}</span>
               <span className="font-titre text-xl text-vert">{formatMinutes(minutes)}</span>
             </div>
+    </div>
+  )
+  const noteBlock = (
             <TextArea label="Remarque" rows={2} value={e.note} placeholder="Ex. : chargement la veille, heures sup. demandées par le client…" onChange={(ev) => set('note', ev.target.value)} />
-          </section>
-        </fieldset>
+  )
 
-        {!isNew && canEdit && (
-          <Button variant="ghost" className="w-full text-red-700" onClick={() => void onDelete()} disabled={!!busy}>
-            <Icon name="trash" size={20} /> Supprimer cette saisie
-          </Button>
-        )}
-      </main>
+  // ---------------------------------------------------------------- étapes (nouvelle saisie)
+  const [step, setStep] = useState(0)
+  const [editing, setEditing] = useState<'people' | 'times' | 'quote' | 'note' | null>(null)
+  const blocker = (i: number): string => {
+    const key = STEPS[i]?.key
+    if (key === 'personnes' && people.length === 0) return 'Choisissez au moins une personne.'
+    if (key === 'horaire') return entryProblem(e) ?? ''
+    return ''
+  }
+  function go(next: number) {
+    if (next > step)
+      for (let i = step; i < next; i++) {
+        const b = blocker(i)
+        if (b) {
+          setStep(i)
+          setErr(b)
+          return
+        }
+      }
+    setErr('')
+    setStep(Math.max(0, Math.min(LAST, next)))
+    window.scrollTo({ top: 0 })
+  }
+  const current = STEPS[step] ?? STEPS[0]
 
-      {canEdit && (
+  const dirty = isNew
+    ? picked.length > 0 || !!e.quoteId !== !!initial.quoteId || !!e.note.trim() || !!e.start || !!e.end
+    : JSON.stringify(e) !== JSON.stringify(initial) || (picked[0] ?? '') !== initial.employeeId
+  const guardedBack = canEdit ? (
+    <GuardedBack
+      href={backTarget()}
+      dirty={dirty}
+      title={isNew ? 'Enregistrer ces heures ?' : 'Enregistrer les modifications ?'}
+      message={isNew ? 'Les heures ne sont pas encore enregistrées.' : 'Vous avez modifié cette saisie.'}
+      saveLabel="Enregistrer"
+      onSave={() => save(false)}
+      onDiscard={async () => undefined}
+    />
+  ) : (
+    back
+  )
+  const errBar = err && (
+    <p className="rounded-2xl bg-red-100 p-3 text-sm text-red-800 shadow-lg" role="alert">
+      {err}
+    </p>
+  )
+  const timeLabel = e.start && e.end ? `${e.start} – ${e.end}` : '—'
+
+  if (isNew)
+    return (
+      <>
+        <Header title="Saisir des heures" subtitle={`Étape ${step + 1} sur ${STEPS.length} · ${current.label}`} left={guardedBack} />
+        <StepProgress steps={STEPS} step={step} onGo={go} />
+        <main className="mx-auto max-w-3xl space-y-3 p-3 pb-36">
+          <h2 className="px-1 pt-1 font-titre text-2xl text-vert">{current.label}</h2>
+          <fieldset disabled={!!busy} className="space-y-3">
+            {current.key === 'personnes' && <section className={CARD}>{peopleBlock}</section>}
+            {current.key === 'demenagement' && (
+              <section className={CARD}>
+                {quoteBlock}
+                <p className="mt-2 text-xs text-encre/50">Avec un déménagement, l’horaire prévu dans le devis est repris (modifiable à l’étape suivante).</p>
+              </section>
+            )}
+            {current.key === 'horaire' && <section className={CARD}>{timesBlock}</section>}
+            {current.key === 'remarque' && <section className={CARD}>{noteBlock}</section>}
+            {current.key === 'resume' && (
+              <>
+                <StepPart title={people.length > 1 ? `Personnes (${people.length})` : 'Personne'} onEdit={() => go(stepOf('personnes'))}>
+                  <div className="flex flex-wrap gap-1.5">
+                    {people.map((x) => (
+                      <Tag key={x.id} icon="users">
+                        {x.name}
+                      </Tag>
+                    ))}
+                  </div>
+                </StepPart>
+                <StepPart title="Déménagement" onEdit={() => go(stepOf('demenagement'))}>
+                  <p>{linkedLabel || <Missing>Aucun (dépôt, entretien…)</Missing>}</p>
+                </StepPart>
+                <StepPart title="Horaire" onEdit={() => go(stepOf('horaire'))}>
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:flex sm:flex-wrap">
+                    <Fact title={people.length > 1 ? 'Total par personne' : 'Total'} value={<span className="text-vert">{formatMinutes(minutes)}</span>} />
+                    <Fact title="Date" value={formatDate(e.date)} />
+                    <Fact title="Horaire" value={timeLabel} sub={e.breakMinutes ? `pause ${e.breakMinutes} min` : 'sans pause'} />
+                  </div>
+                </StepPart>
+                <StepPart title="Remarque" onEdit={() => go(stepOf('remarque'))}>
+                  {e.note.trim() ? <p className="whitespace-pre-line">{e.note.trim()}</p> : <Missing>Aucune</Missing>}
+                </StepPart>
+              </>
+            )}
+          </fieldset>
+        </main>
         <div className="bottom-safe fixed inset-x-0 z-30 px-3">
           <div className="mx-auto max-w-3xl space-y-2">
-            {err && <p className="rounded-2xl bg-red-100 p-3 text-sm text-red-800 shadow-lg" role="alert">{err}</p>}
-            <Button className="w-full shadow-lg" onClick={() => void onSave()} disabled={!!busy}>
-              <Icon name="check" size={20} /> {busy || (isNew && people.length > 1 ? `Enregistrer pour ${people.length} personnes` : 'Enregistrer')}
-            </Button>
+            {errBar}
+            <div className="flex gap-2">
+              {step > 0 && (
+                <Button variant="secondary" className="shadow-lg" onClick={() => go(step - 1)}>
+                  Retour
+                </Button>
+              )}
+              {step < LAST ? (
+                <Button className="flex-1 shadow-lg" onClick={() => go(step + 1)}>
+                  {step === LAST - 1 ? 'Voir le récapitulatif' : 'Continuer'} <Icon name="chevron" size={18} />
+                </Button>
+              ) : (
+                <Button className="flex-1 shadow-lg" disabled={!!busy} onClick={() => void onSave()}>
+                  <Icon name="check" size={20} /> {busy || (people.length > 1 ? `Enregistrer pour ${people.length} personnes` : 'Enregistrer')}
+                </Button>
+              )}
+            </div>
           </div>
         </div>
+      </>
+    )
+
+  return (
+    <>
+      <Header title={e.employeeName || 'Heures'} subtitle={formatDate(e.date)} left={guardedBack} />
+      <PageColumns
+        top={
+          !canEdit && (
+            <p className="rounded-2xl bg-amber-100 p-3 text-sm text-amber-900">Seuls le patron et la personne qui a saisi ces heures peuvent les modifier.</p>
+          )
+        }
+        main={
+          <fieldset disabled={!!busy} className="min-w-0 space-y-3">
+            <section className={box}>
+              <CompactSection title="Heures" canEdit={canEdit} editing={editing === 'times'} onEdit={() => setEditing('times')} onDone={() => setEditing(null)} edit={timesBlock}>
+                <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:flex sm:flex-wrap">
+                  <Fact title="Total" value={<span className="text-2xl text-vert">{formatMinutes(minutes)}</span>} />
+                  <Fact title="Date" value={formatDate(e.date)} />
+                  <Fact title="Horaire" value={timeLabel} sub={e.breakMinutes ? `pause ${e.breakMinutes} min` : 'sans pause'} />
+                </div>
+              </CompactSection>
+            </section>
+            <section className={box}>
+              <CompactSection title="Personne" canEdit={canEdit} editing={editing === 'people'} onEdit={() => setEditing('people')} onDone={() => setEditing(null)} edit={peopleBlock}>
+                <p className="text-lg font-bold">{(editingFree ? e.employeeName : people[0]?.name) || <Missing>à choisir</Missing>}</p>
+              </CompactSection>
+            </section>
+            <section className={`${box} divide-y divide-vert/10 py-3`}>
+              <CompactSection title="Déménagement" canEdit={canEdit} editing={editing === 'quote'} onEdit={() => setEditing('quote')} onDone={() => setEditing(null)} edit={quoteBlock}>
+                {linked ? (
+                  <a href={`#/devis/${linked.id}`} className="font-semibold text-vert underline">
+                    {linkedLabel}
+                    {linked.moveDate ? ` · ${formatDate(linked.moveDate)}` : ''}
+                  </a>
+                ) : (
+                  <Missing>Aucun (dépôt, entretien…)</Missing>
+                )}
+              </CompactSection>
+              <CompactSection title="Remarque" canEdit={canEdit} editing={editing === 'note'} onEdit={() => setEditing('note')} onDone={() => setEditing(null)} edit={noteBlock}>
+                {e.note.trim() ? <p className="whitespace-pre-line">{e.note.trim()}</p> : <Missing>Aucune</Missing>}
+              </CompactSection>
+            </section>
+          </fieldset>
+        }
+        side={
+          canEdit && (
+            <Button variant="danger" className="w-full" onClick={() => void onDelete()} disabled={!!busy}>
+              <Icon name="trash" size={20} /> Supprimer cette saisie
+            </Button>
+          )
+        }
+      />
+      {canEdit && (dirty || err) && (
+        <>
+          <div className="h-24" aria-hidden />
+          <div className="bottom-safe fixed inset-x-0 z-30 px-3">
+            <div className="mx-auto max-w-3xl space-y-2">
+              {errBar}
+              {dirty && (
+                <Button className="w-full shadow-lg" onClick={() => void onSave()} disabled={!!busy}>
+                  <Icon name="check" size={20} /> {busy || 'Enregistrer les modifications'}
+                </Button>
+              )}
+            </div>
+          </div>
+        </>
       )}
     </>
   )
