@@ -147,6 +147,9 @@ export function SideNavLayout({
   ]
   const manage: Item[] = [
     { href: '#/clients', label: 'Clients', icon: 'users', tone: 'vert', match: ['clients', 'client', 'newClient'] },
+    ...(session.member.role === 'owner' || dataMode === 'demo'
+      ? [{ href: '#/revenus', label: 'Revenus', icon: 'chart', tone: 'vert', match: ['revenue'] } satisfies Item]
+      : []),
     { href: '#/export', label: 'Export comptable', icon: 'download', tone: 'ciel', match: ['export'] },
     { href: '#/plus', label: 'Réglages', icon: 'settings', tone: 'vert', match: ['more', 'settings'] },
   ]

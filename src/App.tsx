@@ -18,6 +18,7 @@ import QuoteList from './pages/QuoteList'
 import SettingsPage from './pages/Settings'
 import MorePage from './pages/More'
 import ExportPage from './pages/Export'
+import RevenuePage from './pages/Revenue'
 import ExpenseList from './pages/ExpenseList'
 import ExpenseEditor from './pages/ExpenseEditor'
 import Planning from './pages/Planning'
@@ -113,6 +114,7 @@ function Main() {
       {route.name === 'settings' && <SettingsPage key={route.section} section={route.section} />}
       {route.name === 'more' && <MorePage />}
       {route.name === 'export' && <ExportPage />}
+      {route.name === 'revenue' && <RevenuePage />}
       {route.name === 'invoices' && <InvoiceList />}
       {route.name === 'invoice' && <InvoiceEditor key={route.id} id={route.id} />}
       {route.name === 'expenses' && <ExpenseList />}

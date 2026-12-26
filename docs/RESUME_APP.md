@@ -1,6 +1,6 @@
 # Devis Ginier & Co : résumé complet de l'application
 
-État au 23.12.2026, version **0.29.0**, branche `claude/determined-thompson-ls64vq`.
+État au 23.12.2026, version **0.30.0**, branche `claude/determined-thompson-ls64vq`.
 Pour le détail de chaque fonction : `README.md`. Pour reprendre le travail : `docs/REPRISE.md`.
 
 ## 1. En bref
@@ -77,6 +77,12 @@ Badges : devis à relancer (Accueil), nouvelles demandes, factures en retard.
 - Statuts : brouillon, envoyé, relancé, accepté, refusé, annulé. Numéro `D-AAAA-NNN` donné par la base.
 - Envoi et relance : PDF par partage, WhatsApp ou e-mail, message préparé ; tout est noté dans l'historique.
 - Enregistrement automatique ; flèche de retour qui propose Enregistrer / Ne pas enregistrer / Continuer.
+
+### Revenus (`#/revenus`, patron seulement)
+- Par mois ou par année : résultat = revenus HT (factures − avoirs, date d'émission) − charges (dépenses).
+- TVA : assujetti → charges HT et TVA à reverser = TVA facturée − TVA des tickets ; non assujetti → charges TTC.
+- Facturé / encaissé TTC, devis envoyés (acceptés, refusés, sans suite, en attente), taux d'acceptation,
+  charges par catégorie, mois par mois. Calculs dans `src/lib/revenue.ts` (testés).
 
 ### Factures (`#/factures`, `#/factures/<id>`)
 - Depuis un devis accepté (**une seule facture active par devis**) ou à partir de rien.

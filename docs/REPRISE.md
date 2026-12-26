@@ -1,4 +1,4 @@
-# Reprise du projet (état au 25.12.2026, v0.29.0)
+# Reprise du projet (état au 25.12.2026, v0.30.0)
 
 Document de passage entre deux discussions avec Claude Code. À lire avec `docs/RESUME_APP.md` (résumé de toutes les
 pages et règles), `PLAN.md` (plan et règles) et `README.md` (fonctionnalités détaillées, mise en route, tests).
@@ -41,7 +41,7 @@ suppression d'un devis annulé, heures sans doublon, onglet Employés avec docum
 devis compacte avec boutons Planning / + Dépense / + Heures, volume du devis en m³ seulement, photos facultatives
 dans le formulaire envoyé par lien (stockage privé `request-photos`, vignettes dans la fiche de la demande), fiche de demande refaite (cartes Départ / Arrivée,
 deux colonnes sur ordinateur, composant `src/components/RequestOverview.tsx`) et fiche de devis dans le même style (`src/components/Overview.tsx`
-partagé : cartes de lieu, résumé).
+partagé : cartes de lieu, résumé), page Revenus (`#/revenus`, patron, `src/lib/revenue.ts`).
 
 ## Ce qui est installé en production
 

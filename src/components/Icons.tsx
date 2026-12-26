@@ -33,8 +33,15 @@ export type IconName =
   | 'mail'
   | 'pin'
   | 'inbox'
+  | 'chart'
 
 const PATHS: Record<IconName, ReactNode> = {
+  chart: (
+    <>
+      <path d="M4 4v16h16" />
+      <path d="M8 16v-4M12 16V8M16 16v-6" />
+    </>
+  ),
   home: (
     <>
       <path d="M3.5 10.5 12 3.5l8.5 7" />

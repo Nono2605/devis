@@ -11,6 +11,7 @@ export type Route =
   | { name: 'settings'; section: SettingsSection }
   | { name: 'more' }
   | { name: 'export' }
+  | { name: 'revenue' }
   | { name: 'expenses' }
   | { name: 'expense'; id: string }
   | { name: 'planning' }
@@ -51,6 +52,7 @@ export function parseHash(hash: string): Route {
     return { name: 'settings', section: settings[1] as SettingsSection }
   if (path === '/plus' || path === '/parametres') return { name: 'more' }
   if (path === '/export') return { name: 'export' }
+  if (path === '/revenus') return { name: 'revenue' }
   const expense = /^\/depenses\/([^/]+)$/.exec(path)
   if (expense?.[1]) return { name: 'expense', id: decodeURIComponent(expense[1]) }
   if (path === '/depenses') return { name: 'expenses' }
