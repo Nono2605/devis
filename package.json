@@ -1,10 +1,12 @@
 {
   "name": "devis-ginier",
   "private": true,
-  "version": "0.35.0",
+  "version": "0.36.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/copy-ocr.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/copy-ocr.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
@@ -31,10 +33,12 @@
     "fflate": "^0.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "swissqrbill": "^4.4.4"
+    "swissqrbill": "^4.4.4",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@tesseract.js-data/fra": "^1.0.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

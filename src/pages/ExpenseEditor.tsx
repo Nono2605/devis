@@ -14,6 +14,7 @@ import { Button, Field, TextArea } from '../components/ui'
 import { data, dataMode } from '../data'
 import { useData, useExpenses, useQuotes, useSettings } from '../data/hooks'
 import { formatCHF, formatDate } from '../lib/format'
+import { parseReceipt, readReceiptText } from '../lib/receipt'
 import { uid } from '../lib/id'
 import { compressImage } from '../lib/image'
 import { backTarget, navigate } from '../router'
@@ -81,12 +82,21 @@ function Form({ initial, isNew }: { initial: Expense; isNew: boolean }) {
   const { data: quotes } = useQuotes()
   const { data: all } = useExpenses()
   const [e, setE] = useState<Expense>(initial)
+  /** Dernier état saisi (la lecture du ticket se termine après coup) */
+  const latest = useRef(e)
+  latest.current = e
   const [photo, setPhoto] = useState<Blob | null>(null)
   const [removePhoto, setRemovePhoto] = useState(false)
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
   const [zoom, setZoom] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  /** Lecture du ticket (texte reconnu sur l'appareil) */
+  const [scan, setScan] = useState<{ state: 'idle' | 'reading' | 'done' | 'failed'; progress: number; filled: string[] }>({
+    state: 'idle',
+    progress: 0,
+    filled: [],
+  })
 
   const storedUrl = usePhotoUrl(removePhoto ? null : e.photoPath)
   const localUrl = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo])
@@ -111,13 +121,63 @@ function Form({ initial, isNew }: { initial: Expense; isNew: boolean }) {
     setBusy('Préparation de la photo…')
     setErr('')
     try {
-      setPhoto(await compressImage(file))
+      const img = await compressImage(file)
+      setPhoto(img)
       setRemovePhoto(false)
+      void readTicket(img)
     } catch (x) {
       setErr(x instanceof Error ? x.message : 'Photo illisible')
     } finally {
       setBusy('')
       if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  /** Lit le ticket et remplit les champs encore vides (montant, date, magasin, TVA, catégorie) */
+  async function readTicket(img: Blob) {
+    setScan({ state: 'reading', progress: 0, filled: [] })
+    try {
+      const text = await readReceiptText(img, (p) => setScan((x) => ({ ...x, progress: p })))
+      const found = parseReceipt(text, today(), categories)
+      const filled: string[] = []
+      const x = latest.current
+      const next = { ...x }
+      if (found.amount && !(x.amount > 0)) {
+        next.amount = found.amount
+        filled.push(formatCHF(found.amount))
+      }
+      if (found.date && (x.date === initial.date || !x.date)) {
+        next.date = found.date
+        filled.push(formatDate(found.date))
+      }
+      if (found.supplier && !x.supplier.trim()) {
+        next.supplier = found.supplier
+        filled.push(found.supplier)
+      }
+      if (found.vatAmount && x.vatAmount === null) {
+        next.vatAmount = found.vatAmount
+        filled.push(`TVA ${formatCHF(found.vatAmount)}`)
+      }
+      if (found.category && !x.category) {
+        next.category = found.category
+        filled.push(found.category)
+      }
+      latest.current = next
+      setE(next)
+      setScan({ state: 'done', progress: 1, filled: [...new Set(filled)] })
+    } catch (x) {
+      console.error(x)
+      setScan({ state: 'failed', progress: 0, filled: [] })
+    }
+  }
+
+  async function readStoredTicket() {
+    if (photo) return readTicket(photo)
+    if (!photoUrl) return
+    try {
+      readTicket(await (await fetch(photoUrl)).blob())
+    } catch {
+      setScan({ state: 'failed', progress: 0, filled: [] })
     }
   }
 
@@ -200,6 +260,37 @@ function Form({ initial, isNew }: { initial: Expense; isNew: boolean }) {
         )}
     </>
   )
+  const scanBox =
+    scan.state === 'reading' ? (
+      <div className="flex items-center gap-3 rounded-2xl bg-vert/5 p-3 text-sm text-vert ring-1 ring-vert/15" role="status">
+        <span className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-vert/25 border-t-vert" />
+        <span className="flex-1">Lecture du ticket… {Math.round(scan.progress * 100)} %</span>
+      </div>
+    ) : scan.state === 'done' ? (
+      <div className="rounded-2xl bg-vert/5 p-3 text-sm ring-1 ring-vert/15" role="status">
+        {scan.filled.length ? (
+          <>
+            <p className="font-semibold text-vert">Lu sur le ticket : {scan.filled.join(' · ')}</p>
+            <p className="mt-0.5 text-encre/60">Vérifiez aux étapes suivantes : la lecture peut se tromper.</p>
+          </>
+        ) : (
+          <p className="text-encre/70">Rien de sûr n’a pu être lu sur ce ticket : saisissez les informations à la main.</p>
+        )}
+      </div>
+    ) : scan.state === 'failed' ? (
+      <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-950 ring-1 ring-amber-200" role="status">
+        Lecture du ticket impossible sur cet appareil : saisissez les informations à la main.
+      </p>
+    ) : hasPhoto && photoUrl ? (
+      <button
+        type="button"
+        onClick={() => void readStoredTicket()}
+        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-white text-sm font-semibold text-vert ring-1 ring-vert/15 hover:bg-vert/5"
+      >
+        🔍 Lire le ticket (montant, date, magasin)
+      </button>
+    ) : null
+
   const amountBlock = (
     <>
         <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-vert/10">
@@ -364,7 +455,11 @@ function Form({ initial, isNew }: { initial: Expense; isNew: boolean }) {
           {current.key === 'photo' && (
             <>
               {photoBlock}
-              <p className="px-1 text-sm text-encre/60">Facultatif mais conseillé : la photo sert de justificatif pour la comptabilité.</p>
+              {scanBox}
+              <p className="px-1 text-sm text-encre/60">
+                Facultatif mais conseillé : la photo sert de justificatif. Le montant, la date et le magasin sont lus sur le ticket quand c’est
+                possible.
+              </p>
             </>
           )}
           {current.key === 'montant' && amountBlock}
@@ -448,6 +543,7 @@ function Form({ initial, isNew }: { initial: Expense; isNew: boolean }) {
       <main className="mx-auto max-w-3xl space-y-4 p-3 pb-28">
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(x) => void onFile(x.target.files?.[0])} />
         {photoBlock}
+        {scanBox}
         {amountBlock}
         {categoryBlock}
         {paymentBlock}

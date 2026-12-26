@@ -33,6 +33,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // lecture des tickets : chargée seulement quand on scanne (plusieurs Mo)
+        globIgnores: ['ocr/**'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         // notifications push (réception et ouverture de l'app au toucher)
         importScripts: ['push-sw.js'],
