@@ -3,8 +3,8 @@ import { useSession } from '../App'
 import { usePhotoUrl } from '../components/ExpenseBits'
 import { BackLink, Header } from '../components/Header'
 import { GuardedBack } from '../components/LeaveGuard'
-import { Fact } from '../components/Overview'
-import { Missing } from '../components/QuoteFields'
+import { box, Fact, PageColumns, Tag } from '../components/Overview'
+import { CompactSection, Missing } from '../components/QuoteFields'
 import { StepPart, StepProgress } from '../components/Steps'
 import { Icon } from '../components/Icons'
 import { today } from '../components/InvoiceBits'
@@ -62,6 +62,8 @@ export default function ExpenseEditor({ id }: { id: string }) {
   }
   return <Form initial={initial} isNew={isNew} />
 }
+
+const CARD = 'rounded-2xl bg-white p-4 shadow-sm ring-1 ring-vert/10'
 
 const PAYMENTS: ExpensePayment[] = ['card', 'cash', 'transfer', 'personal']
 
@@ -226,38 +228,42 @@ function Form({ initial, isNew }: { initial: Expense; isNew: boolean }) {
 
   const photoBlock = (
     <>
-        {hasPhoto && photoUrl ? (
-          <div className="relative overflow-hidden rounded-2xl bg-encre/5 shadow-sm ring-1 ring-vert/10">
-            <button type="button" className="block w-full" onClick={() => setZoom(true)} aria-label="Agrandir la photo">
-              <img src={photoUrl} alt="Photo du ticket" className="mx-auto max-h-72 w-full object-contain" />
-            </button>
-            <div className="absolute right-2 bottom-2 flex gap-2">
-              <button type="button" onClick={() => fileRef.current?.click()} className="min-h-10 rounded-full bg-white/95 px-3 text-sm font-semibold text-vert shadow">
-                Remplacer
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPhoto(null)
-                  setRemovePhoto(true)
-                }}
-                className="min-h-10 rounded-full bg-white/95 px-3 text-sm font-semibold text-red-700 shadow"
-              >
-                Retirer
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="flex min-h-36 w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-terre/40 bg-terre/5 text-terre"
-          >
-            <Icon name="camera" size={34} />
-            <span className="font-semibold">{hasPhoto ? 'Chargement de la photo…' : 'Photographier le ticket'}</span>
-            <span className="text-sm text-encre/50">ou choisir dans la galerie</span>
+      {hasPhoto && photoUrl ? (
+        <section className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-vert/10">
+          <button type="button" className="block w-full bg-encre/5" onClick={() => setZoom(true)} aria-label="Agrandir la photo">
+            <img src={photoUrl} alt="Photo du ticket" className="mx-auto max-h-[26rem] w-full object-contain" />
           </button>
-        )}
+          <div className="grid grid-cols-3 divide-x divide-vert/10 border-t border-vert/10">
+            <button type="button" onClick={() => setZoom(true)} className="flex min-h-12 items-center justify-center gap-1.5 text-sm font-semibold text-vert hover:bg-vert/5">
+              <Icon name="image" size={18} /> Agrandir
+            </button>
+            <button type="button" onClick={() => fileRef.current?.click()} className="flex min-h-12 items-center justify-center gap-1.5 text-sm font-semibold text-vert hover:bg-vert/5">
+              <Icon name="camera" size={18} /> Remplacer
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPhoto(null)
+                setRemovePhoto(true)
+                setScan({ state: 'idle', progress: 0, filled: [] })
+              }}
+              className="flex min-h-12 items-center justify-center gap-1.5 text-sm font-semibold text-red-700 hover:bg-red-50"
+            >
+              <Icon name="trash" size={18} /> Retirer
+            </button>
+          </div>
+        </section>
+      ) : (
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          className="flex min-h-36 w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-terre/40 bg-terre/5 text-terre"
+        >
+          <Icon name="camera" size={34} />
+          <span className="font-semibold">{hasPhoto ? 'Chargement de la photo…' : 'Photographier le ticket'}</span>
+          <span className="text-sm text-encre/50">ou choisir dans la galerie</span>
+        </button>
+      )}
     </>
   )
   const scanBox =
@@ -291,9 +297,9 @@ function Form({ initial, isNew }: { initial: Expense; isNew: boolean }) {
       </button>
     ) : null
 
-  const amountBlock = (
+  const amountBlock = (boxed = true) => (
     <>
-        <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-vert/10">
+        <section className={`grid grid-cols-2 gap-3 ${boxed ? CARD : ''}`}>
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-encre/70">Montant TTC (CHF)</span>
             <NumberInput value={e.amount} onChange={(n) => set({ amount: n })} placeholder="0.00" className="text-lg font-semibold" aria-label="Montant TTC" />
@@ -324,9 +330,9 @@ function Form({ initial, isNew }: { initial: Expense; isNew: boolean }) {
         </section>
     </>
   )
-  const categoryBlock = (
+  const categoryBlock = (boxed = true) => (
     <>
-        <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-vert/10">
+        <section className={boxed ? CARD : ''}>
           <h2 className="mb-2 text-sm font-medium text-encre/70">Catégorie</h2>
           <div className="flex flex-wrap gap-2">
             {categories.map((c) => (
@@ -347,9 +353,9 @@ function Form({ initial, isNew }: { initial: Expense; isNew: boolean }) {
         </section>
     </>
   )
-  const paymentBlock = (
+  const paymentBlock = (boxed = true) => (
     <>
-        <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-vert/10">
+        <section className={boxed ? CARD : ''}>
           <h2 className="mb-2 text-sm font-medium text-encre/70">Payé avec</h2>
           <div className="grid grid-cols-2 gap-2">
             {PAYMENTS.map((p) => (
@@ -383,9 +389,9 @@ function Form({ initial, isNew }: { initial: Expense; isNew: boolean }) {
         </section>
     </>
   )
-  const detailsBlock = (
+  const detailsBlock = (boxed = true) => (
     <>
-        <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-vert/10">
+        <section className={`space-y-3 ${boxed ? CARD : ''}`}>
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-encre/70">Déménagement concerné (facultatif)</span>
             <select
@@ -409,6 +415,8 @@ function Form({ initial, isNew }: { initial: Expense; isNew: boolean }) {
 
   // ---------------------------------------------------------------- étapes (nouvelle dépense)
   const [step, setStep] = useState(0)
+  /** Partie de la fiche ouverte en modification (dépense existante) */
+  const [editing, setEditing] = useState<'amount' | 'category' | 'payment' | 'details' | null>(null)
   const blocker = (i: number) =>
     STEPS[i]?.key === 'montant' && !(e.amount > 0) ? 'Indiquez le montant du ticket.' : STEPS[i]?.key === 'montant' && !e.date ? 'Indiquez la date du ticket.' : ''
   function go(next: number) {
@@ -444,6 +452,12 @@ function Form({ initial, isNew }: { initial: Expense; isNew: boolean }) {
     />
   )
 
+  const zoomView = zoom && photoUrl && (
+    <button type="button" className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-2" onClick={() => setZoom(false)} aria-label="Fermer la photo">
+      <img src={photoUrl} alt="Photo du ticket" className="max-h-full max-w-full object-contain" />
+    </button>
+  )
+
   if (isNew)
     return (
       <>
@@ -462,10 +476,10 @@ function Form({ initial, isNew }: { initial: Expense; isNew: boolean }) {
               </p>
             </>
           )}
-          {current.key === 'montant' && amountBlock}
-          {current.key === 'categorie' && categoryBlock}
-          {current.key === 'paiement' && paymentBlock}
-          {current.key === 'details' && detailsBlock}
+          {current.key === 'montant' && amountBlock()}
+          {current.key === 'categorie' && categoryBlock()}
+          {current.key === 'paiement' && paymentBlock()}
+          {current.key === 'details' && detailsBlock()}
           {current.key === 'resume' && (
             <>
               <StepPart title="Photo" onEdit={() => go(stepOf('photo'))}>
@@ -529,47 +543,89 @@ function Form({ initial, isNew }: { initial: Expense; isNew: boolean }) {
             </div>
           </div>
         </div>
-      {zoom && photoUrl && (
-        <button type="button" className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-2" onClick={() => setZoom(false)} aria-label="Fermer la photo">
-          <img src={photoUrl} alt="Photo du ticket" className="max-h-full max-w-full object-contain" />
-        </button>
-      )}
+      {zoomView}
       </>
     )
 
   return (
     <>
       <Header title={e.supplier || 'Dépense'} subtitle={formatDate(e.date)} left={guardedBack} />
-      <main className="mx-auto max-w-3xl space-y-4 p-3 pb-28">
-        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(x) => void onFile(x.target.files?.[0])} />
-        {photoBlock}
-        {scanBox}
-        {amountBlock}
-        {categoryBlock}
-        {paymentBlock}
-        {detailsBlock}
+      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(x) => void onFile(x.target.files?.[0])} />
+      <PageColumns
+        top={
+          <>
+            {err && <ErrorBox message={err} />}
+            {photoBlock}
+            {scanBox}
+          </>
+        }
+        main={
+          <>
+            <section className={box}>
+              <CompactSection title="Ticket" editing={editing === 'amount'} onEdit={() => setEditing('amount')} onDone={() => setEditing(null)} edit={amountBlock(false)}>
+                <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:flex sm:flex-wrap">
+                  <Fact
+                    title="Montant TTC"
+                    value={<span className="text-vert tabular-nums">{formatCHF(e.amount)}</span>}
+                    sub={e.vatAmount ? `dont TVA ${formatCHF(e.vatAmount)}` : 'TVA non indiquée'}
+                  />
+                  <Fact title="Date" value={formatDate(e.date)} />
+                  <div className="col-span-2">
+                    <Fact title="Fournisseur" value={e.supplier.trim() || <Missing>non indiqué</Missing>} />
+                  </div>
+                </div>
+              </CompactSection>
+            </section>
 
-        {err && <ErrorBox message={err} />}
+            <section className={`${box} divide-y divide-vert/10 py-3`}>
+              <CompactSection title="Catégorie" editing={editing === 'category'} onEdit={() => setEditing('category')} onDone={() => setEditing(null)} edit={categoryBlock(false)}>
+                {e.category ? <Tag>{e.category}</Tag> : <Missing>Aucune</Missing>}
+              </CompactSection>
+              <CompactSection title="Payé avec" editing={editing === 'payment'} onEdit={() => setEditing('payment')} onDone={() => setEditing(null)} edit={paymentBlock(false)}>
+                <p className="font-medium">{EXPENSE_PAYMENT_LABELS[e.payment]}</p>
+                {e.payment === 'personal' && (
+                  <p className={`text-sm ${e.reimbursedAt ? 'text-vert' : 'text-amber-800'}`}>
+                    {e.reimbursedAt ? `Remboursé le ${formatDate(e.reimbursedAt)}` : 'À rembourser'}
+                  </p>
+                )}
+              </CompactSection>
+            </section>
 
-        {canDelete && (
-          <Button variant="danger" className="w-full" onClick={() => void onDelete()} disabled={!!busy}>
-            <Icon name="trash" size={20} /> Supprimer la dépense
-          </Button>
-        )}
-      </main>
+            <section className={box}>
+              <CompactSection title="Détails" editing={editing === 'details'} onEdit={() => setEditing('details')} onDone={() => setEditing(null)} edit={detailsBlock(false)}>
+                {quote ? (
+                  <a href={`#/devis/${quote.id}`} className="font-semibold text-vert underline">
+                    {quote.number} · {quote.clientName || 'Client non renseigné'}
+                    {quote.moveDate ? ` · ${formatDate(quote.moveDate)}` : ''}
+                  </a>
+                ) : (
+                  <Missing>Aucun déménagement lié</Missing>
+                )}
+                {e.note.trim() && <p className="mt-2 text-sm whitespace-pre-line text-encre/70">{e.note.trim()}</p>}
+              </CompactSection>
+            </section>
+          </>
+        }
+        side={
+          canDelete && (
+            <Button variant="danger" className="w-full" onClick={() => void onDelete()} disabled={!!busy}>
+              <Icon name="trash" size={20} /> Supprimer la dépense
+            </Button>
+          )
+        }
+      />
 
-      <div className="bottom-safe fixed inset-x-0 z-30 px-3">
-        <div className="mx-auto max-w-3xl">
-          <Button className="w-full shadow-lg" onClick={() => void onSave()} disabled={!!busy}>
-            <Icon name="check" size={20} /> {busy || 'Enregistrer'}
-          </Button>
+      {dirty && <div className="h-24" aria-hidden />}
+      {dirty && (
+        <div className="bottom-safe fixed inset-x-0 z-30 px-3">
+          <div className="mx-auto max-w-3xl">
+            <Button className="w-full shadow-lg" onClick={() => void onSave()} disabled={!!busy}>
+              <Icon name="check" size={20} /> {busy || 'Enregistrer les modifications'}
+            </Button>
+          </div>
         </div>
-      </div>
-      {zoom && photoUrl && (
-        <button type="button" className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-2" onClick={() => setZoom(false)} aria-label="Fermer la photo">
-          <img src={photoUrl} alt="Photo du ticket" className="max-h-full max-w-full object-contain" />
-        </button>
       )}
+      {zoomView}
     </>
   )
 }
