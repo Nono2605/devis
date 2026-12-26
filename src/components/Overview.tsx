@@ -182,3 +182,29 @@ export function PriceBlock({ totals, label, details }: { totals: Totals; label: 
     </div>
   )
 }
+
+const contactChip = 'flex min-h-11 items-center gap-2 rounded-xl border border-vert/25 px-3 text-sm font-semibold text-vert'
+
+/** Client : nom, adresse, boutons appel et e-mail */
+export function ClientCard({ name, lines, phone, email }: { name: string; lines: string[]; phone?: string; email?: string }) {
+  return (
+    <div>
+      <p className="text-lg leading-tight font-bold">{name}</p>
+      {lines.length > 0 && <p className="text-sm text-encre/60">{lines.join(', ')}</p>}
+      {(phone || email) && (
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+          {phone && (
+            <a href={`tel:${phone.replace(/\s/g, '')}`} className={contactChip}>
+              <Icon name="phone" size={18} /> {phone}
+            </a>
+          )}
+          {email && (
+            <a href={`mailto:${email}`} className={`${contactChip} min-w-0`}>
+              <Icon name="mail" size={18} /> <span className="truncate">{email}</span>
+            </a>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
