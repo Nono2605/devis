@@ -5,11 +5,14 @@ import { today } from '../components/InvoiceBits'
 import { downloadMovesIcs } from '../components/PlanningBits'
 import { ErrorBox } from '../components/QuoteCard'
 import { Toggle } from '../components/ui'
+import { box, ClientCard, Fact, label, PageColumns, placeTags, Route, RouteCard } from '../components/Overview'
+import { Missing } from '../components/QuoteFields'
+import { hasAddress, postal } from '../lib/address'
 import { data } from '../data'
 import { useQuotes, useSettings } from '../data/hooks'
 import { formatCHF } from '../lib/format'
 import { monthLabel, shiftMonth } from '../lib/months'
-import { dayLabel, mapsUrl, monthGrid, plannedMoves, quoteDuration, timeLabel } from '../lib/planning'
+import { dayLabel, monthGrid, plannedMoves, quoteDuration, timeLabel } from '../lib/planning'
 import { TeamWhatsApp } from '../components/TeamWhatsApp'
 import type { Employee, Quote, QuoteSummary } from '../types'
 
@@ -65,9 +68,10 @@ export default function Planning() {
           </HeaderAction>
         }
       />
-      <main className="mx-auto max-w-3xl space-y-3 p-3">
-        {error && <ErrorBox message={error} onRetry={reload} />}
-
+      <PageColumns
+        top={
+          <>
+            {error && <ErrorBox message={error} onRetry={reload} />}
         <section className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-vert/10">
           <div className="flex items-center justify-between bg-vert px-2 py-1.5 text-creme-2">
             <button type="button" className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-white/15" aria-label="Mois précédent" onClick={() => goMonth(-1)}>
@@ -121,23 +125,32 @@ export default function Planning() {
             <Toggle label="Afficher aussi les devis en attente de réponse" checked={withPending} onChange={setWithPending} />
           </div>
         </section>
-
-        <h2 className="px-1 pt-1 font-titre text-lg text-vert">{dayLabel(selected)}</h2>
+          </>
+        }
+        main={
+          <>
+        <h2 id="jour-choisi" className="scroll-mt-20 px-1 pt-1 font-titre text-lg text-vert">{dayLabel(selected)}</h2>
         {loading ? (
           <p className="px-1 text-sm text-encre/60">Chargement…</p>
         ) : ofDay.length === 0 ? (
           <p className="rounded-2xl bg-white p-4 text-sm text-encre/60 shadow-sm ring-1 ring-vert/10">Aucun déménagement ce jour-là.</p>
         ) : (
-          ofDay.map((q) => <MoveCard key={q.id} move={q} employees={settings.employees} />)
+          <div className="space-y-6">{ofDay.map((q) => <MoveCard key={q.id} move={q} employees={settings.employees} />)}</div>
         )}
 
-        {ofMonth.length > 0 && (
+          </>
+        }
+        side={
+          ofMonth.length > 0 && (
           <>
-            <h2 className="px-1 pt-2 font-titre text-lg text-vert">Tout le mois</h2>
+            <h2 className="px-1 pt-1 font-titre text-lg text-vert">Tout le mois</h2>
             <ul className="divide-y divide-vert/10 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-vert/10">
               {ofMonth.map((q) => (
                 <li key={q.id}>
-                  <button type="button" onClick={() => setSelected(q.moveDate)} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left hover:bg-creme">
+                  <button type="button" onClick={() => {
+                      setSelected(q.moveDate)
+                      document.getElementById('jour-choisi')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left hover:bg-creme">
                     <span className="w-12 shrink-0 text-center">
                       <span className="block font-titre text-lg leading-none text-vert">{Number(q.moveDate.slice(8))}</span>
                       <span className="text-xs text-encre/60">{q.moveTime || '08:00'}</span>
@@ -152,8 +165,9 @@ export default function Planning() {
               ))}
             </ul>
           </>
-        )}
-      </main>
+        )
+        }
+      />
     </>
   )
 }
@@ -181,98 +195,71 @@ function MoveCard({ move: q, employees }: { move: QuoteSummary; employees: Emplo
     }
   }
 
-  const places = full
-    ? [
-        { label: 'Départ', p: full.origin },
-        { label: 'Arrivée', p: full.destination },
-      ]
-    : [
-        { label: 'Départ', p: { address: q.originAddress, floor: '', elevator: false } },
-        { label: 'Arrivée', p: { address: q.destAddress, floor: '', elevator: false } },
-      ]
+  const place = (k: 'origin' | 'destination', fallback: string) => {
+    const p = full?.[k]
+    if (p) return { address: hasAddress(p) ? p : null, tags: placeTags(p) }
+    return { address: fallback.trim() ? postal({ address: fallback }) : null, tags: [] }
+  }
+  const from = place('origin', q.originAddress)
+  const to = place('destination', q.destAddress)
+  const pending = isPending(q)
 
   return (
-    <article className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-vert/10">
-      <div className={`flex items-center gap-3 px-3 py-2 ${isPending(q) ? 'bg-amber-50' : 'bg-vert/5'}`}>
-        <span className="inline-flex items-center gap-1 rounded-full bg-vert px-2.5 py-1 text-sm font-semibold text-creme-2">
-          <Icon name="clock" size={16} /> {timeLabel(q, full ? quoteDuration(full.lines) : null)}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-sm text-encre/60">
-          {q.number} · {formatCHF(q.total)}
-        </span>
-        {isPending(q) && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">En attente</span>}
-      </div>
-      <div className="space-y-2 p-3">
-        <h3 className="font-titre text-xl text-vert">{q.clientName || 'Client sans nom'}</h3>
-        {!q.moveTime && <p className="text-xs text-encre/50">Heure non précisée : 08:00 par défaut.</p>}
-        <div className="flex flex-wrap gap-2">
-          {q.clientPhone && (
-            <a href={`tel:${q.clientPhone.replace(/\s/g, '')}`} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-creme px-3 text-sm font-medium text-vert">
-              <Icon name="phone" size={18} /> {q.clientPhone}
-            </a>
-          )}
-          {q.clientEmail && (
-            <a href={`mailto:${q.clientEmail}`} className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-xl bg-creme px-3 text-sm font-medium text-vert">
-              <Icon name="mail" size={18} /> <span className="truncate">{q.clientEmail}</span>
-            </a>
-          )}
+    <article className="space-y-2">
+      <section className={`${box} ${pending ? 'ring-amber-300' : ''}`}>
+        <div className="mb-1 flex min-h-9 items-center gap-2">
+          <h3 className={`${label} flex-1`}>{q.number}</h3>
+          {pending && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">En attente de réponse</span>}
         </div>
-        <ul className="space-y-1">
-          {places.map(({ label, p }) => (
-            <li key={label}>
-              {p.address ? (
-                <a href={mapsUrl(p.address)} target="_blank" rel="noreferrer" className="flex min-h-11 items-start gap-2 rounded-xl px-1 py-1.5 hover:bg-creme">
-                  <Icon name="pin" size={18} className="mt-0.5 shrink-0 text-terre" />
-                  <span className="min-w-0 text-sm">
-                    <span className="font-semibold">{label} :</span> {p.address}
-                    {(p.floor || p.elevator) && (
-                      <span className="block text-encre/60">
-                        {[p.floor ? `Étage ${p.floor}` : '', p.elevator ? 'ascenseur' : 'sans ascenseur'].filter(Boolean).join(' · ')}
-                      </span>
-                    )}
-                  </span>
-                </a>
-              ) : (
-                <p className="px-1 text-sm text-encre/50">
-                  {label} : à compléter
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
-        {full?.volume && <p className="text-sm"><span className="font-semibold">Volume :</span> {full.volume}</p>}
-        {full?.notes.trim() && <p className="whitespace-pre-line rounded-xl bg-creme p-2 text-sm">{full.notes.trim()}</p>}
-        {full && !isPending(q) && (
-          <TeamWhatsApp
-            quote={full}
-            contact={{ name: q.clientName, phone: q.clientPhone }}
-            employees={employees}
-            onSent={(who) =>
-              void data
-                .addEvent(q.id, { type: 'note', channel: 'whatsapp', message: `Rendez-vous envoyé sur WhatsApp à ${who}` })
-                .catch(() => undefined)
-            }
-          />
+        <ClientCard name={q.clientName || 'Client sans nom'} lines={[]} phone={q.clientPhone || undefined} email={q.clientEmail || undefined} />
+        <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-10">
+          <Fact title="Horaire" value={timeLabel(q, full ? quoteDuration(full.lines) : null)} sub={q.moveTime ? undefined : 'heure non précisée (08:00)'} />
+          <Fact title="Volume" value={full?.volume.trim() || <Missing>—</Missing>} />
+          <Fact title="Total" value={<span className="text-vert tabular-nums">{formatCHF(q.total)}</span>} />
+        </div>
+        {full && !pending && (
+          <div className="mt-3">
+            <TeamWhatsApp
+              quote={full}
+              contact={{ name: q.clientName, phone: q.clientPhone }}
+              employees={employees}
+              onSent={(who) =>
+                void data
+                  .addEvent(q.id, { type: 'note', channel: 'whatsapp', message: `Rendez-vous envoyé sur WhatsApp à ${who}` })
+                  .catch(() => undefined)
+              }
+            />
+          </div>
         )}
-      </div>
-      {/* Ajout au calendrier : seulement pour un devis accepté */}
-      <div className="grid grid-cols-3 border-t border-vert/10 text-sm font-semibold text-vert">
-        <a href={`#/devis/${encodeURIComponent(q.id)}`} className="flex min-h-12 flex-col items-center justify-center gap-0.5 hover:bg-creme">
-          <Icon name="quote" size={18} /> Devis
-        </a>
-        {isPending(q) ? (
-          <span className="flex min-h-12 items-center justify-center border-x border-vert/10 px-2 text-center text-xs font-normal text-encre/50">
-            Calendrier après acceptation
-          </span>
-        ) : (
-          <button type="button" onClick={() => void toCalendar()} className="flex min-h-12 flex-col items-center justify-center gap-0.5 border-x border-vert/10 hover:bg-creme">
-            <Icon name="calendar" size={18} /> {busy ? '…' : 'Calendrier'}
-          </button>
-        )}
-        <a href={`#/heures/nouveau?date=${q.moveDate}&devis=${encodeURIComponent(q.id)}`} className="flex min-h-12 flex-col items-center justify-center gap-0.5 hover:bg-creme">
-          <Icon name="clock" size={18} /> Heures
-        </a>
-      </div>
+        {/* Ajout au calendrier : seulement pour un devis accepté */}
+        <div className="-mx-4 -mb-4 mt-4 grid grid-cols-3 border-t border-vert/10 text-sm font-semibold text-vert">
+          <a href={`#/devis/${encodeURIComponent(q.id)}`} className="flex min-h-12 flex-col items-center justify-center gap-0.5 hover:bg-creme">
+            <Icon name="quote" size={18} /> Devis
+          </a>
+          {pending ? (
+            <span className="flex min-h-12 items-center justify-center border-x border-vert/10 px-2 text-center text-xs font-normal text-encre/50">
+              Calendrier après acceptation
+            </span>
+          ) : (
+            <button type="button" onClick={() => void toCalendar()} className="flex min-h-12 flex-col items-center justify-center gap-0.5 border-x border-vert/10 hover:bg-creme">
+              <Icon name="calendar" size={18} /> {busy ? '…' : 'Calendrier'}
+            </button>
+          )}
+          <a href={`#/heures/nouveau?date=${q.moveDate}&devis=${encodeURIComponent(q.id)}`} className="flex min-h-12 flex-col items-center justify-center gap-0.5 hover:bg-creme">
+            <Icon name="clock" size={18} /> Heures
+          </a>
+        </div>
+      </section>
+      <Route
+        from={<RouteCard kind="depart" address={from.address} tags={from.tags} empty={<Missing>Adresse de départ à compléter</Missing>} />}
+        to={<RouteCard kind="arrivee" address={to.address} tags={to.tags} empty={<Missing>Adresse d’arrivée à compléter</Missing>} />}
+      />
+      {full?.notes.trim() && (
+        <section className={box}>
+          <h3 className={`${label} mb-1`}>Remarques</h3>
+          <p className="whitespace-pre-line">{full.notes.trim()}</p>
+        </section>
+      )}
     </article>
   )
 }

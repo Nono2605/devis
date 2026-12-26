@@ -6,7 +6,8 @@ import type { ReactNode } from 'react'
 import { addressLines, formatAddress, type PostalAddress } from '../lib/address'
 import { formatCHF } from '../lib/format'
 import type { Totals } from '../lib/totals'
-import type { QuoteLine } from '../types'
+import type { Place, QuoteLine } from '../types'
+import { floorLabel } from '../lib/requests'
 import { mapsUrl } from '../lib/planning'
 import { Icon, type IconName } from './Icons'
 
@@ -87,6 +88,26 @@ export function RouteCard({
       )}
     </section>
   )
+}
+
+/** « 3 » → « 3e étage », « rez » → « Rez-de-chaussée », « 5+ » → « 5e étage et + » */
+export function quoteFloor(f: string): string {
+  const s = f.trim()
+  if (/^rez/i.test(s)) return 'Rez-de-chaussée'
+  const plus = /^(\d+)\s*\+$/.exec(s)
+  if (plus) return `${plus[1]}e étage et +`
+  const n = /^(\d+)\s*(e|er|ème)?$/i.exec(s)
+  if (n) return floorLabel(n[1])
+  return s
+}
+
+/** Étiquettes d'un lieu de devis : étage, avec ou sans ascenseur */
+export function placeTags(place: Pick<Place, 'floor' | 'elevator'>): RouteTag[] {
+  const tags: RouteTag[] = []
+  if (place.floor.trim()) tags.push({ icon: 'building', text: quoteFloor(place.floor) })
+  if (place.elevator) tags.push({ text: 'Avec ascenseur' })
+  else if (place.floor.trim() && !/^rez/i.test(place.floor.trim())) tags.push({ text: 'Sans ascenseur' })
+  return tags
 }
 
 /** Deux lieux reliés : côte à côte avec → sur grand écran, l'un sous l'autre avec ↓ sur téléphone */

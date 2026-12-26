@@ -24,9 +24,9 @@ import { downloadBlob, generateQuotePdf, pdfFileName } from '../pdf/generate'
 import { backTarget, navigate, type QuoteAction } from '../router'
 import { CHANNEL_LABELS, type Channel, type Client, type NewQuoteEvent, type Place, type Quote, type QuoteEvent } from '../types'
 import { EVENT_LABELS } from './eventLabels'
-import { floorLabel, housingFromForm } from '../lib/requests'
+import { housingFromForm } from '../lib/requests'
 import { CompactSection, EditToggle, Missing, PlaceFields, TotalsList } from '../components/QuoteFields'
-import { box, Fact, formatAmount, LinesList, Route, RouteCard, type RouteTag } from '../components/Overview'
+import { box, Fact, formatAmount, LinesList, Route, placeTags, RouteCard } from '../components/Overview'
 import { TeamWhatsApp } from '../components/TeamWhatsApp'
 
 type SaveState = 'saved' | 'pending' | 'saving' | 'error'
@@ -850,17 +850,6 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
   )
 }
 
-/** « 3 » → « 3e étage », « rez » → « Rez-de-chaussée », « 5+ » → « 5e étage et + » */
-function quoteFloor(f: string): string {
-  const s = f.trim()
-  if (/^rez/i.test(s)) return 'Rez-de-chaussée'
-  const plus = /^(\d+)\s*\+$/.exec(s)
-  if (plus) return `${plus[1]}e étage et +`
-  const n = /^(\d+)\s*(e|er|ème)?$/i.exec(s)
-  if (n) return floorLabel(n[1])
-  return s
-}
-
 /** Carte Départ ou Arrivée du devis, avec « Modifier » qui ouvre son adresse, étage et ascenseur */
 function QuotePlaceCard({
   kind,
@@ -880,10 +869,7 @@ function QuotePlaceCard({
   const key = kind === 'depart' ? 'origin' : 'destination'
   const place = quote[key]
   const title = kind === 'depart' ? 'Départ' : 'Arrivée'
-  const tags: RouteTag[] = []
-  if (place.floor.trim()) tags.push({ icon: 'building', text: quoteFloor(place.floor) })
-  if (place.elevator) tags.push({ text: 'Avec ascenseur' })
-  else if (place.floor.trim() && !/^rez/i.test(place.floor.trim())) tags.push({ text: 'Sans ascenseur' })
+  const tags = placeTags(place)
   return (
     <RouteCard
       kind={kind}
