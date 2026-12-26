@@ -37,6 +37,7 @@ const quote: Quote = {
   origin: { address: 'Rue A 1', zip: '1204', city: 'Genève', country: 'CH', floor: '', elevator: false },
   destination: { address: 'Rue B 2', zip: '1212', city: 'Lancy', country: 'CH', floor: '', elevator: false },
   moveDate: '2027-01-14',
+  inventory: [],
   moveTime: '',
   moveEndTime: '',
   volume: '',

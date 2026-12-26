@@ -119,6 +119,20 @@ export interface Place {
   elevator: boolean
 }
 
+/** Objet de l'inventaire d'un déménagement (dimensions en cm, texte libre : « 200 », « env. 80 ») */
+export interface InventoryItem {
+  id: string
+  name: string
+  quantity: number
+  length: string
+  width: string
+  height: string
+  description: string
+  fragile: boolean
+  /** À démonter / remonter */
+  dismantle: boolean
+}
+
 export type QuoteSource = 'manual' | 'site' | 'whatsapp'
 
 export interface Quote {
@@ -136,6 +150,8 @@ export interface Quote {
   volume: string
   notes: string
   lines: QuoteLine[]
+  /** Inventaire des objets (facultatif) ; en annexe du PDF s'il n'est pas vide */
+  inventory: InventoryItem[]
   discount: number
   /** Taux de TVA ; null = pas de TVA */
   vatRate: number | null

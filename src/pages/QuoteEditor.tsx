@@ -1,3 +1,5 @@
+import { InventoryEditor, InventoryList } from '../components/InventoryEditor'
+import { itemCount } from '../lib/inventory'
 import { GuardedBack } from '../components/LeaveGuard'
 import { restoreContent, sameContent } from '../lib/dirty'
 import { formatAddress, hasAddress } from '../lib/address'
@@ -38,7 +40,7 @@ interface Loaded {
 }
 
 const contactChip = 'flex min-h-11 items-center gap-2 rounded-xl border border-vert/25 px-3 text-sm font-semibold text-vert'
-type EditPart = 'client' | 'move' | 'origin' | 'destination' | 'lines' | 'price' | 'notes'
+type EditPart = 'client' | 'move' | 'origin' | 'destination' | 'lines' | 'price' | 'inventory' | 'notes'
 const tile =
   'flex min-h-20 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-2 text-center ring-1 ring-vert/20 hover:bg-creme active:bg-creme'
 
@@ -203,6 +205,7 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
   }, [persist])
 
   const totals = computeTotals(quote.lines, quote.discount, quote.vatRate)
+  const inventoryCount = itemCount(quote.inventory ?? [])
   /** Durée prévue d'après les lignes en heures (planning et calendrier) */
   const duration = quoteDuration(quote.lines)
   const shownLines = quote.lines.filter((l) => l.description.trim() || l.unitPrice)
@@ -655,6 +658,26 @@ function Editor({ initial, action }: { initial: Loaded; action?: QuoteAction }) 
                       <p className="text-2xl font-bold whitespace-nowrap text-vert tabular-nums">{formatCHF(totals.total)}</p>
                     </div>
                   </div>
+                </CompactSection>
+              </section>
+
+              <section className={box}>
+                <CompactSection
+                  title={inventoryCount ? `Inventaire · ${inventoryCount} objet${inventoryCount > 1 ? 's' : ''}` : 'Inventaire'}
+                  canEdit={!lock}
+                  editing={editing === 'inventory'}
+                  onEdit={() => setEditing('inventory')}
+                  onDone={() => setEditing(null)}
+                  edit={<InventoryEditor items={quote.inventory} onChange={(items) => set('inventory', items)} />}
+                >
+                  <InventoryList
+                    items={quote.inventory}
+                    empty={
+                      <p className="text-sm">
+                        <Missing>Aucun objet (facultatif, en annexe du PDF)</Missing>
+                      </p>
+                    }
+                  />
                 </CompactSection>
               </section>
 

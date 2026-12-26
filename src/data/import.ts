@@ -4,6 +4,7 @@
  * - version 2 : clients, devis et événements séparés.
  * Les clients sont dédoublonnés (téléphone, puis e-mail, puis nom).
  */
+import { cleanInventory } from '../lib/inventory'
 import { uid } from '../lib/id'
 import type { Client, EventType, Quote, QuoteEvent, QuoteStatus } from '../types'
 import { blankClient, blankPlace, emptyLine, mergeSettings } from './defaults'
@@ -78,6 +79,7 @@ function parseQuote(raw: Obj, clientId: string | null): Quote {
     moveEndTime: time(raw.moveEndTime),
     volume: str(raw.volume),
     notes: str(raw.notes),
+    inventory: cleanInventory(raw.inventory),
     lines: lines.length
       ? lines.map((l) => ({
           id: id(l.id),

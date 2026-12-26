@@ -7,7 +7,7 @@ const quote: Quote = {
   origin: { address: 'Rue A 1, 1204 Genève', zip: '', city: '', country: 'CH', floor: '3', elevator: false },
   destination: { address: 'Chemin B 2, 1212 Lancy', zip: '', city: '', country: 'CH', floor: '', elevator: false },
   moveDate: '2027-07-14', moveTime: '', moveEndTime: '', volume: '25 m³', notes: 'Piano; attention',
-  lines: [], discount: 0, vatRate: null, validUntil: '', source: 'manual', noReminder: false, autoReminder: false, createdAt: '', updatedAt: '',
+  lines: [], inventory: [], discount: 0, vatRate: null, validUntil: '', source: 'manual', noReminder: false, autoReminder: false, createdAt: '', updatedAt: '',
 }
 const client = { id: 'c1', name: 'Mme Dupont', phone: '079 123 45 67', email: 'dupont@example.ch' } as Client
 

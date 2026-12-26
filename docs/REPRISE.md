@@ -1,4 +1,4 @@
-# Reprise du projet (état au 25.12.2026, v0.41.0)
+# Reprise du projet (état au 25.12.2026, v0.42.0)
 
 Document de passage entre deux discussions avec Claude Code. À lire avec `docs/RESUME_APP.md` (résumé de toutes les
 pages et règles), `PLAN.md` (plan et règles) et `README.md` (fonctionnalités détaillées, mise en route, tests).
@@ -62,7 +62,9 @@ de l'utilisateur ; les fonctions répondent toujours à un GET avec leur version
    ensuite plus jamais : factures à garder 10 ans). Photos des tickets : Storage → `receipts`.
 2. Demandes (`docs/site-formulaire.md`) : l'extrait dans `site.js` du site (avec le client). Ensuite retirer le
    bandeau « À venir » de `src/pages/RequestList.tsx`.
-3. À lancer : `20270106090000_request_photos.sql` (photos du formulaire par lien) **et redéployer la fonction
+3. À lancer : `20270107090000_quote_inventory.sql` (inventaire des objets des devis ; sans elle, l'inventaire n'est pas
+   enregistré) **et redéployer la fonction `demande`** (inventaire du formulaire client).
+   À lancer : `20270106090000_request_photos.sql` (photos du formulaire par lien) **et redéployer la fonction
    `demande`** (coller `supabase/dashboard/demande.ts`, JWT désactivé) : sans la migration, les demandes passent mais
    les photos ne peuvent pas être envoyées.
    À lancer : `20270105090000_employee_documents.sql` (documents des employés, patron seulement).

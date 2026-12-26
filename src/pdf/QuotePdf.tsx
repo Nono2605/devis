@@ -1,9 +1,17 @@
 import { addressLines } from '../lib/address'
-import { Document, Page, Text, View } from '@react-pdf/renderer'
+import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
+import { dimsLabel, filledItems, formatM3, inventoryVolume, itemCount, itemFlags } from '../lib/inventory'
 import { formatDate } from '../lib/format'
 import { computeTotals } from '../lib/totals'
 import type { Client, Place, Quote, Settings } from '../types'
 import { Brand, LinesTable, s, TotalsBlock } from './common'
+
+const inv = StyleSheet.create({
+  qty: { width: 34 },
+  name: { flex: 1.4, paddingRight: 6 },
+  dims: { width: 105, paddingRight: 6 },
+  notes: { flex: 1.6 },
+})
 
 function placeText(p: Place): string {
   const lines = addressLines(p)
@@ -16,6 +24,9 @@ function placeText(p: Place): string {
 export function QuotePdf({ quote, client, settings }: { quote: Quote; client: Client | null; settings: Settings }) {
   const t = computeTotals(quote.lines, quote.discount, quote.vatRate)
   const c = settings.company
+  const inventory = filledItems(quote.inventory ?? [])
+  const count = itemCount(inventory)
+  const vol = inventoryVolume(inventory)
   return (
     <Document title={`Devis ${quote.number}`} author={c.name} language="fr-CH">
       <Page size="A4" style={s.page}>
@@ -82,6 +93,58 @@ export function QuotePdf({ quote, client, settings }: { quote: Quote; client: Cl
           <Text render={({ pageNumber, totalPages }) => `Devis ${quote.number} · ${pageNumber}/${totalPages}`} />
         </View>
       </Page>
+
+      {/* Inventaire (facultatif) : sur une page à part, après le devis */}
+      {inventory.length > 0 ? (
+        <Page size="A4" style={s.page}>
+          <View style={s.header}>
+            <Brand company={c} logo={settings.logo} withVat={!!quote.vatRate} />
+            <View style={s.titleBox}>
+              <Text style={s.title}>Inventaire</Text>
+              <Text>Devis N° {quote.number}</Text>
+              {client?.name ? <Text style={s.small}>{client.name}</Text> : null}
+              <Text style={s.small}>Déménagement : {quote.moveDate ? formatDate(quote.moveDate) : 'à convenir'}</Text>
+            </View>
+          </View>
+
+          <View style={s.th}>
+            <Text style={inv.qty}>Qté</Text>
+            <Text style={inv.name}>Objet</Text>
+            <Text style={inv.dims}>Dimensions (cm)</Text>
+            <Text style={inv.notes}>Remarques</Text>
+          </View>
+          {inventory.map((i) => {
+            const notes = [...itemFlags(i), i.description.trim()].filter(Boolean).join(' · ')
+            return (
+              <View key={i.id} style={s.tr} wrap={false}>
+                <Text style={inv.qty}>{i.quantity}</Text>
+                <Text style={inv.name}>{i.name}</Text>
+                <Text style={inv.dims}>{dimsLabel(i).replace(/ cm$/, '') || '—'}</Text>
+                <Text style={inv.notes}>{notes || ''}</Text>
+              </View>
+            )
+          })}
+          <View style={[s.totalLine, { marginTop: 8 }]} wrap={false}>
+            <Text style={{ fontWeight: 700 }}>
+              {count} objet{count > 1 ? 's' : ''}
+            </Text>
+            {vol.measured > 0 ? (
+              <Text style={s.small}>
+                Volume des objets mesurés : environ {formatM3(vol.m3)}
+                {vol.unmeasured > 0 ? ` (${vol.unmeasured} sans dimensions)` : ''}
+              </Text>
+            ) : null}
+          </View>
+
+        <View style={s.footer} fixed>
+          <Text>
+            {c.name}
+            {c.website ? ` · ${c.website}` : ''}
+          </Text>
+          <Text render={({ pageNumber, totalPages }) => `Devis ${quote.number} · ${pageNumber}/${totalPages}`} />
+        </View>
+        </Page>
+      ) : null}
     </Document>
   )
 }

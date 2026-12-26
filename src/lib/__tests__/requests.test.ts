@@ -60,6 +60,9 @@ describe('demandes du site', () => {
     expect(parseRequest({ ...site, Telephone: '' })).toMatchObject({ ok: false, error: /téléphone ou un e-mail/ })
     expect(parseRequest({ ...site, Telephone: '', email: 'pas-un-mail' })).toMatchObject({ ok: false, error: 'E-mail invalide' })
     expect(parseRequest({ ...site, Precisions: 'x'.repeat(3001) })).toMatchObject({ ok: false })
+    // l'inventaire (liste d'objets en JSON) peut être plus long qu'un champ ordinaire
+    expect(parseRequest({ ...site, Inventaire: 'x'.repeat(20000) })).toMatchObject({ ok: true })
+    expect(parseRequest({ ...site, Inventaire: 'x'.repeat(30001) })).toMatchObject({ ok: false })
     expect(parseRequest({ ...site, '<script>': 'x' })).toMatchObject({ ok: false })
     expect(parseRequest('texte')).toMatchObject({ ok: false })
     expect(parseRequest(null)).toMatchObject({ ok: false })
@@ -162,6 +165,14 @@ describe('devis pré-rempli depuis une demande', () => {
     expect(q.volume).toBe('')
     expect(q.source).toBe('site')
     expect(q.notes).not.toContain('Piano')
+  })
+
+  it('reprend l’inventaire du client dans le devis, sans l’afficher en « Autres informations »', () => {
+    const r = request({ Inventaire: '[{"n":"Armoire","q":2,"l":"200","w":"60","h":"220","m":true}]' })
+    const q = prefillQuote(blankQuote('q1', '', DEFAULT_SETTINGS), r)
+    expect(q.inventory.map((i) => [i.name, i.quantity, i.dismantle])).toEqual([['Armoire', 2, true]])
+    expect(requestSections(r).flatMap((x) => x.rows.map((row) => row.label))).not.toContain('Inventaire')
+    expect(requestOverview(r).other).toEqual([])
   })
 
   it('retrouve le client par téléphone (formats différents) ou e-mail', () => {

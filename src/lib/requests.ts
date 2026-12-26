@@ -2,6 +2,7 @@
  * Demandes du site : présentation lisible des champs du formulaire et pré-remplissage du devis.
  * Les noms de champs sont ceux de ginier-co.ch/devis.html ; un champ inconnu s'affiche quand même (« Autres »).
  */
+import { INVENTORY_FIELD, inventoryFromForm } from './inventory'
 import { countryCode, shortPlace, type PostalAddress } from './address'
 import { cartonLines } from './lines'
 import type { CartonSize, Client, Quote, QuoteRequest } from '../types'
@@ -90,8 +91,8 @@ export const REQUEST_SECTIONS: RequestSection[] = [
   { title: 'Précisions du client', fields: [{ key: 'Precisions', label: 'Précisions' }] },
 ]
 
-/** Coordonnées : déjà affichées à part */
-const CONTACT_KEYS = ['Nom', 'Telephone', 'email']
+/** Coordonnées et inventaire : déjà affichés à part */
+const CONTACT_KEYS = ['Nom', 'Telephone', 'email', INVENTORY_FIELD]
 
 export interface ShownSection {
   title: string
@@ -314,7 +315,7 @@ export function placeFromForm(d: Record<string, string>, side: 'depart' | 'arriv
 }
 
 /**
- * Remplit le devis à partir de la demande : adresses, étages, ascenseurs, date, volume.
+ * Remplit le devis à partir de la demande : adresses, étages, ascenseurs, date, volume, inventaire.
  * Les détails (meubles, précisions…) ne vont PAS dans les remarques du devis, qui sont imprimées
  * sur le PDF du client : ils restent visibles à côté, dans « Demande du client ».
  */
@@ -333,6 +334,8 @@ export function prefillQuote(q: Quote, r: QuoteRequest, cartons: CartonSize[] = 
     lines: [...q.lines.filter((l) => l.description.trim() || l.unitPrice), ...cartonLines(d, cartons)],
     moveDate: dateFromForm(r.desiredDate || d.Date_souhaitee) || q.moveDate,
     volume: volumeFromForm(d) || q.volume,
+    // inventaire des objets rempli par le client (facultatif)
+    inventory: q.inventory.length ? q.inventory : inventoryFromForm(d),
   }
 }
 

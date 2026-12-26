@@ -1,3 +1,5 @@
+import { InventoryList } from '../components/InventoryEditor'
+import { inventoryFromForm, itemCount } from '../lib/inventory'
 import { useEffect, useState } from 'react'
 import { useSession } from '../App'
 import { BackLink, Header } from '../components/Header'
@@ -82,6 +84,7 @@ export default function RequestDetail({ id }: { id: string }) {
   const state = requestState(request)
   const st = REQUEST_STATE[state]
   const company = settings.company.name.trim()
+  const inventory = inventoryFromForm(request.data)
   const photoText = `Bonjour ${request.name}, merci pour votre demande de devis${company ? ` auprès de ${company}` : ''}. Pour vous faire une offre précise, pourriez-vous nous envoyer quelques photos des meubles et des pièces ? Merci !`
   const canWhatsApp = !!request.phone.replace(/\D/g, '')
 
@@ -134,6 +137,12 @@ export default function RequestDetail({ id }: { id: string }) {
 
         <div className="min-w-0 space-y-3 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           <RequestOverview request={request} />
+          {inventory.length > 0 && (
+            <Card title={`Inventaire du client (${itemCount(inventory)} objet${itemCount(inventory) > 1 ? 's' : ''})`}>
+              <InventoryList items={inventory} />
+              <p className="mt-2 text-xs text-encre/50">Repris dans le devis créé depuis cette demande (modifiable).</p>
+            </Card>
+          )}
           {request.photos.length > 0 && (
             <Card title={`Photos du client (${request.photos.length})`}>
               <RequestPhotos paths={request.photos} />

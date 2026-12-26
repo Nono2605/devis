@@ -8,7 +8,9 @@ const LIMITS = {
 	/** caractères par champ */
 	fieldLength: 3e3,
 	/** caractères en tout */
-	total: 2e4
+	total: 5e4,
+	/** caractères du champ « Inventaire » (liste des objets en JSON, jusqu'à 150 objets) */
+	inventoryLength: 3e4
 };
 /** Champs techniques du formulaire (Web3Forms, anti-robot) : jamais enregistrés. */
 const IGNORED = /* @__PURE__ */ new Set([
@@ -54,7 +56,7 @@ function parseRequest(payload) {
 		};
 		const text = clean(value);
 		if (!text) continue;
-		if (text.length > LIMITS.fieldLength) return {
+		if (text.length > (key === "Inventaire" ? LIMITS.inventoryLength : LIMITS.fieldLength)) return {
 			ok: false,
 			spam: false,
 			error: `Champ « ${key} » trop long`
@@ -293,7 +295,7 @@ async function sendPush(target, message, keys, opts = {}) {
 * (supabase/dashboard/*.ts) et l'écrit aussi dans src/lib/functionVersions.ts : l'app compare les deux
 * (Réglages → Sauvegarde → Vérifier l'installation) pour savoir si la fonction collée dans Supabase est à jour.
 */
-const FUNCTION_VERSION = "b8fe82e85a4b";
+const FUNCTION_VERSION = "41f3051e10ae";
 // supabase/functions/demande/index.ts
 /**
 * Edge Function « demande » : reçoit le formulaire de devis du site (ginier-co.ch/devis.html),

@@ -93,6 +93,7 @@ export function blankQuote(id: string, number: string, settings: Settings): Quot
     volume: '',
     notes: '',
     lines: [emptyLine()],
+    inventory: [],
     discount: 0,
     ...quoteDefaults(settings),
     source: 'manual',

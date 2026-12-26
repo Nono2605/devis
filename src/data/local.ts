@@ -162,7 +162,7 @@ export function createLocalStore(): DataStore {
     async getQuote(id) {
       const q = quotes().find((x) => x.id === id)
       return q
-        ? { ...q, moveTime: q.moveTime ?? '', moveEndTime: q.moveEndTime ?? '', noReminder: q.noReminder ?? false, autoReminder: q.autoReminder ?? false }
+        ? { ...q, inventory: q.inventory ?? [], moveTime: q.moveTime ?? '', moveEndTime: q.moveEndTime ?? '', noReminder: q.noReminder ?? false, autoReminder: q.autoReminder ?? false }
         : null
     },
 

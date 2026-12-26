@@ -3,6 +3,9 @@ import { COUNTRIES } from '../lib/address'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { compressImage } from '../lib/image'
 import { Icon } from '../components/Icons'
+import { InventoryEditor } from '../components/InventoryEditor'
+import { cleanInventory, INVENTORY_FIELD, inventoryToForm } from '../lib/inventory'
+import type { InventoryItem } from '../types'
 import { Button, Field, TextArea } from '../components/ui'
 import {
   CARTON_COUNTS,
@@ -265,6 +268,7 @@ const ALL_STEPS = [
   { key: 'depart', label: 'Départ' },
   { key: 'arrivee', label: 'Arrivée' },
   { key: 'volume', label: 'Volume' },
+  { key: 'inventaire', label: 'Inventaire (facultatif)' },
   { key: 'services', label: 'Services' },
   { key: 'coordonnees', label: 'Coordonnées' },
 ] as const
@@ -281,6 +285,8 @@ interface Saved {
   furniture: string[]
   fitting: string[]
   step: number
+  /** inventaire des objets (facultatif) */
+  inventory?: InventoryItem[]
   /** photos déjà envoyées : chemin et petite vignette (pour les revoir si la page est rouverte) */
   photos?: SentPhoto[]
 }
@@ -425,6 +431,7 @@ function RequestForm({
   const [fitting, setFitting] = useState<string[]>(saved?.fitting ?? [])
   const [stepState, setStep] = useState(Math.max(0, saved?.step ?? 0))
   const [photos, setPhotos] = useState<SentPhoto[]>(saved?.photos ?? [])
+  const [inventory, setInventory] = useState<InventoryItem[]>(() => cleanInventory(saved?.inventory))
   const [photosPending, setPhotosPending] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -441,11 +448,11 @@ function RequestForm({
 
   useEffect(() => {
     try {
-      localStorage.setItem(draftKey(token), JSON.stringify({ f, furniture, fitting, step, photos } satisfies Saved))
+      localStorage.setItem(draftKey(token), JSON.stringify({ f, furniture, fitting, step, photos, inventory } satisfies Saved))
     } catch {
       // stockage plein ou bloqué : tant pis, la saisie reste à l'écran
     }
-  }, [token, f, furniture, fitting, step, photos])
+  }, [token, f, furniture, fitting, step, photos, inventory])
 
   function go(next: number) {
     setError('')
@@ -467,6 +474,12 @@ function RequestForm({
     const services = furniture.filter((o) => FURNITURE_OPTIONS.includes(o))
     if (services.length) fields.Meubles = services.join(', ')
     if (fitting.length) fields.Amenagement = fitting.join(', ')
+    const inv = inventoryToForm(inventory)
+    if (inv.length > 30000) {
+      setBusy(false)
+      return setError('Inventaire trop long : raccourcissez les descriptions des objets.')
+    }
+    if (inv) fields[INVENTORY_FIELD] = inv
     const problem = await submitLinkForm(
       token,
       fields,
@@ -593,6 +606,13 @@ function RequestForm({
       {current.key === 'volume' && (
         <Section title="Photos">
           <PhotosField token={token} photos={photos} setPhotos={setPhotos} onPending={setPhotosPending} />
+        </Section>
+      )}
+
+      {current.key === 'inventaire' && (
+        <Section title="Inventaire des objets">
+          <InventoryEditor items={inventory} onChange={setInventory} forClient />
+          <p className="text-xs text-encre/50">Vous pouvez passer cette étape : touchez « Continuer ».</p>
         </Section>
       )}
 

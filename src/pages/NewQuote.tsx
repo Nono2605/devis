@@ -1,3 +1,5 @@
+import { InventoryEditor, InventoryList } from '../components/InventoryEditor'
+import { filledItems } from '../lib/inventory'
 import { GuardedBack } from '../components/LeaveGuard'
 import { restoreContent, sameContent } from '../lib/dirty'
 import { labourLine } from '../lib/lines'
@@ -36,6 +38,7 @@ const STEPS = [
   { key: 'depart', label: 'Adresse de départ' },
   { key: 'arrivee', label: 'Adresse d’arrivée' },
   { key: 'date', label: 'Date et volume' },
+  { key: 'inventaire', label: 'Inventaire (facultatif)' },
   { key: 'prestations', label: 'Prestations' },
   { key: 'conditions', label: 'Prix et conditions' },
   { key: 'resume', label: 'Récapitulatif' },
@@ -67,7 +70,7 @@ function readDraft(): Draft | null {
     const d = JSON.parse(raw) as Draft
     if (!d || typeof d !== 'object' || !d.quote || !Array.isArray(d.quote.lines)) return null
     const key = d.stepKey ?? OLD_STEPS[d.step] ?? 'client'
-    return { ...d, step: Math.max(0, stepOf(key)), stepKey: key }
+    return { ...d, quote: { ...d.quote, inventory: Array.isArray(d.quote.inventory) ? d.quote.inventory : [] }, step: Math.max(0, stepOf(key)), stepKey: key }
   } catch {
     return null
   }
@@ -105,6 +108,7 @@ function withContent(target: Quote, q: Quote, clientId: string | null, fromReque
     volume: q.volume,
     notes: q.notes,
     lines: filledLines(q),
+    inventory: filledItems(q.inventory),
     discount: q.discount,
     vatRate: q.vatRate,
     validUntil: q.validUntil,
@@ -506,6 +510,12 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
           </>
         )}
 
+        {current.key === 'inventaire' && (
+          <Card>
+            <InventoryEditor items={quote.inventory} onChange={(items) => set('inventory', items)} />
+          </Card>
+        )}
+
         {current.key === 'prestations' && (
           <>
             <Card>
@@ -653,6 +663,10 @@ function Summary({
           />
           <InfoLine label="Volume" value={quote.volume || '—'} />
         </dl>
+      </Section>
+
+      <Section title="Inventaire" onEdit={() => goTo(stepOf('inventaire'))}>
+        <InventoryList items={quote.inventory} empty={<p className="text-sm text-encre/50">Aucun objet (facultatif).</p>} />
       </Section>
 
       <Section title="Prestations" onEdit={() => goTo(stepOf('prestations'))}>

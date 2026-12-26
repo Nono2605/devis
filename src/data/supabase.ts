@@ -2,6 +2,7 @@
  * Données dans Supabase (Postgres + RLS). Le format des lignes de la base
  * est converti ici vers les types de l'app ; rien d'autre ne parle à Supabase.
  */
+import { cleanInventory, filledItems } from '../lib/inventory'
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import { formatAddress, postal } from '../lib/address'
 import { normalizeSnapshot } from '../lib/invoices'
@@ -86,6 +87,7 @@ interface QuoteRow {
   move_end_time: string | null
   volume: string
   notes: string
+  inventory?: unknown
   discount: number | string
   vat_rate: number | string | null
   total: number | string
@@ -201,6 +203,7 @@ function toQuote(r: QuoteRow): Quote {
     volume: r.volume,
     notes: r.notes,
     lines,
+    inventory: cleanInventory(r.inventory),
     discount: num(r.discount),
     vatRate: r.vat_rate === null ? null : num(r.vat_rate),
     validUntil: r.valid_until ?? '',
@@ -282,6 +285,7 @@ function quotePayload(q: Quote) {
     move_end_time: q.moveEndTime ?? '',
     volume: q.volume,
     notes: q.notes,
+    inventory: filledItems(q.inventory ?? []),
     discount: t.discount,
     vat_rate: q.vatRate === null ? '' : q.vatRate,
     total_ht: t.totalHT,

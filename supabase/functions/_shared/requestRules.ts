@@ -10,7 +10,9 @@ export const LIMITS = {
   /** caractères par champ */
   fieldLength: 3000,
   /** caractères en tout */
-  total: 20000,
+  total: 50000,
+  /** caractères du champ « Inventaire » (liste des objets en JSON, jusqu'à 150 objets) */
+  inventoryLength: 30000,
 }
 
 /** Champs techniques du formulaire (Web3Forms, anti-robot) : jamais enregistrés. */
@@ -59,7 +61,7 @@ export function parseRequest(payload: unknown): ParseResult {
     if (!/^[\p{L}\p{N}_ .'()-]{1,60}$/u.test(key)) return { ok: false, spam: false, error: `Champ inconnu : ${key.slice(0, 40)}` }
     const text = clean(value)
     if (!text) continue
-    if (text.length > LIMITS.fieldLength) return { ok: false, spam: false, error: `Champ « ${key} » trop long` }
+    if (text.length > (key === 'Inventaire' ? LIMITS.inventoryLength : LIMITS.fieldLength)) return { ok: false, spam: false, error: `Champ « ${key} » trop long` }
     total += text.length
     data[key] = text
   }

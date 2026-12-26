@@ -360,6 +360,14 @@ select tests.ok((select move_time = '09:30' and move_end_time is null from publi
 select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte","move_date":"2027-01-14"}');
 select tests.ok((select move_time = '09:30' from public.quotes where id = '22222222-2222-2222-2222-222222222222'),
   'devis : une ancienne version de l''app n''efface pas l''heure');
+select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte","move_date":"2027-01-14","inventory":[{"id":"i1","name":"Armoire","quantity":2,"length":"200","width":"60","height":"220","description":"","fragile":false,"dismantle":true}]}');
+select tests.ok((select inventory->0->>'name' = 'Armoire' and jsonb_array_length(inventory) = 1 from public.quotes where id = '22222222-2222-2222-2222-222222222222'),
+  'devis : inventaire enregistré');
+select public.save_quote('{"id":"22222222-2222-2222-2222-222222222222","status":"accepte","move_date":"2027-01-14"}');
+select tests.ok((select jsonb_array_length(inventory) = 1 from public.quotes where id = '22222222-2222-2222-2222-222222222222'),
+  'devis : une ancienne version de l''app n''efface pas l''inventaire');
+select tests.ok(tests.fails($$update public.quotes set inventory = '{}'::jsonb where id = '22222222-2222-2222-2222-222222222222'$$),
+  'devis : l''inventaire est toujours une liste');
 select tests.ok(not tests.fails($$insert into public.work_entries (id, work_date, employee_id, employee_name, start_time, end_time, break_minutes, quote_id)
   values ('99999999-9999-9999-9999-999999999999', '2027-01-14', 'e1', 'Marc', '08:00', '17:00', 60, '22222222-2222-2222-2222-222222222222')$$),
   'employé : saisie d''heures');
