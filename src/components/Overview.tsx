@@ -183,7 +183,7 @@ export function PriceBlock({ totals, label, details }: { totals: Totals; label: 
   )
 }
 
-const contactChip = 'flex min-h-11 items-center gap-2 rounded-xl border border-vert/25 px-3 text-sm font-semibold text-vert'
+export const contactChip = 'flex min-h-11 items-center gap-2 rounded-xl border border-vert/25 px-3 text-sm font-semibold text-vert'
 
 /** Client : nom, adresse, boutons appel et e-mail */
 export function ClientCard({ name, lines, phone, email }: { name: string; lines: string[]; phone?: string; email?: string }) {

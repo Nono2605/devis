@@ -3,15 +3,20 @@ import { useSession } from '../App'
 import { BackLink, Header, HeaderAction } from '../components/Header'
 import { Icon } from '../components/Icons'
 import { ErrorBox } from '../components/QuoteCard'
-import { Button, Card, Field, Sheet, Toggle } from '../components/ui'
+import { Button, Field, Sheet, Toggle } from '../components/ui'
+import { GuardedBack } from '../components/LeaveGuard'
+import { box, ClientCard, contactChip, Fact, label, PageColumns } from '../components/Overview'
+import { CompactSection, Missing } from '../components/QuoteFields'
+import { today } from '../components/InvoiceBits'
 import { data, dataMode } from '../data'
 import { useData, useSettings } from '../data/hooks'
 import { DOC_ACCEPT, docFileProblem, formatBytes } from '../lib/employeeDocs'
 import { formatDate } from '../lib/format'
+import { byDateDesc, formatMinutes, sumMinutes, weekStart, workedMinutes } from '../lib/hours'
 import { uid } from '../lib/id'
 import { whatsappUrl } from '../lib/phone'
 import { navigate } from '../router'
-import { EMPLOYEE_DOC_KINDS, employeeDocKindLabel, type Employee, type EmployeeDocKind, type EmployeeDocument } from '../types'
+import { EMPLOYEE_DOC_KINDS, employeeDocKindLabel, type Employee, type EmployeeDocKind, type EmployeeDocument, type WorkEntry } from '../types'
 
 /** Patron (ou mode démo) : gère les employés et voit leurs documents */
 function useCanManage(): boolean {
@@ -128,23 +133,25 @@ export function EmployeeDetail({ id }: { id: string }) {
 
 function EmployeeForm({ initial, isNew, canManage, reload }: { initial: Employee; isNew: boolean; canManage: boolean; reload: () => void }) {
   const { settings } = useSettings()
+  /** Dernière version enregistrée (sert à savoir s'il reste des modifications) */
+  const [base, setBase] = useState<Employee>(initial)
   const [e, setE] = useState<Employee>(initial)
+  const [editing, setEditing] = useState(isNew)
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
-  const [saved, setSaved] = useState(false)
   const docs = useEmployeeDocuments(canManage && !isNew, initial.id)
+  const work = useData(() => (isNew ? Promise.resolve([] as WorkEntry[]) : data.listWorkEntries()), [] as WorkEntry[], [isNew])
   const set = <K extends keyof Employee>(k: K, v: Employee[K]) => {
-    setSaved(false)
+    setErr('')
     setE((cur) => ({ ...cur, [k]: v }))
   }
-  const dirty = JSON.stringify(e) !== JSON.stringify(initial)
+  const dirty = JSON.stringify(e) !== JSON.stringify(base)
 
-  async function onSave() {
-    setErr('')
+  /** Enregistre ; lève une erreur si la saisie n'est pas valable */
+  async function save() {
     const name = e.name.trim()
-    if (!name) return setErr('Indiquez le prénom et le nom.')
-    if (settings.employees.some((x) => x.id !== e.id && x.name.trim().toLowerCase() === name.toLowerCase()))
-      return setErr(`${name} est déjà dans la liste.`)
+    if (!name) throw new Error('Indiquez le prénom et le nom.')
+    if (settings.employees.some((x) => x.id !== e.id && x.name.trim().toLowerCase() === name.toLowerCase())) throw new Error(`${name} est déjà dans la liste.`)
     const clean: Employee = { id: e.id, name, active: e.active }
     if (e.phone?.trim()) clean.phone = e.phone.trim()
     if (e.email?.trim()) clean.email = e.email.trim()
@@ -152,20 +159,35 @@ function EmployeeForm({ initial, isNew, canManage, reload }: { initial: Employee
     if (e.startDate) clean.startDate = e.startDate
     setBusy('Enregistrement…')
     try {
-      const list = settings.employees.some((x) => x.id === e.id)
-        ? settings.employees.map((x) => (x.id === e.id ? clean : x))
-        : [...settings.employees, clean]
+      const list = settings.employees.some((x) => x.id === e.id) ? settings.employees.map((x) => (x.id === e.id ? clean : x)) : [...settings.employees, clean]
       await data.saveSettings({ ...settings, employees: list })
       reload()
-      if (isNew) navigate(`/employes/${encodeURIComponent(e.id)}`)
-      else {
-        setE(clean)
-        setSaved(true)
-      }
-    } catch (x) {
-      setErr(x instanceof Error ? x.message : 'Enregistrement impossible')
+      setE(clean)
+      setBase(clean)
     } finally {
       setBusy('')
+    }
+  }
+
+  async function onCreate() {
+    setErr('')
+    try {
+      await save()
+      navigate(`/employes/${encodeURIComponent(e.id)}`)
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : 'Enregistrement impossible')
+    }
+  }
+
+  /** « Terminé » : enregistre s'il y a des modifications, puis referme */
+  async function onDone() {
+    setErr('')
+    if (!dirty) return setEditing(false)
+    try {
+      await save()
+      setEditing(false)
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : 'Enregistrement impossible')
     }
   }
 
@@ -186,70 +208,143 @@ function EmployeeForm({ initial, isNew, canManage, reload }: { initial: Employee
     }
   }
 
+  // Heures de la personne : semaine et mois en cours, dernières saisies
+  const mine = useMemo(() => work.data.filter((w) => w.employeeId === initial.id).sort(byDateDesc), [work.data, initial.id])
+  const now = today()
+  const month = now.slice(0, 7)
+  const monthMin = sumMinutes(mine.filter((w) => w.date.startsWith(month)))
+  const weekMin = sumMinutes(mine.filter((w) => w.date >= weekStart(now) && w.date <= now))
+
   const phone = e.phone?.trim() ?? ''
+  const email = e.email?.trim() ?? ''
+  const errBox = err && (
+    <p role="alert" className="rounded-2xl bg-red-100 p-3 text-sm text-red-800">
+      {err}
+    </p>
+  )
+
+  const fields = (
+    <div className="space-y-3">
+      <Field label="Prénom et nom" value={e.name} autoComplete="off" onChange={(ev) => set('name', ev.target.value)} />
+      <Field label="Fonction (facultatif)" placeholder="ex. Déménageur, chauffeur" value={e.role ?? ''} onChange={(ev) => set('role', ev.target.value)} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Mobile (WhatsApp)" type="tel" inputMode="tel" autoComplete="off" value={e.phone ?? ''} onChange={(ev) => set('phone', ev.target.value)} />
+        <Field label="E-mail" type="email" inputMode="email" autoComplete="off" value={e.email ?? ''} onChange={(ev) => set('email', ev.target.value)} />
+      </div>
+      <Field label="Date d’entrée (facultatif)" type="date" value={e.startDate ?? ''} onChange={(ev) => set('startDate', ev.target.value)} />
+      <Toggle label={e.active ? 'Actif : proposé pour les heures' : 'Inactif : plus proposé pour les heures'} checked={e.active} onChange={(v) => set('active', v)} />
+      {!isNew && errBox}
+    </div>
+  )
+
+  const back = (
+    <GuardedBack
+      href="#/employes"
+      dirty={canManage && dirty}
+      title={isNew ? 'Enregistrer cet employé ?' : 'Enregistrer les modifications ?'}
+      message={isNew ? 'L’employé n’est pas encore enregistré.' : 'Vous avez modifié cette fiche.'}
+      saveLabel="Enregistrer"
+      onSave={save}
+      onDiscard={async () => undefined}
+    />
+  )
+
+  if (isNew)
+    return (
+      <>
+        <Header title="Nouvel employé" left={back} />
+        <main className="mx-auto max-w-3xl space-y-3 p-3 pb-10">
+          <fieldset disabled={!canManage || !!busy} className="space-y-3">
+            <section className={box}>
+              <h2 className={`${label} mb-3`}>Coordonnées</h2>
+              {fields}
+            </section>
+            {errBox}
+            <Button className="w-full" onClick={() => void onCreate()} disabled={!!busy}>
+              <Icon name="check" size={20} /> {busy || 'Créer l’employé'}
+            </Button>
+          </fieldset>
+          <p className="px-1 text-xs text-encre/50">Les documents (contrat, assurance…) s’ajoutent ensuite sur sa fiche.</p>
+        </main>
+      </>
+    )
+
   return (
     <>
-      <Header title={isNew ? 'Nouvel employé' : initial.name || 'Employé'} subtitle={isNew ? undefined : initial.role} left={<BackLink href="#/employes" />} />
-      <main className="mx-auto max-w-3xl space-y-3 p-3 pb-32">
-        {!canManage && (
-          <p className="rounded-2xl bg-amber-100 p-3 text-sm text-amber-900">Seul le patron peut modifier les employés et voir leurs documents.</p>
-        )}
-        {!isNew && (phone || e.email?.trim()) && (
-          <div className="flex flex-wrap gap-2">
-            {phone && (
-              <a href={`tel:${phone.replace(/\s/g, '')}`} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 font-semibold text-vert ring-1 ring-vert/20">
-                <Icon name="phone" size={18} /> Appeler
-              </a>
+      <Header title={base.name || 'Employé'} subtitle={base.role} left={back} />
+      <PageColumns
+        top={
+          <>
+            {!canManage && (
+              <p className="rounded-2xl bg-amber-100 p-3 text-sm text-amber-900">Seul le patron peut modifier les employés et voir leurs documents.</p>
             )}
-            {phone && (
-              <a
-                href={whatsappUrl(phone, '')}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 font-semibold text-vert ring-1 ring-vert/20"
-              >
-                WhatsApp
-              </a>
-            )}
-            {e.email?.trim() && (
-              <a href={`mailto:${e.email.trim()}`} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 font-semibold text-vert ring-1 ring-vert/20">
-                <Icon name="mail" size={18} /> E-mail
-              </a>
-            )}
-          </div>
-        )}
-
-        <fieldset disabled={!canManage || !!busy} className="space-y-3">
-          <Card title="Coordonnées">
-            <div className="space-y-3">
-              <Field label="Prénom et nom" value={e.name} autoComplete="off" onChange={(ev) => set('name', ev.target.value)} />
-              <Field label="Fonction (facultatif)" placeholder="ex. Déménageur, chauffeur" value={e.role ?? ''} onChange={(ev) => set('role', ev.target.value)} />
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Mobile (WhatsApp)" type="tel" inputMode="tel" autoComplete="off" value={e.phone ?? ''} onChange={(ev) => set('phone', ev.target.value)} />
-                <Field label="E-mail" type="email" inputMode="email" autoComplete="off" value={e.email ?? ''} onChange={(ev) => set('email', ev.target.value)} />
+            <section className={box}>
+              <fieldset disabled={!!busy} className="min-w-0">
+                <CompactSection title="Coordonnées" canEdit={canManage} editing={editing} onEdit={() => setEditing(true)} onDone={() => void onDone()} edit={fields}>
+                  <ClientCard name={e.name.trim() || 'Sans nom'} lines={e.role?.trim() ? [e.role.trim()] : []} phone={phone} email={email} />
+                  {phone && (
+                    <a href={whatsappUrl(phone, '')} target="_blank" rel="noreferrer" className={`${contactChip} mt-2`}>
+                      <span aria-hidden>💬</span> WhatsApp
+                    </a>
+                  )}
+                  <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3">
+                    <Fact title="Statut" value={e.active ? <span className="text-vert">Actif</span> : <span className="text-encre/50">Inactif</span>} sub={e.active ? 'proposé pour les heures' : 'plus proposé pour les heures'} />
+                    <Fact title="Entrée" value={e.startDate ? formatDate(e.startDate) : <Missing>—</Missing>} />
+                  </div>
+                </CompactSection>
+              </fieldset>
+            </section>
+          </>
+        }
+        main={
+          <>
+            <section className={box}>
+              <div className="mb-3 flex min-h-9 items-center justify-between gap-2">
+                <h2 className={label}>Heures</h2>
+                <a href="#/heures" className="text-sm font-semibold text-vert underline">
+                  Toutes les heures
+                </a>
               </div>
-              <Field label="Date d’entrée (facultatif)" type="date" value={e.startDate ?? ''} onChange={(ev) => set('startDate', ev.target.value)} />
-              <Toggle label={e.active ? 'Actif : proposé pour les heures' : 'Inactif : plus proposé pour les heures'} checked={e.active} onChange={(v) => set('active', v)} />
-            </div>
-          </Card>
-          {canManage && (
-            <div className="space-y-2">
-              {err && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{err}</p>}
-              <Button className="w-full" onClick={onSave} disabled={!!busy || (!isNew && !dirty)}>
-                <Icon name="check" size={20} /> {busy || (saved && !dirty ? 'Enregistré' : 'Enregistrer')}
+              {work.error && <ErrorBox message={work.error} onRetry={work.reload} />}
+              <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-10">
+                <Fact title="Cette semaine" value={<span className="text-2xl text-vert">{formatMinutes(weekMin)}</span>} />
+                <Fact title="Ce mois" value={<span className="text-2xl text-vert">{formatMinutes(monthMin)}</span>} />
+              </div>
+              {mine.length === 0 ? (
+                <p className="mt-3 text-sm text-encre/60">{work.loading ? 'Chargement…' : 'Aucune heure saisie.'}</p>
+              ) : (
+                <ul className="mt-3 divide-y divide-vert/10 border-t border-vert/10">
+                  {mine.slice(0, 5).map((w) => (
+                    <li key={w.id}>
+                      <a href={`#/heures/${w.id}`} className="flex min-h-12 items-center justify-between gap-3 py-2">
+                        <span className="min-w-0">
+                          <span className="block font-semibold">{formatDate(w.date)}</span>
+                          <span className="block truncate text-sm text-encre/60">
+                            {w.start} – {w.end}
+                            {w.note.trim() ? ` · ${w.note.trim()}` : ''}
+                          </span>
+                        </span>
+                        <span className="shrink-0 font-bold text-vert">{formatMinutes(workedMinutes(w))}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            {canManage && <DocumentsCard employee={base} docs={docs.data} error={docs.error} reload={docs.reload} />}
+          </>
+        }
+        side={
+          canManage && (
+            <>
+              {!editing && errBox}
+              <Button variant="danger" className="w-full" onClick={() => void onRemove()} disabled={!!busy}>
+                <Icon name="trash" size={20} /> Retirer de la liste
               </Button>
-            </div>
-          )}
-        </fieldset>
-
-        {canManage && !isNew && <DocumentsCard employee={initial} docs={docs.data} error={docs.error} reload={docs.reload} />}
-
-        {canManage && !isNew && (
-          <Button variant="danger" className="w-full" onClick={onRemove} disabled={!!busy}>
-            <Icon name="trash" size={20} /> Retirer de la liste
-          </Button>
-        )}
-      </main>
+            </>
+          )
+        }
+      />
     </>
   )
 }
@@ -289,14 +384,13 @@ function DocumentsCard({ employee, docs, error, reload }: { employee: Employee; 
   }
 
   return (
-    <Card
-      title="Documents"
-      actions={
+    <section className={box}>
+      <div className="mb-3 flex min-h-9 items-center justify-between gap-2">
+        <h2 className={label}>Documents{docs.length ? ` (${docs.length})` : ''}</h2>
         <Button variant="secondary" className="shrink-0 whitespace-nowrap" onClick={() => setAdding(true)}>
           + Ajouter
         </Button>
-      }
-    >
+      </div>
       {error && <ErrorBox message={error} onRetry={reload} />}
       {docs.length > 0 && (
         <div className="-mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Type de document">
@@ -343,7 +437,7 @@ function DocumentsCard({ employee, docs, error, reload }: { employee: Employee; 
         </ul>
       )}
       <AddDocumentSheet open={adding} employee={employee} onClose={() => setAdding(false)} onAdded={reload} />
-    </Card>
+    </section>
   )
 }
 
