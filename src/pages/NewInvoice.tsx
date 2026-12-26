@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ClientPicker } from '../components/ClientPicker'
 import { BackLink, Header } from '../components/Header'
 import { Icon } from '../components/Icons'
@@ -6,9 +6,10 @@ import { today } from '../components/InvoiceBits'
 import { GuardedBack } from '../components/LeaveGuard'
 import { LinesEditor } from '../components/LinesEditor'
 import { NumberInput } from '../components/NumberInput'
-import { box, ClientCard, label, LinesList, PriceBlock } from '../components/Overview'
+import { ClientCard, LinesList, PriceBlock } from '../components/Overview'
 import { ErrorBox } from '../components/QuoteCard'
 import { Missing } from '../components/QuoteFields'
+import { StepPart, StepProgress } from '../components/Steps'
 import { Button, Card, Field, TextArea, Toggle } from '../components/ui'
 import { data } from '../data'
 import { useSettings } from '../data/hooks'
@@ -280,24 +281,7 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
         }
       />
 
-      <nav aria-label="Étapes" className="sticky top-[calc(env(safe-area-inset-top)+3.5rem)] z-20 border-b border-vert/10 bg-creme-2/95 backdrop-blur">
-        <ol className="mx-auto flex max-w-3xl gap-1 px-3 py-2">
-          {STEPS.map((s, i) => (
-            <li key={s.key} className="flex-1">
-              <button
-                type="button"
-                onClick={() => go(i)}
-                aria-current={i === step ? 'step' : undefined}
-                aria-label={`${i + 1}. ${s.label}`}
-                className="flex w-full flex-col items-center gap-1 py-1"
-              >
-                <span className={`h-1.5 w-full rounded-full ${i < step ? 'bg-vert' : i === step ? 'bg-terre' : 'bg-vert/15'}`} />
-                <span className={`hidden text-[11px] sm:block ${i === step ? 'font-bold text-vert' : 'text-encre/50'}`}>{s.label}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      </nav>
+      <StepProgress steps={STEPS} step={step} onGo={go} />
 
       <main className="mx-auto max-w-3xl space-y-3 p-3 pb-36">
         {showResumed && (
@@ -388,19 +372,19 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
 
         {current.key === 'resume' && (
           <>
-            <Part title="Client" onEdit={() => go(stepOf('client'))}>
+            <StepPart title="Client" onEdit={() => go(stepOf('client'))}>
               <ClientCard name={client ? client.name || 'Sans nom' : WALK_IN_CLIENT} lines={addressLines(snap.client)} />
-            </Part>
-            <Part title="Objet" onEdit={() => go(stepOf('objet'))}>
+            </StepPart>
+            <StepPart title="Objet" onEdit={() => go(stepOf('objet'))}>
               <p>{snap.subject.trim() || <Missing>Aucun objet</Missing>}</p>
-            </Part>
-            <Part title="Prestations" onEdit={() => go(stepOf('prestations'))}>
+            </StepPart>
+            <StepPart title="Prestations" onEdit={() => go(stepOf('prestations'))}>
               <LinesList lines={snap.lines} empty={<Missing>Aucune prestation</Missing>} />
-            </Part>
-            <Part title="Prix" onEdit={() => go(stepOf('prix'))}>
+            </StepPart>
+            <StepPart title="Prix" onEdit={() => go(stepOf('prix'))}>
               <PriceBlock totals={t} label={`Total à payer${t.vatRate ? ' TTC' : ''}`} />
               {snap.notes.trim() && <p className="mt-3 border-t border-vert/10 pt-3 text-sm whitespace-pre-line">{snap.notes.trim()}</p>}
-            </Part>
+            </StepPart>
             {problems.length > 0 && (
               <Card title="Avant d’émettre">
                 <ul className="list-disc space-y-1 pl-5 text-sm">
@@ -457,19 +441,5 @@ function Wizard({ initial, resumed, settings, onRestart }: { initial: Draft; res
         </div>
       </div>
     </>
-  )
-}
-
-function Part({ title, onEdit, children }: { title: string; onEdit: () => void; children: ReactNode }) {
-  return (
-    <section className={box}>
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className={label}>{title}</h3>
-        <button type="button" onClick={onEdit} className="-mr-2 min-h-11 rounded-xl px-3 text-sm font-semibold text-vert hover:bg-vert/10">
-          Modifier
-        </button>
-      </div>
-      {children}
-    </section>
   )
 }
