@@ -7,7 +7,8 @@ import { today } from './components/InvoiceBits'
 import { unpaidStats } from './lib/invoices'
 import { needsReminder } from './lib/reminders'
 import ClientDetail from './pages/ClientDetail'
-import ClientsList, { NewClientPage } from './pages/ClientsList'
+import ClientsList from './pages/ClientsList'
+import NewClient from './pages/NewClient'
 import Dashboard from './pages/Dashboard'
 import InvoiceEditor from './pages/InvoiceEditor'
 import InvoiceList from './pages/InvoiceList'
@@ -111,7 +112,7 @@ function Main() {
       )}
       {route.name === 'clients' && <ClientsList />}
       {route.name === 'client' && <ClientDetail key={route.id} id={route.id} />}
-      {route.name === 'newClient' && <NewClientPage />}
+      {route.name === 'newClient' && <NewClient />}
       {route.name === 'settings' && <SettingsPage key={route.section} section={route.section} />}
       {route.name === 'more' && <MorePage />}
       {route.name === 'export' && <ExportPage />}

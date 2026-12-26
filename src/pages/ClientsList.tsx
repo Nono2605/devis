@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import { NewClientForm } from '../components/ClientPicker'
-import { BackLink, Header, HeaderAction } from '../components/Header'
-import { blankClient } from '../data/defaults'
+import { Header, HeaderAction } from '../components/Header'
 import { Icon } from '../components/Icons'
 import { ErrorBox } from '../components/QuoteCard'
 import { SearchField } from '../components/ui'
@@ -57,20 +55,3 @@ export default function ClientsList() {
 }
 
 /** Nouveau client : la fiche n'est créée qu'à l'enregistrement. */
-export function NewClientPage() {
-  return (
-    <>
-      <Header title="Nouveau client" left={<BackLink href="#/clients" />} />
-      <main className="mx-auto max-w-3xl p-3">
-        <div className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-vert/10">
-          <NewClientForm
-            initial={blankClient()}
-            withNotes
-            onCancel={() => navigate('/clients')}
-            onSaved={(c) => navigate(`/clients/${c.id}`)}
-          />
-        </div>
-      </main>
-    </>
-  )
-}
